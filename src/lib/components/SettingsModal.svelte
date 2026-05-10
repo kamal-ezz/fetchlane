@@ -18,6 +18,35 @@
   let info = $state<YtdlpInfo | null>(null);
   let infoErr = $state<string | null>(null);
   let busy = $state(false);
+  let expandedPresets = $state<Set<string>>(new Set());
+
+  function togglePreset(id: string) {
+    const next = new Set(expandedPresets);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    expandedPresets = next;
+  }
+
+  function presetSummary(p: Preset): string {
+    const bits: string[] = [p.format || "—"];
+    if (p.subtitles.mode !== "none") {
+      bits.push(`subs: ${p.subtitles.mode} (${p.subtitles.langs || "en"})`);
+    }
+    if (p.sponsorblock.action !== "none" && p.sponsorblock.categories.length) {
+      bits.push(`SB ${p.sponsorblock.action}`);
+    }
+    const pp = p.postprocessing;
+    const ppBits: string[] = [];
+    if (pp.embedMetadata) ppBits.push("meta");
+    if (pp.embedThumbnail) ppBits.push("thumb");
+    if (pp.embedChapters) ppBits.push("chapters");
+    if (pp.writeThumbnail) ppBits.push("+thumb");
+    if (pp.writeInfoJson) ppBits.push("+json");
+    if (pp.splitChapters) ppBits.push("split");
+    if (pp.recodeVideo) ppBits.push(`→ ${pp.recodeVideo}`);
+    if (ppBits.length) bits.push(ppBits.join(", "));
+    return bits.join(" · ");
+  }
 
   async function refreshInfo() {
     infoErr = null;
@@ -57,10 +86,11 @@
     }
   }
   function addPreset() {
+    const id = crypto.randomUUID();
     localPresets = [
       ...localPresets,
       {
-        id: crypto.randomUUID(),
+        id,
         name: "New preset",
         format: "bv*+ba/b",
         outputDir: null,
@@ -79,6 +109,7 @@
         },
       },
     ];
+    expandedPresets = new Set([...expandedPresets, id]);
   }
   function removePreset(i: number) {
     localPresets = localPresets.filter((_, idx) => idx !== i);
@@ -221,30 +252,50 @@
       <h3>Presets</h3>
       <div class="presets">
         {#each localPresets as p, i}
-          <div class="preset-card">
-            <div class="preset">
+          {@const isOpen = expandedPresets.has(p.id)}
+          <div class="preset-card" class:open={isOpen}>
+            <div class="preset-head">
+              <button
+                type="button"
+                class="caret"
+                onclick={() => togglePreset(p.id)}
+                aria-expanded={isOpen}
+                aria-label={isOpen ? "Collapse" : "Expand"}
+              >{isOpen ? "▾" : "▸"}</button>
               <input class="name" placeholder="Name" bind:value={p.name} />
-              <input
-                class="fmt"
-                placeholder="-f selector"
-                bind:value={p.format}
-              />
-              <input
-                class="tmpl"
-                placeholder="-o template"
-                value={p.outputTemplate ?? ""}
-                oninput={(e) => (p.outputTemplate = e.currentTarget.value || null)}
-              />
-              <input
-                class="extra"
-                placeholder="extra args (space-separated)"
-                value={p.extraArgs.join(" ")}
-                oninput={(e) =>
-                  (p.extraArgs = e.currentTarget.value
-                    .split(/\s+/)
-                    .filter(Boolean))}
-              />
-              <button class="del" onclick={() => removePreset(i)}>✕</button>
+              {#if !isOpen}
+                <span class="summary" title={presetSummary(p)}>{presetSummary(p)}</span>
+              {/if}
+              <button class="del" onclick={() => removePreset(i)} aria-label="Delete preset">✕</button>
+            </div>
+          {#if isOpen}
+            <div class="preset-fields">
+              <label>
+                Format
+                <input
+                  placeholder="-f selector"
+                  bind:value={p.format}
+                />
+              </label>
+              <label>
+                Output template
+                <input
+                  placeholder="-o template"
+                  value={p.outputTemplate ?? ""}
+                  oninput={(e) => (p.outputTemplate = e.currentTarget.value || null)}
+                />
+              </label>
+              <label class="full">
+                Extra args
+                <input
+                  placeholder="space-separated yt-dlp flags"
+                  value={p.extraArgs.join(" ")}
+                  oninput={(e) =>
+                    (p.extraArgs = e.currentTarget.value
+                      .split(/\s+/)
+                      .filter(Boolean))}
+                />
+              </label>
             </div>
             <div class="preset-sub">
               <label>
@@ -329,6 +380,7 @@
                 </select>
               </label>
             </div>
+          {/if}
           </div>
         {/each}
       </div>
@@ -433,20 +485,57 @@
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
-    padding: 0.6rem;
+    padding: 0.5rem 0.6rem;
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--panel);
   }
-  .preset {
+  .preset-card.open {
+    padding-bottom: 0.7rem;
+  }
+  .preset-head {
     display: grid;
-    grid-template-columns: 1fr 1.5fr 1fr 1.5fr 32px;
-    gap: 0.4rem;
+    grid-template-columns: 24px minmax(120px, 200px) 1fr 32px;
+    gap: 0.5rem;
     align-items: center;
   }
-  .preset input {
+  .preset-head .name {
     margin: 0;
-    padding: 0.35rem 0.5rem;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.85rem;
+    font-weight: 500;
+  }
+  .caret {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    border-radius: 4px;
+    font-size: 0.85rem;
+  }
+  .caret:hover { background: var(--hover); color: inherit; }
+  .summary {
+    color: var(--muted);
+    font-size: 0.78rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .preset-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    padding-top: 0.4rem;
+    border-top: 1px dashed var(--border);
+  }
+  .preset-fields label { margin: 0; font-size: 0.75rem; }
+  .preset-fields .full { grid-column: 1 / -1; }
+  .preset-fields input {
+    margin-top: 0.15rem;
+    padding: 0.3rem 0.5rem;
     font-size: 0.85rem;
   }
   .preset-sub {
