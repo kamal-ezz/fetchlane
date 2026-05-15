@@ -238,7 +238,7 @@ async function versionOf(p: string): Promise<string> {
 async function fetchLatestVersion(): Promise<string> {
   const resp = await fetch(
     "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
-    { headers: { "User-Agent": "ytp-dlp-wrapper" } }
+    { headers: { "User-Agent": "Fetchlane" } }
   );
   if (!resp.ok) throw new Error(`GitHub API ${resp.status}`);
   const data = (await resp.json()) as { tag_name: string };
@@ -255,7 +255,7 @@ async function downloadBinary(dest: string, tag: string): Promise<void> {
   const expectedHash = await fetchExpectedSha256(base, asset);
 
   const resp = await fetch(`${base}/${asset}`, {
-    headers: { "User-Agent": "ytp-dlp-wrapper" },
+    headers: { "User-Agent": "Fetchlane" },
   });
   if (!resp.ok) throw new Error(`Download failed: ${resp.status}`);
   const buffer = Buffer.from(await resp.arrayBuffer());
@@ -279,7 +279,7 @@ async function downloadBinary(dest: string, tag: string): Promise<void> {
 
 async function fetchExpectedSha256(base: string, asset: string): Promise<string> {
   const resp = await fetch(`${base}/SHA2-256SUMS`, {
-    headers: { "User-Agent": "ytp-dlp-wrapper" },
+    headers: { "User-Agent": "Fetchlane" },
   });
   if (!resp.ok) {
     throw new Error(`Failed to fetch SHA2-256SUMS: ${resp.status}`);

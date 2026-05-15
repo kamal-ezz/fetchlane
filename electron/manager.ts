@@ -64,7 +64,7 @@ function emptyProgress(): Progress {
   };
 }
 
-function parseProgressLine(line: string): Progress | null {
+export function parseProgressLine(line: string): Progress | null {
   if (!line.startsWith(PROGRESS_PREFIX)) return null;
   const parts = line.slice(PROGRESS_PREFIX.length).split("|");
   const parseNum = (s: string): number | null => {
@@ -94,7 +94,7 @@ function parseProgressLine(line: string): Progress | null {
 //   [ExtractAudio] Destination: /path/to/file.mp3
 //   [Fixup...] ...
 // The last one wins so the final merged/extracted file is preferred.
-function parseOutputPath(line: string): string | null {
+export function parseOutputPath(line: string): string | null {
   const m =
     /^\[(?:download|ExtractAudio|VideoConvertor)\]\s+Destination:\s+(.+)$/.exec(
       line,
@@ -237,6 +237,15 @@ export class Manager {
     this.db?.delete(id);
   }
 
+  retry(id: string): string {
+    const job = this.jobs.get(id);
+    if (!job) throw new Error("Job not found");
+    if (job.state === "running" || job.state === "paused") {
+      throw new Error("Cannot retry an active job");
+    }
+    return this.enqueue({ ...job.spec, extraArgs: [...job.spec.extraArgs] });
+  }
+
   private tick(): void {
     while (this.activeCount < this.maxConcurrent && this.queue.length > 0) {
       const id = this.queue.shift()!;
@@ -301,6 +310,7 @@ export class Manager {
     this.setJobState(id, "running", null);
 
     let stdoutBuf = "";
+    let lastStderrLine: string | null = null;
     proc.stdout!.on("data", (chunk: Buffer) => {
       stdoutBuf += chunk.toString();
       const lines = stdoutBuf.split("\n");
@@ -313,7 +323,12 @@ export class Manager {
       stderrBuf += chunk.toString();
       const lines = stderrBuf.split("\n");
       stderrBuf = lines.pop()!;
-      for (const line of lines) this.handleLine(id, line);
+      for (const line of lines) {
+        const normalized = this.handleLine(id, line);
+        if (normalized && !parseProgressLine(normalized)) {
+          lastStderrLine = normalized;
+        }
+      }
     });
 
     const exitCode = await new Promise<number | null>((resolve) => {
@@ -322,6 +337,13 @@ export class Manager {
     });
 
     this.running.delete(id);
+    if (stdoutBuf) this.handleLine(id, stdoutBuf);
+    if (stderrBuf) {
+      const normalized = this.handleLine(id, stderrBuf);
+      if (normalized && !parseProgressLine(normalized)) {
+        lastStderrLine = normalized;
+      }
+    }
 
     const finalState: JobState = rj.cancelled
       ? "cancelled"
@@ -329,14 +351,17 @@ export class Manager {
         ? "completed"
         : "failed";
     const err =
-      finalState === "failed" ? "yt-dlp exited with non-zero status" : null;
+      finalState === "failed"
+        ? (lastStderrLine ?? "yt-dlp exited with non-zero status")
+        : null;
     this.setJobState(id, finalState, err);
   }
 
-  private handleLine(id: string, raw: string): void {
+  private handleLine(id: string, raw: string): string | null {
     const job = this.jobs.get(id);
-    if (!job) return;
+    if (!job) return null;
     const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+    if (!line.trim()) return null;
     const progress = parseProgressLine(line);
     if (progress) {
       job.progress = progress;
@@ -350,6 +375,7 @@ export class Manager {
       }
       this.emit("job://log", { id, line });
     }
+    return line;
   }
 
   private setJobState(id: string, state: JobState, error: string | null): void {

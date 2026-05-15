@@ -10,51 +10,89 @@ import type {
 declare global {
   interface Window {
     electronAPI: {
-      invoke: (channel: string, ...args: unknown[]) => Promise<unknown>;
-      on: (channel: string, cb: (...args: unknown[]) => void) => () => void;
+      probeUrl: (url: string) => Promise<unknown>;
+      enqueue: (spec: JobSpec) => Promise<unknown>;
+      retry: (id: string) => Promise<unknown>;
+      pause: (id: string) => Promise<unknown>;
+      resume: (id: string) => Promise<unknown>;
+      cancel: (id: string) => Promise<unknown>;
+      remove: (id: string) => Promise<unknown>;
+      listJobs: () => Promise<unknown>;
+      ytdlpStatus: () => Promise<unknown>;
+      ytdlpCheckUpdate: () => Promise<unknown>;
+      ytdlpSetCustomPath: (path: string | null) => Promise<unknown>;
+      ytdlpSetCookiesBrowser: (browser: string | null) => Promise<unknown>;
+      setMaxConcurrent: (n: number) => Promise<unknown>;
+      setUseDownloadArchive: (enabled: boolean) => Promise<unknown>;
+      setNetworkOptions: (opts: {
+        rateLimit: string;
+        retries: number;
+        concurrentFragments: number;
+        proxy: string;
+      }) => Promise<unknown>;
+      getDownloadsDir: () => Promise<unknown>;
+      showOpenDialog: (opts: unknown) => Promise<unknown>;
+      openPath: (path: string) => Promise<unknown>;
+      showInFolder: (path: string) => Promise<unknown>;
+      settingsLoad: () => Promise<unknown>;
+      settingsSave: (value: unknown) => Promise<unknown>;
+      presetsLoad: () => Promise<unknown>;
+      presetsSave: (value: unknown) => Promise<unknown>;
+      windowMinimize: () => Promise<unknown>;
+      windowToggleMaximize: () => Promise<unknown>;
+      windowClose: () => Promise<unknown>;
+      windowIsMaximized: () => Promise<unknown>;
+      windowPlatform: () => Promise<unknown>;
+      onJobProgress: (cb: (data: unknown) => void) => () => void;
+      onJobState: (cb: (data: unknown) => void) => () => void;
+      onJobLog: (cb: (data: unknown) => void) => () => void;
+      onWindowMaximized: (cb: (data: unknown) => void) => () => void;
     };
   }
 }
 
-const { invoke, on } = window.electronAPI;
+const bridge = window.electronAPI;
 
 export const api = {
-  probeUrl: (url: string) => invoke("probe-url", url) as Promise<ProbeResult>,
-  enqueue: (spec: JobSpec) => invoke("enqueue", spec) as Promise<string>,
-  pause: (id: string) => invoke("pause", id) as Promise<void>,
-  resume: (id: string) => invoke("resume", id) as Promise<void>,
-  cancel: (id: string) => invoke("cancel", id) as Promise<void>,
-  remove: (id: string) => invoke("remove", id) as Promise<void>,
-  listJobs: () => invoke("list-jobs") as Promise<Job[]>,
-  ytdlpStatus: () => invoke("ytdlp-status") as Promise<YtdlpInfo>,
-  ytdlpCheckUpdate: () => invoke("ytdlp-check-update") as Promise<YtdlpInfo>,
+  probeUrl: (url: string) => bridge.probeUrl(url) as Promise<ProbeResult>,
+  enqueue: (spec: JobSpec) => bridge.enqueue(spec) as Promise<string>,
+  retry: (id: string) => bridge.retry(id) as Promise<string>,
+  pause: (id: string) => bridge.pause(id) as Promise<void>,
+  resume: (id: string) => bridge.resume(id) as Promise<void>,
+  cancel: (id: string) => bridge.cancel(id) as Promise<void>,
+  remove: (id: string) => bridge.remove(id) as Promise<void>,
+  listJobs: () => bridge.listJobs() as Promise<Job[]>,
+  ytdlpStatus: () => bridge.ytdlpStatus() as Promise<YtdlpInfo>,
+  ytdlpCheckUpdate: () => bridge.ytdlpCheckUpdate() as Promise<YtdlpInfo>,
   ytdlpSetCustomPath: (path: string | null) =>
-    invoke("ytdlp-set-custom-path", path) as Promise<YtdlpInfo>,
+    bridge.ytdlpSetCustomPath(path) as Promise<YtdlpInfo>,
   ytdlpSetCookiesBrowser: (browser: string | null) =>
-    invoke("ytdlp-set-cookies-browser", browser) as Promise<void>,
+    bridge.ytdlpSetCookiesBrowser(browser) as Promise<void>,
   setMaxConcurrent: (n: number) =>
-    invoke("set-max-concurrent", n) as Promise<void>,
+    bridge.setMaxConcurrent(n) as Promise<void>,
   setUseDownloadArchive: (enabled: boolean) =>
-    invoke("set-use-download-archive", enabled) as Promise<void>,
+    bridge.setUseDownloadArchive(enabled) as Promise<void>,
   setNetworkOptions: (opts: {
     rateLimit: string;
     retries: number;
     concurrentFragments: number;
     proxy: string;
-  }) => invoke("set-network-options", opts) as Promise<void>,
-  openPath: (p: string) => invoke("open-path", p) as Promise<string | null>,
-  showInFolder: (p: string) => invoke("show-in-folder", p) as Promise<void>,
-  settingsLoad: <T>() => invoke("settings-load") as Promise<T | null>,
-  settingsSave: <T>(v: T) => invoke("settings-save", v) as Promise<void>,
-  presetsLoad: <T>() => invoke("presets-load") as Promise<T | null>,
-  presetsSave: <T>(v: T) => invoke("presets-save", v) as Promise<void>,
-  windowMinimize: () => invoke("window-minimize") as Promise<void>,
+  }) => bridge.setNetworkOptions(opts) as Promise<void>,
+  getDownloadsDir: () => bridge.getDownloadsDir() as Promise<string>,
+  showOpenDialog: (opts: unknown) => bridge.showOpenDialog(opts),
+  openPath: (p: string) => bridge.openPath(p) as Promise<string | null>,
+  showInFolder: (p: string) => bridge.showInFolder(p) as Promise<void>,
+  settingsLoad: <T>() => bridge.settingsLoad() as Promise<T | null>,
+  settingsSave: <T>(v: T) => bridge.settingsSave(v) as Promise<void>,
+  presetsLoad: <T>() => bridge.presetsLoad() as Promise<T | null>,
+  presetsSave: <T>(v: T) => bridge.presetsSave(v) as Promise<void>,
+  windowMinimize: () => bridge.windowMinimize() as Promise<void>,
   windowToggleMaximize: () =>
-    invoke("window-toggle-maximize") as Promise<boolean>,
-  windowClose: () => invoke("window-close") as Promise<void>,
-  windowIsMaximized: () => invoke("window-is-maximized") as Promise<boolean>,
+    bridge.windowToggleMaximize() as Promise<boolean>,
+  windowClose: () => bridge.windowClose() as Promise<void>,
+  windowIsMaximized: () => bridge.windowIsMaximized() as Promise<boolean>,
   windowPlatform: () =>
-    invoke("window-platform") as Promise<NodeJS.Platform>,
+    bridge.windowPlatform() as Promise<NodeJS.Platform>,
 };
 
 export type UnlistenFn = () => void;
@@ -76,11 +114,11 @@ export interface LogEvt {
 
 export const events = {
   onProgress: (cb: (e: ProgressEvt) => void): Promise<UnlistenFn> =>
-    Promise.resolve(on("job://progress", (data) => cb(data as ProgressEvt))),
+    Promise.resolve(bridge.onJobProgress((data) => cb(data as ProgressEvt))),
   onState: (cb: (e: StateEvt) => void): Promise<UnlistenFn> =>
-    Promise.resolve(on("job://state", (data) => cb(data as StateEvt))),
+    Promise.resolve(bridge.onJobState((data) => cb(data as StateEvt))),
   onLog: (cb: (e: LogEvt) => void): Promise<UnlistenFn> =>
-    Promise.resolve(on("job://log", (data) => cb(data as LogEvt))),
+    Promise.resolve(bridge.onJobLog((data) => cb(data as LogEvt))),
   onMaximized: (cb: (maximized: boolean) => void): UnlistenFn =>
-    on("window://maximized", (data) => cb(data as boolean)),
+    bridge.onWindowMaximized((data) => cb(data as boolean)),
 };

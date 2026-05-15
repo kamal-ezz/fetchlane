@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Job } from "../types";
   import { api } from "../api";
-  import { removeJob, platform } from "../stores";
+  import { removeJob, retryJob, platform } from "../stores";
   import { formatBytes, formatSpeed, formatEta } from "../format";
 
   const canPause = $derived($platform !== "win32");
@@ -37,6 +37,9 @@
   }
   async function remove() {
     await removeJob(job.id);
+  }
+  async function retry() {
+    await retryJob(job);
   }
   async function play() {
     if (job.outputFile) {
@@ -100,6 +103,9 @@
       {:else if job.state === "queued"}
         <button onclick={cancel} title="Remove from queue">✕</button>
       {:else}
+        {#if job.state === "failed" || job.state === "cancelled"}
+          <button onclick={retry} title="Retry">↻</button>
+        {/if}
         {#if job.state === "completed" && job.outputFile}
           <button onclick={play} title="Play">▶</button>
         {/if}

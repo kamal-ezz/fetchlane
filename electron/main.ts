@@ -5,8 +5,14 @@ import {
   dialog,
   screen,
   shell,
+  protocol,
+  net,
   OpenDialogOptions,
 } from "electron";
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: "app", privileges: { secure: true, standard: true, supportFetchAPI: true } },
+]);
 
 // Prevent Chromium from dlopen-ing libgtk-4 alongside libgtk-3, which causes
 // a fatal GTK version conflict on Linux (Electron 34+, Chromium 134+).
@@ -17,6 +23,15 @@ import * as path from "path";
 import { Manager } from "./manager";
 import { YtdlpBin } from "./ytdlp";
 import { JobsDb } from "./db";
+import {
+  asBrowser,
+  asId,
+  asPath,
+  asPositiveInt,
+  asUrl,
+  validateJobSpec,
+  validateNetworkOptions,
+} from "./validation";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -78,7 +93,7 @@ function createWindow() {
     height,
     x,
     y,
-    title: "ytp-dlp",
+    title: "Fetchlane",
     icon: path.join(__dirname, "..", "build-resources", "icon.png"),
     frame: false,
     titleBarStyle: isMac ? "hiddenInset" : "hidden",
@@ -131,7 +146,7 @@ function createWindow() {
     });
     tryLoad();
   } else {
-    mainWindow.loadFile(path.join(__dirname, "../build/index.html"));
+    mainWindow.loadURL("app://localhost/");
   }
 
   mainWindow.on("closed", () => {
@@ -143,6 +158,30 @@ function safeEmit(channel: string, data: unknown) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, data);
   }
+}
+
+function sanitizeOpenDialogOptions(value: unknown): OpenDialogOptions {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const raw = value as Record<string, unknown>;
+  const out: OpenDialogOptions = {};
+  if (Array.isArray(raw.properties)) {
+    type OpenDialogProperty = NonNullable<OpenDialogOptions["properties"]>[number];
+    const allowed = new Set<OpenDialogProperty>([
+      "openFile",
+      "openDirectory",
+      "multiSelections",
+      "showHiddenFiles",
+      "createDirectory",
+    ]);
+    out.properties = raw.properties.filter(
+      (p): p is OpenDialogProperty =>
+        typeof p === "string" && allowed.has(p as OpenDialogProperty),
+    );
+  }
+  if (typeof raw.defaultPath === "string" && path.isAbsolute(raw.defaultPath)) {
+    out.defaultPath = raw.defaultPath;
+  }
+  return out;
 }
 
 app.whenReady().then(() => {
@@ -172,53 +211,58 @@ app.whenReady().then(() => {
     concurrentFragments: persisted?.concurrentFragments ?? 1,
     proxy: persisted?.proxy ?? "",
   });
+  if (persisted?.autoUpdateYtdlp ?? true) {
+    void ytdlp.ensure(true).catch((e) => {
+      console.warn("Failed to auto-update yt-dlp:", e);
+    });
+  }
 
-  ipcMain.handle("probe-url", (_, url: string) => ytdlp.probeUrl(url));
-  ipcMain.handle("enqueue", (_, spec) => manager.enqueue(spec));
-  ipcMain.handle("pause", (_, id: string) => manager.pause(id));
-  ipcMain.handle("resume", (_, id: string) => manager.resume(id));
-  ipcMain.handle("cancel", (_, id: string) => manager.cancel(id));
-  ipcMain.handle("remove", (_, id: string) => manager.remove(id));
+  ipcMain.handle("probe-url", (_, url: unknown) => ytdlp.probeUrl(asUrl(url)));
+  ipcMain.handle("enqueue", (_, spec: unknown) =>
+    manager.enqueue(validateJobSpec(spec)),
+  );
+  ipcMain.handle("retry", (_, id: unknown) => manager.retry(asId(id)));
+  ipcMain.handle("pause", (_, id: unknown) => manager.pause(asId(id)));
+  ipcMain.handle("resume", (_, id: unknown) => manager.resume(asId(id)));
+  ipcMain.handle("cancel", (_, id: unknown) => manager.cancel(asId(id)));
+  ipcMain.handle("remove", (_, id: unknown) => manager.remove(asId(id)));
   ipcMain.handle("list-jobs", () => manager.listJobs());
   ipcMain.handle("ytdlp-status", () => ytdlp.ensure(false));
   ipcMain.handle("ytdlp-check-update", () => ytdlp.ensure(true));
-  ipcMain.handle("ytdlp-set-custom-path", (_, p: string | null) => {
-    ytdlp.setCustomPath(p);
+  ipcMain.handle("ytdlp-set-custom-path", (_, p: unknown) => {
+    const customPath = p === null || p === "" ? null : asPath(p, "customYtdlpPath");
+    ytdlp.setCustomPath(customPath);
     return ytdlp.ensure(false);
   });
-  ipcMain.handle("ytdlp-set-cookies-browser", (_, browser: string | null) => {
-    ytdlp.setCookiesFromBrowser(browser);
-    manager.setCookiesFromBrowser(browser);
+  ipcMain.handle("ytdlp-set-cookies-browser", (_, browser: unknown) => {
+    const safeBrowser = asBrowser(browser);
+    ytdlp.setCookiesFromBrowser(safeBrowser);
+    manager.setCookiesFromBrowser(safeBrowser);
   });
-  ipcMain.handle("set-max-concurrent", (_, n: number) => {
-    manager.setMaxConcurrent(n);
+  ipcMain.handle("set-max-concurrent", (_, n: unknown) => {
+    manager.setMaxConcurrent(asPositiveInt(n, "maxConcurrent", 8));
   });
-  ipcMain.handle("set-use-download-archive", (_, enabled: boolean) => {
+  ipcMain.handle("set-use-download-archive", (_, enabled: unknown) => {
     manager.setDownloadArchive(!!enabled, archivePath);
   });
   ipcMain.handle(
     "set-network-options",
-    (_, opts: Partial<{
-      rateLimit: string;
-      retries: number;
-      concurrentFragments: number;
-      proxy: string;
-    }>) => {
-      manager.setNetworkOptions(opts);
+    (_, opts: unknown) => {
+      manager.setNetworkOptions(validateNetworkOptions(opts));
     },
   );
   ipcMain.handle("get-downloads-dir", () => app.getPath("downloads"));
   ipcMain.handle(
     "show-open-dialog",
-    (_, opts: OpenDialogOptions) =>
-      dialog.showOpenDialog(mainWindow!, opts)
+    (_, opts: unknown) =>
+      dialog.showOpenDialog(mainWindow!, sanitizeOpenDialogOptions(opts))
   );
-  ipcMain.handle("open-path", async (_, p: string) => {
-    const err = await shell.openPath(p);
+  ipcMain.handle("open-path", async (_, p: unknown) => {
+    const err = await shell.openPath(asPath(p, "path"));
     return err || null;
   });
-  ipcMain.handle("show-in-folder", (_, p: string) => {
-    shell.showItemInFolder(p);
+  ipcMain.handle("show-in-folder", (_, p: unknown) => {
+    shell.showItemInFolder(asPath(p, "path"));
   });
   ipcMain.handle("settings-load", () => db?.kvGet("settings") ?? null);
   ipcMain.handle("settings-save", (_, value: unknown) => {
@@ -241,6 +285,15 @@ app.whenReady().then(() => {
     () => mainWindow?.isMaximized() ?? false,
   );
   ipcMain.handle("window-platform", () => process.platform);
+
+  if (!isDev) {
+    const buildDir = path.join(__dirname, "..", "build");
+    protocol.handle("app", (request) => {
+      let { pathname } = new URL(request.url);
+      if (pathname === "/") pathname = "/index.html";
+      return net.fetch(`file://${path.join(buildDir, pathname)}`);
+    });
+  }
 
   createWindow();
 

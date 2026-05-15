@@ -62,6 +62,17 @@ export async function removeJob(id: string) {
 
 export async function enqueueJob(spec: JobSpec) {
   const id = await api.enqueue(spec);
+  addQueuedJob(id, spec);
+  return id;
+}
+
+export async function retryJob(job: Job) {
+  const id = await api.retry(job.id);
+  addQueuedJob(id, { ...job.spec, extraArgs: [...job.spec.extraArgs] });
+  return id;
+}
+
+function addQueuedJob(id: string, spec: JobSpec) {
   jobs.update((m) => {
     m.set(id, {
       id,
@@ -82,12 +93,11 @@ export async function enqueueJob(spec: JobSpec) {
     });
     return new Map(m);
   });
-  return id;
 }
 
 // ──────────── Persistent settings & presets ────────────
-const SETTINGS_KEY = "ytp-dlp-settings";
-const PRESETS_KEY = "ytp-dlp-presets";
+const SETTINGS_KEY = "fetchlane-settings";
+const PRESETS_KEY = "fetchlane-presets";
 
 const NO_SUBS = { mode: "none" as const, langs: "en" };
 const NO_SB = { action: "none" as const, categories: [] };
@@ -178,9 +188,7 @@ export const settings = writable<Settings>({
 export const presets = writable<Preset[]>(DEFAULT_PRESETS);
 
 export async function initSettings() {
-  const downloadsDir = (await window.electronAPI.invoke(
-    "get-downloads-dir"
-  )) as string;
+  const downloadsDir = await api.getDownloadsDir();
 
   let stored = await api.settingsLoad<Settings>();
 

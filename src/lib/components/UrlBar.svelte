@@ -8,7 +8,7 @@
   }
   let { onProbe }: Props = $props();
 
-  const URL_KEY = "ytp-dlp-url-input";
+  const URL_KEY = "fetchlane-url-input";
 
   let url = $state("");
   let loading = $state(false);

@@ -1,5 +1,5 @@
-appId: com.ytpdlp.wrapper
-productName: ytp-dlp
+appId: app.fetchlane.desktop
+productName: Fetchlane
 directories:
   output: dist-release
   buildResources: build-resources

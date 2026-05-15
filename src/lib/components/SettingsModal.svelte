@@ -59,7 +59,7 @@
   refreshInfo();
 
   async function pickOutputDir() {
-    const result = (await window.electronAPI.invoke("show-open-dialog", {
+    const result = (await api.showOpenDialog({
       properties: ["openDirectory"],
       defaultPath: local.outputDir,
     })) as { canceled: boolean; filePaths: string[] };
@@ -68,7 +68,7 @@
     }
   }
   async function pickYtdlpPath() {
-    const result = (await window.electronAPI.invoke("show-open-dialog", {
+    const result = (await api.showOpenDialog({
       properties: ["openFile"],
     })) as { canceled: boolean; filePaths: string[] };
     if (!result.canceled && result.filePaths.length > 0) {
@@ -125,10 +125,14 @@
     await savePresets(localPresets);
     onClose();
   }
+
+  function closeFromBackdrop(e: MouseEvent) {
+    if (e.target === e.currentTarget) onClose();
+  }
 </script>
 
-<div class="backdrop" onclick={onClose} onkeydown={(e) => e.key === 'Escape' && onClose()} role="presentation">
-  <div class="modal" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+<div class="backdrop" onclick={closeFromBackdrop} onkeydown={(e) => e.key === 'Escape' && onClose()} role="presentation">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <header>
       <h2>Settings</h2>
       <button class="close" onclick={onClose}>✕</button>

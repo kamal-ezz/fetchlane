@@ -12,8 +12,8 @@
   let platform = $state<NodeJS.Platform>("linux");
   const isMac = $derived(platform === "darwin");
 
-  const PROBE_KEY = "ytp-dlp-active-probe";
-  const VIEW_KEY = "ytp-dlp-view";
+  const PROBE_KEY = "fetchlane-active-probe";
+  const VIEW_KEY = "fetchlane-view";
   type View = "download" | "queue";
 
   let probe = $state<ProbeResult | null>(null);
@@ -98,7 +98,7 @@
   <header class="topbar" class:mac={isMac}>
     <div class="brand">
       <span class="logo">▼</span>
-      <span>ytp-dlp</span>
+      <span>Fetchlane</span>
     </div>
     <div class="status">
       {#if $settings.outputDir}
