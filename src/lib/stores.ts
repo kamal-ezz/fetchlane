@@ -1,9 +1,19 @@
 import { writable, get } from "svelte/store";
 import { api, events } from "./api";
-import type { Job, Preset, Settings, JobSpec } from "./types";
+import type { Job, Preset, Settings, JobSpec, YtdlpStatus } from "./types";
 
 // ──────────── Platform ────────────
 export const platform = writable<NodeJS.Platform | null>(null);
+export const ytdlpStatus = writable<YtdlpStatus>({
+  info: null,
+  phase: "idle",
+  latestKnown: null,
+  updateAvailable: false,
+  updateSupported: true,
+  message: "Loading yt-dlp status…",
+  error: null,
+  checkedAt: null,
+});
 
 // ──────────── Jobs ────────────
 export const jobs = writable<Map<string, Job>>(new Map());
@@ -50,6 +60,25 @@ export async function initJobs() {
   });
 }
 
+export async function initYtdlpStatus() {
+  ytdlpStatus.set(await api.ytdlpStatus());
+  await events.onYtdlpStatus((next) => {
+    ytdlpStatus.set(next);
+  });
+}
+
+export async function checkYtdlp() {
+  const next = await api.ytdlpCheck();
+  ytdlpStatus.set(next);
+  return next;
+}
+
+export async function updateYtdlp() {
+  const next = await api.ytdlpUpdate();
+  ytdlpStatus.set(next);
+  return next;
+}
+
 export async function removeJob(id: string) {
   await api.remove(id);
   jobs.update((m) => {
@@ -81,6 +110,7 @@ function addQueuedJob(id: string, spec: JobSpec) {
       progress: {
         downloadedBytes: null,
         totalBytes: null,
+        totalBytesEstimate: null,
         speedBps: null,
         etaSeconds: null,
         percent: null,
@@ -238,7 +268,7 @@ export async function initSettings() {
 
   const s = get(settings);
   if (s.customYtdlpPath !== null) {
-    await api.ytdlpSetCustomPath(s.customYtdlpPath);
+    ytdlpStatus.set(await api.ytdlpSetCustomPath(s.customYtdlpPath));
   }
   if (s.cookiesFromBrowser !== null) {
     await api.ytdlpSetCookiesBrowser(s.cookiesFromBrowser);
@@ -248,7 +278,7 @@ export async function initSettings() {
 export async function saveSettings(next: Settings) {
   settings.set(next);
   await api.settingsSave(next);
-  await api.ytdlpSetCustomPath(next.customYtdlpPath);
+  ytdlpStatus.set(await api.ytdlpSetCustomPath(next.customYtdlpPath));
   await api.ytdlpSetCookiesBrowser(next.cookiesFromBrowser);
   await api.setMaxConcurrent(next.maxConcurrent);
   await api.setUseDownloadArchive(next.useDownloadArchive);

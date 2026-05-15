@@ -13,6 +13,12 @@ TypeScript.
 - Pass browser cookies, proxy settings, retry settings, rate limits, download
   archives, and concurrent fragment options through to `yt-dlp`.
 
+## Architecture Notes
+
+- [Extraction architecture](docs/extraction-architecture.md): roadmap for
+  extending Fetchlane beyond native `yt-dlp` support with generic manifest,
+  browser-assisted, and adapter-based extraction layers.
+
 ## Requirements
 
 - Node.js and pnpm for development.

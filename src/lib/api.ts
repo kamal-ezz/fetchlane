@@ -2,8 +2,10 @@ import type {
   Job,
   JobSpec,
   ProbeResult,
+  ExtractionResult,
   Progress,
   YtdlpInfo,
+  YtdlpStatus,
   JobState,
 } from "./types";
 
@@ -19,7 +21,8 @@ declare global {
       remove: (id: string) => Promise<unknown>;
       listJobs: () => Promise<unknown>;
       ytdlpStatus: () => Promise<unknown>;
-      ytdlpCheckUpdate: () => Promise<unknown>;
+      ytdlpCheck: () => Promise<unknown>;
+      ytdlpUpdate: () => Promise<unknown>;
       ytdlpSetCustomPath: (path: string | null) => Promise<unknown>;
       ytdlpSetCookiesBrowser: (browser: string | null) => Promise<unknown>;
       setMaxConcurrent: (n: number) => Promise<unknown>;
@@ -46,6 +49,7 @@ declare global {
       onJobProgress: (cb: (data: unknown) => void) => () => void;
       onJobState: (cb: (data: unknown) => void) => () => void;
       onJobLog: (cb: (data: unknown) => void) => () => void;
+      onYtdlpStatus: (cb: (data: unknown) => void) => () => void;
       onWindowMaximized: (cb: (data: unknown) => void) => () => void;
     };
   }
@@ -54,7 +58,7 @@ declare global {
 const bridge = window.electronAPI;
 
 export const api = {
-  probeUrl: (url: string) => bridge.probeUrl(url) as Promise<ProbeResult>,
+  probeUrl: (url: string) => bridge.probeUrl(url) as Promise<ExtractionResult>,
   enqueue: (spec: JobSpec) => bridge.enqueue(spec) as Promise<string>,
   retry: (id: string) => bridge.retry(id) as Promise<string>,
   pause: (id: string) => bridge.pause(id) as Promise<void>,
@@ -62,10 +66,11 @@ export const api = {
   cancel: (id: string) => bridge.cancel(id) as Promise<void>,
   remove: (id: string) => bridge.remove(id) as Promise<void>,
   listJobs: () => bridge.listJobs() as Promise<Job[]>,
-  ytdlpStatus: () => bridge.ytdlpStatus() as Promise<YtdlpInfo>,
-  ytdlpCheckUpdate: () => bridge.ytdlpCheckUpdate() as Promise<YtdlpInfo>,
+  ytdlpStatus: () => bridge.ytdlpStatus() as Promise<YtdlpStatus>,
+  ytdlpCheck: () => bridge.ytdlpCheck() as Promise<YtdlpStatus>,
+  ytdlpUpdate: () => bridge.ytdlpUpdate() as Promise<YtdlpStatus>,
   ytdlpSetCustomPath: (path: string | null) =>
-    bridge.ytdlpSetCustomPath(path) as Promise<YtdlpInfo>,
+    bridge.ytdlpSetCustomPath(path) as Promise<YtdlpStatus>,
   ytdlpSetCookiesBrowser: (browser: string | null) =>
     bridge.ytdlpSetCookiesBrowser(browser) as Promise<void>,
   setMaxConcurrent: (n: number) =>
@@ -111,6 +116,7 @@ export interface LogEvt {
   id: string;
   line: string;
 }
+export interface YtdlpStatusEvt extends YtdlpStatus {}
 
 export const events = {
   onProgress: (cb: (e: ProgressEvt) => void): Promise<UnlistenFn> =>
@@ -119,6 +125,8 @@ export const events = {
     Promise.resolve(bridge.onJobState((data) => cb(data as StateEvt))),
   onLog: (cb: (e: LogEvt) => void): Promise<UnlistenFn> =>
     Promise.resolve(bridge.onJobLog((data) => cb(data as LogEvt))),
+  onYtdlpStatus: (cb: (e: YtdlpStatusEvt) => void): Promise<UnlistenFn> =>
+    Promise.resolve(bridge.onYtdlpStatus((data) => cb(data as YtdlpStatusEvt))),
   onMaximized: (cb: (maximized: boolean) => void): UnlistenFn =>
     bridge.onWindowMaximized((data) => cb(data as boolean)),
 };

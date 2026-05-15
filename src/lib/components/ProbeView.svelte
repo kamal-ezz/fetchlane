@@ -1,14 +1,15 @@
 <script lang="ts">
-  import type { ProbeResult, ProbeFormat, Preset, JobSpec } from "../types";
+  import type { ExtractionResult, ProbeFormat, Preset, JobSpec } from "../types";
   import { formatBytes, formatDuration } from "../format";
   import { enqueueJob, presets, settings } from "../stores";
   import { presetExtraArgs } from "../preset-args";
 
   interface Props {
-    probe: ProbeResult;
+    probe: ExtractionResult;
     onClear: () => void;
   }
   let { probe, onClear }: Props = $props();
+  const probeData = $derived(probe.probe);
 
   type FilterKey = "mp4" | "webm" | "audio" | "small" | "hd";
 
@@ -18,6 +19,7 @@
   let sortCol = $state<"default" | "resolution" | "size">("default");
   let sortAsc = $state(false);
   let activeFilters = $state<Set<FilterKey>>(new Set());
+  let showTechnical = $state(false);
 
   const SMALL_SIZE_BYTES = 500 * 1024 * 1024;
 
@@ -30,6 +32,57 @@
   function bestSize(f: { filesize: number | null; filesizeApprox: number | null }) {
     return f.filesize ?? f.filesizeApprox;
   }
+
+  const isNativeExtraction = $derived(probe.backend === "ytdlp");
+  const hasResolvedSources = $derived(probe.sources.length > 0);
+  const canDownload = $derived(!!probeData && (isNativeExtraction || hasResolvedSources));
+  const technicalWarnings = $derived(
+    Array.from(new Set(probe.warnings.filter((warning) => warning.trim()))),
+  );
+
+  const displayTitle = $derived.by(() => {
+    if (probeData?.title?.trim()) return probeData.title.trim();
+    return summarizeUrl(probe.requestedUrl);
+  });
+
+  const displaySubline = $derived.by(() => {
+    if (probeData?.uploader) return probeData.uploader;
+    return hostLabel(probe.requestedUrl);
+  });
+
+  const resolvedSourceSummary = $derived.by(() => {
+    if (!probe.sources.length) return null;
+    const kinds = new Set(probe.sources.map((source) => source.kind));
+    if (kinds.has("hls")) {
+      return probe.sources.length > 1
+        ? "Adaptive HLS stream detected with multiple variants."
+        : "Adaptive HLS stream detected.";
+    }
+    if (kinds.has("dash")) {
+      return "Adaptive DASH stream detected.";
+    }
+    return probe.sources.length > 1
+      ? `Found ${probe.sources.length} direct stream options.`
+      : "Found a direct video stream.";
+  });
+
+  const sourceChips = $derived.by(() => {
+    const chips: string[] = [];
+    const kinds = new Set(probe.sources.map((source) => source.kind));
+    if (kinds.has("hls")) chips.push("HLS");
+    else if (kinds.has("dash")) chips.push("DASH");
+    else if (probe.sources.length) chips.push("Direct");
+    if (probe.sources.length) {
+      chips.push(
+        probe.sources.length === 1
+          ? "1 variant"
+          : `${probe.sources.length} variants`,
+      );
+    }
+    if (probe.backend === "browser") chips.push("Browser-assisted");
+    else chips.push(backendLabel());
+    return chips;
+  });
 
   function resHeight(res: string | null): number {
     if (!res) return 0;
@@ -115,7 +168,7 @@
   }
 
   const visibleFormats = $derived(
-    probe.formats.filter(
+    (probeData?.formats ?? []).filter(
       (f) => f.ext !== "mhtml" && (hasVideo(f) || hasAudio(f)),
     ),
   );
@@ -196,27 +249,29 @@
   });
 
   function enqueueTargets() {
+    if (!probeData) return [];
     const range = playlistItems.trim();
-    if (probe.kind === "playlist" && range) {
+    if (probeData.kind === "playlist" && range) {
       // One job, let yt-dlp filter via --playlist-items.
-      return [{ url: probe.originalUrl, title: probe.title, range }];
+      return [{ url: probeData.originalUrl, title: probeData.title, range }];
     }
-    if (probe.kind === "playlist" && downloadAll) {
-      return probe.entries.map((e) => ({
+    if (probeData.kind === "playlist" && downloadAll) {
+      return probeData.entries.map((e) => ({
         url: e.url,
         title: e.title,
         range: null as string | null,
       }));
     }
-    return [{ url: probe.originalUrl, title: probe.title, range: null }];
+    return [{ url: preferredDownloadUrl(), title: probeData.title, range: null }];
   }
 
   async function enqueueWithPreset(p: Preset) {
+    if (!probeData) return;
     const extraArgs = presetExtraArgs(p);
     for (const t of enqueueTargets()) {
       const spec: JobSpec = {
         url: t.url,
-        format: p.format,
+        format: probe.backend === "ytdlp" ? p.format : null,
         outputTemplate: p.outputTemplate,
         outputDir: p.outputDir ?? $settings.outputDir,
         presetId: p.id,
@@ -229,11 +284,15 @@
   }
 
   async function enqueueWithFormat() {
-    if (!selectedFormat) return;
+    if (!selectedFormat || !probeData) return;
+    const selectedUrl =
+      probe.backend === "ytdlp"
+        ? preferredDownloadUrl()
+        : (resolvedUrlForFormat(selectedFormat) ?? preferredDownloadUrl());
     for (const t of enqueueTargets()) {
       const spec: JobSpec = {
-        url: t.url,
-        format: selectedFormat,
+        url: probeData.kind === "playlist" ? t.url : selectedUrl,
+        format: probe.backend === "ytdlp" ? selectedFormat : null,
         outputTemplate: "%(title)s [%(id)s].%(ext)s",
         outputDir: $settings.outputDir,
         presetId: null,
@@ -252,33 +311,139 @@
     { key: "small", label: "≤500MB" },
     { key: "hd", label: "1080p+" },
   ];
+
+  function resolvedUrlForFormat(formatId: string): string | null {
+    return probe.sources.find((source) => source.formatId === formatId)?.url ?? null;
+  }
+
+  function preferredDownloadUrl(): string {
+    const fallbackUrl = probeData?.originalUrl ?? probe.requestedUrl;
+    return probe.backend === "ytdlp"
+      ? fallbackUrl
+      : (probe.sources[0]?.url ?? fallbackUrl);
+  }
+
+  function hostLabel(value: string): string {
+    try {
+      return new URL(value).hostname;
+    } catch {
+      return value;
+    }
+  }
+
+  function summarizeUrl(value: string): string {
+    try {
+      const parsed = new URL(value);
+      const parts = decodeURIComponent(parsed.pathname)
+        .replace(/\/+$/, "")
+        .split("/")
+        .filter(Boolean);
+      let path = parts.at(-1) ?? null;
+      if (path && ["watch", "play", "video", "embed"].includes(path.toLowerCase())) {
+        path = parts.at(-2) ?? path;
+      }
+      if (path && path.length <= 90) return path.replace(/[-_]+/g, " ");
+      return parsed.hostname;
+    } catch {
+      return value;
+    }
+  }
+
+  function displaySourceLabel(url: string): string {
+    try {
+      const parsed = new URL(url);
+      const path = parsed.pathname.split("/").filter(Boolean).slice(-2).join("/");
+      return path ? `${parsed.hostname}/${path}` : parsed.hostname;
+    } catch {
+      return url;
+    }
+  }
+
+  function backendLabel(): string {
+    if (probe.backend === "browser") return "browser assist";
+    if (probe.backend === "ajax") return "player handoff";
+    if (probe.backend === "generic") return "page source";
+    if (probe.backend === "adapter") return "site adapter";
+    return "yt-dlp";
+  }
 </script>
 
 <div class="probe">
-  <header>
-    <div class="meta">
-      {#if probe.thumbnail}
-        <img src={probe.thumbnail} alt="" />
+  <header class="result-head">
+    {#if probeData?.thumbnail}
+      <img class="thumb" src={probeData.thumbnail} alt="" />
+    {/if}
+    <div class="result-title">
+      <h2>{displayTitle}</h2>
+      <p class="sub">
+        {#if displaySubline}{displaySubline}{/if}
+        {#if probeData?.kind === "playlist"}
+          <span>Playlist</span>
+          <span>{probeData.entries.length} items</span>
+        {:else if probeData?.duration != null}
+          <span>{formatDuration(probeData.duration)}</span>
+        {:else}
+          <span>{probe.capability.kind}</span>
+        {/if}
+      </p>
+      {#if sourceChips.length}
+        <div class="inline-chips" aria-label="Detected stream summary">
+          {#each sourceChips as chip}
+            <span>{chip}</span>
+          {/each}
+        </div>
       {/if}
-      <div>
-        <h2>{probe.title ?? probe.originalUrl}</h2>
-        <p class="sub">
-          {#if probe.uploader}{probe.uploader} · {/if}
-          {#if probe.kind === "playlist"}
-            Playlist · {probe.entries.length} items
-          {:else}
-            {formatDuration(probe.duration)}
-          {/if}
-        </p>
-      </div>
     </div>
     <button class="ghost" onclick={onClear}>Cancel</button>
   </header>
 
-  {#if probe.kind === "playlist"}
+  <section class="capability" aria-label="Probe result">
+    <div class="status-row">
+      <span class={`status-dot ${probe.capability.kind}`} aria-hidden="true"></span>
+      <div>
+        <strong>{canDownload ? "Ready to download" : probe.capability.kind}</strong>
+        <p>
+          {#if resolvedSourceSummary}
+            {resolvedSourceSummary}
+          {:else if probe.capability.reason}
+            {probe.capability.reason}
+          {:else if hasResolvedSources}
+            Video ready via {backendLabel()}.
+          {:else}
+            Fetchlane finished checking this URL.
+          {/if}
+        </p>
+      </div>
+    </div>
+
+    {#if technicalWarnings.length || hasResolvedSources}
+      <details class="technical" bind:open={showTechnical}>
+        <summary>{isNativeExtraction ? "Technical details" : "Advanced details"}</summary>
+        {#if technicalWarnings.length}
+          <ul class="warnings">
+            {#each technicalWarnings as warning}
+              <li>{warning}</li>
+            {/each}
+          </ul>
+        {/if}
+        {#if probe.sources.length}
+          <div class="sources">
+            {#each probe.sources as source}
+              <div class="source-row">
+                <span class="source-kind">{source.kind}</span>
+                <span class="source-url">{displaySourceLabel(source.url)}</span>
+              </div>
+            {/each}
+          </div>
+        {/if}
+      </details>
+    {/if}
+  </section>
+
+  {#if probeData?.kind === "playlist"}
     <label class="checkbox">
       <input type="checkbox" bind:checked={downloadAll} disabled={!!playlistItems.trim()} />
-      Download all {probe.entries.length} items (uncheck to grab the playlist URL only)
+      Download all {probeData.entries.length} items (uncheck to grab the playlist URL only)
     </label>
     <label class="playlist-range">
       Or pick items
@@ -291,29 +456,31 @@
     </label>
   {/if}
 
-  <section class="presets">
-    <h3>Quick presets</h3>
-    <div class="chips">
-      {#each $presets as p}
-        {@const desc = PRESET_DESCRIPTIONS[p.id]}
-        <button
-          class="preset"
-          onclick={() => enqueueWithPreset(p)}
-          title={desc ?? p.name}
-        >
-          <span class="preset-icon" aria-hidden="true">⚡</span>
-          <span class="preset-text">
-            <span class="preset-name">{p.name}</span>
-            {#if desc}
-              <span class="preset-desc">{desc}</span>
-            {/if}
-          </span>
-        </button>
-      {/each}
-    </div>
-  </section>
+  {#if canDownload}
+    <section class="presets">
+      <h3>Quick presets</h3>
+      <div class="chips">
+        {#each $presets as p}
+          {@const desc = PRESET_DESCRIPTIONS[p.id]}
+          <button
+            class="preset"
+            onclick={() => enqueueWithPreset(p)}
+            title={desc ?? p.name}
+          >
+            <span class="preset-icon" aria-hidden="true">⚡</span>
+            <span class="preset-text">
+              <span class="preset-name">{p.name}</span>
+              {#if desc}
+                <span class="preset-desc">{desc}</span>
+              {/if}
+            </span>
+          </button>
+        {/each}
+      </div>
+    </section>
+  {/if}
 
-  {#if probe.kind === "video" && visibleFormats.length}
+  {#if probeData?.kind === "video" && visibleFormats.length && isNativeExtraction}
     <section class="formats">
       <div class="formats-header">
         <h3>Or pick a specific format</h3>
@@ -417,35 +584,30 @@
 
 <style>
   .probe {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 1rem;
-    margin-top: 1rem;
+    margin-top: 1.35rem;
   }
-  header {
+  .result-head {
     display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-  }
-  .meta {
-    display: flex;
-    gap: 1rem;
-    align-items: flex-start;
+    align-items: center;
+    gap: 0.9rem;
     min-width: 0;
-    flex: 1;
   }
-  .meta img {
-    width: 120px;
-    height: 68px;
+  .thumb {
+    width: 84px;
+    height: 48px;
     object-fit: cover;
     border-radius: 6px;
     flex-shrink: 0;
+    border: 1px solid var(--border);
+  }
+  .result-title {
+    flex: 1;
+    min-width: 0;
   }
   h2 {
-    margin: 0 0 0.25rem;
-    font-size: 1.05rem;
+    margin: 0 0 0.3rem;
+    font-size: 1.25rem;
+    letter-spacing: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     display: -webkit-box;
@@ -464,6 +626,134 @@
     margin: 0;
     color: var(--muted);
     font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+  .sub span::before {
+    content: "•";
+    margin-right: 0.45rem;
+    color: color-mix(in srgb, var(--muted) 70%, transparent);
+  }
+  .inline-chips {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    margin-top: 0.65rem;
+  }
+  .inline-chips span {
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--hover) 75%, transparent);
+    color: var(--muted);
+    font-size: 0.74rem;
+    font-weight: 650;
+  }
+  .capability {
+    margin-top: 1rem;
+    border-top: 1px solid var(--border);
+  }
+  .status-row {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.95rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .status-row > div {
+    min-width: 0;
+    flex: 1;
+  }
+  .status-row strong {
+    display: block;
+    font-size: 0.95rem;
+    margin-bottom: 0.18rem;
+  }
+  .status-row p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.84rem;
+  }
+  .status-dot {
+    width: 0.62rem;
+    height: 0.62rem;
+    border-radius: 999px;
+    background: var(--muted);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--muted) 12%, transparent);
+    flex-shrink: 0;
+  }
+  .status-dot.supported {
+    background: var(--ok);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 14%, transparent);
+  }
+  .status-dot.fallback {
+    background: var(--warn);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 14%, transparent);
+  }
+  .status-dot.unsupported,
+  .status-dot.blocked,
+  .status-dot.drm,
+  .status-dot.auth {
+    background: var(--danger);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 14%, transparent);
+  }
+  .warnings {
+    margin: 0.55rem 0 0;
+    padding-left: 1.1rem;
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+  .technical {
+    padding: 0.75rem 0 0;
+  }
+  .technical summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 0.82rem;
+    user-select: none;
+    list-style: none;
+  }
+  .technical summary::-webkit-details-marker {
+    display: none;
+  }
+  .technical summary::before {
+    content: "▸";
+    display: inline-block;
+    margin-right: 0.4rem;
+    transition: transform 120ms ease;
+  }
+  .technical[open] summary::before {
+    transform: rotate(90deg);
+  }
+  .sources {
+    margin-top: 0.7rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .source-row {
+    display: flex;
+    gap: 0.55rem;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .source-kind {
+    padding: 0.14rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .source-url {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.76rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
   }
   .checkbox {
     display: flex;
@@ -536,6 +826,16 @@
   .preset-desc {
     font-size: 0.75rem;
     color: var(--muted);
+  }
+
+  @media (max-width: 720px) {
+    .result-head,
+    .status-row {
+      align-items: flex-start;
+    }
+    .status-row {
+      flex-wrap: wrap;
+    }
   }
 
   /* Formats header / filters */

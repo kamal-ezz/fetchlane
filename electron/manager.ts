@@ -5,8 +5,24 @@ import { JobsDb, isTerminal } from "./db";
 
 const PROGRESS_PREFIX = "PROGRESS|";
 export const PROGRESS_TEMPLATE =
-  "PROGRESS|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.speed)s|%(progress.eta)s";
+  "PROGRESS|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s";
 const LOG_TAIL_MAX = 200;
+const MAX_AUTO_RETRY_ATTEMPTS = 3;
+const AUTO_RETRY_BASE_DELAY_MS = 1500;
+const RETRYABLE_FAILURE_PATTERNS = [
+  /\b(?:timed out|time-out)\b/i,
+  /\b(?:connection reset|connection refused|connection aborted)\b/i,
+  /\bremote end closed connection\b/i,
+  /\bnetwork is unreachable\b/i,
+  /\btemporary failure in name resolution\b/i,
+  /\b(?:tls|ssl).*(?:closed|reset|timed out|eof)\b/i,
+  /\bproxy(?:error|\s+error)?\b/i,
+  /\b(?:http|http error)\s*(?:408|409|425|429|500|502|503|504|521|522|524)\b/i,
+  /\b(?:read|write)\s+error\b/i,
+  /\bincomplete(?: read)?\b/i,
+  /\bchunkedencodingerror\b/i,
+  /\bfragment\b.*\b(?:failed|unavailable|error)\b/i,
+] as const;
 
 export type JobState =
   | "queued"
@@ -19,6 +35,7 @@ export type JobState =
 export interface Progress {
   downloadedBytes: number | null;
   totalBytes: number | null;
+  totalBytesEstimate: number | null;
   speedBps: number | null;
   etaSeconds: number | null;
   percent: number | null;
@@ -58,6 +75,7 @@ function emptyProgress(): Progress {
   return {
     downloadedBytes: null,
     totalBytes: null,
+    totalBytesEstimate: null,
     speedBps: null,
     etaSeconds: null,
     percent: null,
@@ -75,15 +93,40 @@ export function parseProgressLine(line: string): Progress | null {
   };
   const dl = parseNum(parts[0] ?? "");
   const total = parseNum(parts[1] ?? "");
-  const speed = parseNum(parts[2] ?? "");
-  const eta = parseNum(parts[3] ?? "");
+  const estimate = parseNum(parts[2] ?? "");
+  const speed = parseNum(parts[3] ?? "");
+  const eta = parseNum(parts[4] ?? "");
+  const basis = total ?? estimate;
   const percent =
-    dl !== null && total !== null && total > 0 ? (dl / total) * 100 : null;
+    dl !== null && basis !== null && basis > 0 ? (dl / basis) * 100 : null;
   return {
     downloadedBytes: dl,
     totalBytes: total,
+    totalBytesEstimate: estimate,
     speedBps: speed,
     etaSeconds: eta,
+    percent,
+  };
+}
+
+function mergeProgress(prev: Progress, next: Progress): Progress {
+  const downloadedBytes = next.downloadedBytes ?? prev.downloadedBytes;
+  const totalBytes = next.totalBytes ?? prev.totalBytes;
+  const totalBytesEstimate =
+    next.totalBytesEstimate ?? prev.totalBytesEstimate;
+  const speedBps = next.speedBps ?? prev.speedBps;
+  const etaSeconds = next.etaSeconds ?? prev.etaSeconds;
+  const basis = totalBytes ?? totalBytesEstimate;
+  const percent =
+    downloadedBytes !== null && basis !== null && basis > 0
+      ? (downloadedBytes / basis) * 100
+      : null;
+  return {
+    downloadedBytes,
+    totalBytes,
+    totalBytesEstimate,
+    speedBps,
+    etaSeconds,
     percent,
   };
 }
@@ -105,9 +148,41 @@ export function parseOutputPath(line: string): string | null {
 type Emit = (channel: string, data: unknown) => void;
 
 interface RunningJob {
-  proc: ChildProcess;
+  proc: ChildProcess | null;
   paused: boolean;
   cancelled: boolean;
+  retryTimer: NodeJS.Timeout | null;
+  wakeRetryWait: (() => void) | null;
+  attempt: number;
+}
+
+interface AttemptResult {
+  exitCode: number | null;
+  lastStderrLine: string | null;
+}
+
+export function automaticRetryAttempts(retries: number): number {
+  if (!Number.isFinite(retries) || retries <= 0) return 0;
+  return Math.min(MAX_AUTO_RETRY_ATTEMPTS, Math.floor(retries));
+}
+
+export function retryDelayMs(attempt: number): number {
+  const safeAttempt = Math.max(1, Math.floor(attempt));
+  return AUTO_RETRY_BASE_DELAY_MS * 2 ** (safeAttempt - 1);
+}
+
+export function retryableFailureReason(
+  exitCode: number | null,
+  lastLine: string | null,
+  recentLines: string[],
+): string | null {
+  if (exitCode === 0) return null;
+  const haystack = [lastLine, ...recentLines.slice(-12)].filter(Boolean).join("\n");
+  if (!haystack) return exitCode === null ? "download process crashed" : null;
+  for (const pattern of RETRYABLE_FAILURE_PATTERNS) {
+    if (pattern.test(haystack)) return "temporary network issue";
+  }
+  return exitCode === null ? "download process crashed" : null;
 }
 
 export class Manager {
@@ -201,7 +276,7 @@ export class Manager {
 
   pause(id: string): void {
     const rj = this.running.get(id);
-    if (!rj || rj.paused) return;
+    if (!rj || rj.paused || !rj.proc) return;
     if (process.platform !== "win32") {
       rj.proc.kill("SIGSTOP");
     }
@@ -211,7 +286,7 @@ export class Manager {
 
   resume(id: string): void {
     const rj = this.running.get(id);
-    if (!rj || !rj.paused) return;
+    if (!rj || !rj.paused || !rj.proc) return;
     if (process.platform !== "win32") {
       rj.proc.kill("SIGCONT");
     }
@@ -223,7 +298,19 @@ export class Manager {
     const rj = this.running.get(id);
     if (rj) {
       rj.cancelled = true;
-      rj.proc.kill("SIGKILL");
+      if (rj.retryTimer) {
+        clearTimeout(rj.retryTimer);
+        rj.retryTimer = null;
+      }
+      if (rj.wakeRetryWait) {
+        rj.wakeRetryWait();
+        rj.wakeRetryWait = null;
+      }
+      if (rj.proc) {
+        rj.proc.kill("SIGKILL");
+      } else {
+        this.setJobState(id, "cancelled", null);
+      }
       return;
     }
     const idx = this.queue.indexOf(id);
@@ -270,7 +357,65 @@ export class Manager {
       return;
     }
 
-    const spec = job.spec;
+    const rj: RunningJob = {
+      proc: null,
+      paused: false,
+      cancelled: false,
+      retryTimer: null,
+      wakeRetryWait: null,
+      attempt: 0,
+    };
+    this.running.set(id, rj);
+    this.setJobState(id, "running", null);
+    const retryLimit = automaticRetryAttempts(this.network.retries);
+
+    let finalState: JobState = "failed";
+    let err: string | null = "yt-dlp exited with non-zero status";
+    try {
+      for (let attempt = 0; ; attempt++) {
+        rj.attempt = attempt + 1;
+        const { exitCode, lastStderrLine } = await this.runAttempt(
+          id,
+          binPath,
+          rj,
+        );
+        if (rj.cancelled) {
+          finalState = "cancelled";
+          err = null;
+          break;
+        }
+        if (exitCode === 0) {
+          finalState = "completed";
+          err = null;
+          break;
+        }
+        err = lastStderrLine ?? "yt-dlp exited with non-zero status";
+        const retryReason =
+          attempt < retryLimit
+            ? retryableFailureReason(exitCode, lastStderrLine, job.logTail)
+            : null;
+        if (!retryReason) {
+          finalState = "failed";
+          break;
+        }
+        const delay = retryDelayMs(attempt + 1);
+        this.appendLog(
+          id,
+          `[fetchlane] ${retryReason}; retrying in ${Math.round(delay / 1000)}s (attempt ${attempt + 2}/${retryLimit + 1})`,
+        );
+        if (!(await this.waitForRetryDelay(rj, delay))) {
+          finalState = "cancelled";
+          err = null;
+          break;
+        }
+      }
+    } finally {
+      this.running.delete(id);
+    }
+    this.setJobState(id, finalState, err);
+  }
+
+  private buildArgs(spec: JobSpec): string[] {
     const args: string[] = [
       "--newline",
       "--no-colors",
@@ -303,13 +448,24 @@ export class Manager {
     }
     for (const a of spec.extraArgs) args.push(a);
     args.push(spec.url);
+    return args;
+  }
 
-    const proc = spawn(binPath, args, { stdio: ["ignore", "pipe", "pipe"] });
-    const rj: RunningJob = { proc, paused: false, cancelled: false };
-    this.running.set(id, rj);
-    this.setJobState(id, "running", null);
+  private async runAttempt(
+    id: string,
+    binPath: string,
+    rj: RunningJob,
+  ): Promise<AttemptResult> {
+    const job = this.jobs.get(id);
+    if (!job) return { exitCode: null, lastStderrLine: "Job not found" };
+    const proc = spawn(binPath, this.buildArgs(job.spec), {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    rj.proc = proc;
+    rj.paused = false;
 
     let stdoutBuf = "";
+    let stderrBuf = "";
     let lastStderrLine: string | null = null;
     proc.stdout!.on("data", (chunk: Buffer) => {
       stdoutBuf += chunk.toString();
@@ -317,8 +473,6 @@ export class Manager {
       stdoutBuf = lines.pop()!;
       for (const line of lines) this.handleLine(id, line);
     });
-
-    let stderrBuf = "";
     proc.stderr!.on("data", (chunk: Buffer) => {
       stderrBuf += chunk.toString();
       const lines = stderrBuf.split("\n");
@@ -335,8 +489,7 @@ export class Manager {
       proc.on("close", (code) => resolve(code));
       proc.on("error", () => resolve(null));
     });
-
-    this.running.delete(id);
+    rj.proc = null;
     if (stdoutBuf) this.handleLine(id, stdoutBuf);
     if (stderrBuf) {
       const normalized = this.handleLine(id, stderrBuf);
@@ -344,17 +497,23 @@ export class Manager {
         lastStderrLine = normalized;
       }
     }
+    return { exitCode, lastStderrLine };
+  }
 
-    const finalState: JobState = rj.cancelled
-      ? "cancelled"
-      : exitCode === 0
-        ? "completed"
-        : "failed";
-    const err =
-      finalState === "failed"
-        ? (lastStderrLine ?? "yt-dlp exited with non-zero status")
-        : null;
-    this.setJobState(id, finalState, err);
+  private waitForRetryDelay(rj: RunningJob, delayMs: number): Promise<boolean> {
+    if (rj.cancelled) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const finish = (ok: boolean) => {
+        if (rj.retryTimer) {
+          clearTimeout(rj.retryTimer);
+          rj.retryTimer = null;
+        }
+        rj.wakeRetryWait = null;
+        resolve(ok);
+      };
+      rj.wakeRetryWait = () => finish(!rj.cancelled);
+      rj.retryTimer = setTimeout(() => finish(!rj.cancelled), delayMs);
+    });
   }
 
   private handleLine(id: string, raw: string): string | null {
@@ -364,18 +523,24 @@ export class Manager {
     if (!line.trim()) return null;
     const progress = parseProgressLine(line);
     if (progress) {
-      job.progress = progress;
-      this.emit("job://progress", { id, progress });
+      job.progress = mergeProgress(job.progress, progress);
+      this.emit("job://progress", { id, progress: job.progress });
     } else {
       const outPath = parseOutputPath(line);
       if (outPath) job.outputFile = outPath;
-      job.logTail.push(line);
-      if (job.logTail.length > LOG_TAIL_MAX) {
-        job.logTail.splice(0, job.logTail.length - LOG_TAIL_MAX);
-      }
-      this.emit("job://log", { id, line });
+      this.appendLog(id, line);
     }
     return line;
+  }
+
+  private appendLog(id: string, line: string): void {
+    const job = this.jobs.get(id);
+    if (!job) return;
+    job.logTail.push(line);
+    if (job.logTail.length > LOG_TAIL_MAX) {
+      job.logTail.splice(0, job.logTail.length - LOG_TAIL_MAX);
+    }
+    this.emit("job://log", { id, line });
   }
 
   private setJobState(id: string, state: JobState, error: string | null): void {

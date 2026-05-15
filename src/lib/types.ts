@@ -9,6 +9,7 @@ export type JobState =
 export interface Progress {
   downloadedBytes: number | null;
   totalBytes: number | null;
+  totalBytesEstimate: number | null;
   speedBps: number | null;
   etaSeconds: number | null;
   percent: number | null;
@@ -71,11 +72,54 @@ export interface ProbeResult {
   originalUrl: string;
 }
 
+export type ExtractionBackend = "ytdlp" | "generic" | "ajax" | "browser" | "adapter";
+
+export type CapabilityKind =
+  | "supported"
+  | "fallback"
+  | "unsupported"
+  | "drm"
+  | "auth"
+  | "blocked";
+
+export interface ExtractionCapability {
+  kind: CapabilityKind;
+  reason: string | null;
+  backend: ExtractionBackend | null;
+}
+
+export interface ResolvedMediaSource {
+  url: string;
+  kind: "direct" | "hls" | "dash";
+  formatId?: string;
+  headers?: Record<string, string>;
+}
+
+export interface ExtractionResult {
+  requestedUrl: string;
+  backend: ExtractionBackend;
+  capability: ExtractionCapability;
+  probe: ProbeResult | null;
+  sources: ResolvedMediaSource[];
+  warnings: string[];
+}
+
 export interface YtdlpInfo {
   path: string;
   version: string;
   source: "system" | "managed" | "custom";
   latestKnown: string | null;
+}
+
+export interface YtdlpStatus {
+  info: YtdlpInfo | null;
+  phase: "idle" | "checking" | "updating" | "ready" | "error";
+  latestKnown: string | null;
+  updateAvailable: boolean;
+  updateSupported: boolean;
+  message: string | null;
+  error: string | null;
+  checkedAt: number | null;
 }
 
 export type SubtitleMode =
@@ -155,4 +199,3 @@ export interface Settings {
   /** yt-dlp --proxy URL. Empty = no proxy. */
   proxy: string;
 }
-

@@ -159,6 +159,7 @@ export class JobsDb {
         progress: {
           downloadedBytes: completed ? r.total_bytes : null,
           totalBytes: r.total_bytes,
+          totalBytesEstimate: null,
           speedBps: null,
           etaSeconds: null,
           percent: completed ? 100 : null,

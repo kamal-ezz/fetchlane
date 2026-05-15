@@ -21,8 +21,14 @@ if (process.platform === "linux") {
 }
 import * as path from "path";
 import { Manager } from "./manager";
-import { YtdlpBin } from "./ytdlp";
+import { YtdlpBin, YtdlpStatus } from "./ytdlp";
 import { JobsDb } from "./db";
+import { ExtractionPipeline } from "./extract/pipeline";
+import { YtdlpProbeBackend } from "./extract/backends/ytdlp";
+import { GenericProbeBackend } from "./extract/backends/generic";
+import { AjaxEmbedProbeBackend } from "./extract/backends/ajax-embed";
+import { BrowserProbeBackend } from "./extract/backends/browser";
+import { AdapterRegistryBackend, registeredSiteAdapters } from "./extract/adapters";
 import {
   asBrowser,
   asId,
@@ -38,7 +44,18 @@ const isDev = process.env.NODE_ENV === "development";
 let mainWindow: BrowserWindow | null = null;
 let manager: Manager;
 let ytdlp: YtdlpBin;
+let extractionPipeline: ExtractionPipeline;
 let db: JobsDb | null = null;
+let ytdlpStatus: YtdlpStatus = {
+  info: null,
+  phase: "idle",
+  latestKnown: null,
+  updateAvailable: false,
+  updateSupported: true,
+  message: "Loading yt-dlp status…",
+  error: null,
+  checkedAt: null,
+};
 
 interface WindowState {
   width: number;
@@ -160,6 +177,83 @@ function safeEmit(channel: string, data: unknown) {
   }
 }
 
+function setYtdlpStatus(
+  patch: Partial<YtdlpStatus> | ((prev: YtdlpStatus) => YtdlpStatus),
+): YtdlpStatus {
+  ytdlpStatus =
+    typeof patch === "function" ? patch(ytdlpStatus) : { ...ytdlpStatus, ...patch };
+  safeEmit("ytdlp://status", ytdlpStatus);
+  return ytdlpStatus;
+}
+
+function friendlyError(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+async function loadYtdlpStatus(): Promise<YtdlpStatus> {
+  try {
+    const status = await ytdlp.getStatus();
+    return setYtdlpStatus(status);
+  } catch (error) {
+    return setYtdlpStatus((prev) => ({
+      ...prev,
+      phase: "error",
+      error: friendlyError(error),
+      message: "Fetchlane could not read the current yt-dlp version.",
+      checkedAt: Date.now(),
+    }));
+  }
+}
+
+async function checkYtdlpStatus(autoApply: boolean): Promise<YtdlpStatus> {
+  setYtdlpStatus((prev) => ({
+    ...prev,
+    phase: "checking",
+    error: null,
+    message: "Checking for yt-dlp updates…",
+  }));
+  try {
+    const checked = await ytdlp.checkForUpdates();
+    setYtdlpStatus(checked);
+    if (autoApply && checked.updateAvailable && checked.updateSupported) {
+      return await applyYtdlpUpdate(true);
+    }
+    return checked;
+  } catch (error) {
+    return setYtdlpStatus((prev) => ({
+      ...prev,
+      phase: "error",
+      error: friendlyError(error),
+      message: "Fetchlane could not check for yt-dlp updates.",
+      checkedAt: Date.now(),
+    }));
+  }
+}
+
+async function applyYtdlpUpdate(background = false): Promise<YtdlpStatus> {
+  setYtdlpStatus((prev) => ({
+    ...prev,
+    phase: "updating",
+    error: null,
+    message: background
+      ? "Downloading the latest yt-dlp in the background…"
+      : "Downloading the latest yt-dlp…",
+  }));
+  try {
+    const updated = await ytdlp.applyUpdate();
+    return setYtdlpStatus(updated);
+  } catch (error) {
+    return setYtdlpStatus((prev) => ({
+      ...prev,
+      phase: "error",
+      error: friendlyError(error),
+      message: "Fetchlane could not install the yt-dlp update.",
+      checkedAt: Date.now(),
+    }));
+  }
+}
+
 function sanitizeOpenDialogOptions(value: unknown): OpenDialogOptions {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const raw = value as Record<string, unknown>;
@@ -187,6 +281,13 @@ function sanitizeOpenDialogOptions(value: unknown): OpenDialogOptions {
 app.whenReady().then(() => {
   const appDataDir = app.getPath("userData");
   ytdlp = new YtdlpBin(appDataDir);
+  extractionPipeline = new ExtractionPipeline([
+    new AdapterRegistryBackend(registeredSiteAdapters()),
+    new YtdlpProbeBackend(ytdlp),
+    new GenericProbeBackend(),
+    new AjaxEmbedProbeBackend(),
+    new BrowserProbeBackend(),
+  ]);
   try {
     db = new JobsDb(appDataDir);
   } catch (e) {
@@ -211,13 +312,13 @@ app.whenReady().then(() => {
     concurrentFragments: persisted?.concurrentFragments ?? 1,
     proxy: persisted?.proxy ?? "",
   });
-  if (persisted?.autoUpdateYtdlp ?? true) {
-    void ytdlp.ensure(true).catch((e) => {
-      console.warn("Failed to auto-update yt-dlp:", e);
-    });
-  }
+  void loadYtdlpStatus().then(() =>
+    checkYtdlpStatus(persisted?.autoUpdateYtdlp ?? true),
+  );
 
-  ipcMain.handle("probe-url", (_, url: unknown) => ytdlp.probeUrl(asUrl(url)));
+  ipcMain.handle("probe-url", (_, url: unknown) =>
+    extractionPipeline.probe(asUrl(url)),
+  );
   ipcMain.handle("enqueue", (_, spec: unknown) =>
     manager.enqueue(validateJobSpec(spec)),
   );
@@ -227,12 +328,13 @@ app.whenReady().then(() => {
   ipcMain.handle("cancel", (_, id: unknown) => manager.cancel(asId(id)));
   ipcMain.handle("remove", (_, id: unknown) => manager.remove(asId(id)));
   ipcMain.handle("list-jobs", () => manager.listJobs());
-  ipcMain.handle("ytdlp-status", () => ytdlp.ensure(false));
-  ipcMain.handle("ytdlp-check-update", () => ytdlp.ensure(true));
+  ipcMain.handle("ytdlp-status", () => ytdlpStatus);
+  ipcMain.handle("ytdlp-check", () => checkYtdlpStatus(false));
+  ipcMain.handle("ytdlp-update", () => applyYtdlpUpdate(false));
   ipcMain.handle("ytdlp-set-custom-path", (_, p: unknown) => {
     const customPath = p === null || p === "" ? null : asPath(p, "customYtdlpPath");
     ytdlp.setCustomPath(customPath);
-    return ytdlp.ensure(false);
+    return checkYtdlpStatus(false);
   });
   ipcMain.handle("ytdlp-set-cookies-browser", (_, browser: unknown) => {
     const safeBrowser = asBrowser(browser);

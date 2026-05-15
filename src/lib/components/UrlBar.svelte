@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api } from "../api";
-  import type { ProbeResult } from "../types";
+  import type { ExtractionResult } from "../types";
 
   interface Props {
-    onProbe: (r: ProbeResult) => void;
+    onProbe: (r: ExtractionResult) => void;
   }
   let { onProbe }: Props = $props();
 

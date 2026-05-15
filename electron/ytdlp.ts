@@ -10,6 +10,17 @@ export interface YtdlpInfo {
   latestKnown: string | null;
 }
 
+export interface YtdlpStatus {
+  info: YtdlpInfo | null;
+  phase: "idle" | "checking" | "updating" | "ready" | "error";
+  latestKnown: string | null;
+  updateAvailable: boolean;
+  updateSupported: boolean;
+  message: string | null;
+  error: string | null;
+  checkedAt: number | null;
+}
+
 export interface ProbeFormat {
   formatId: string;
   ext: string | null;
@@ -47,6 +58,7 @@ export class YtdlpBin {
   private appDataDir: string;
   private customPath: string | null = null;
   private cookiesFromBrowser: string | null = null;
+  private opChain: Promise<unknown> = Promise.resolve();
 
   constructor(appDataDir: string) {
     this.appDataDir = appDataDir;
@@ -72,6 +84,96 @@ export class YtdlpBin {
   }
 
   async ensure(autoUpdate: boolean): Promise<YtdlpInfo> {
+    return this.runExclusive(() => this.ensureInternal(autoUpdate));
+  }
+
+  async getStatus(): Promise<YtdlpStatus> {
+    return this.runExclusive(async () => {
+      const info = await this.ensureInternal(false);
+      return statusFromInfo(info, {
+        latestKnown: info.latestKnown,
+        updateAvailable:
+          !!info.latestKnown && info.latestKnown !== info.version,
+        updateSupported: info.source !== "custom",
+        message: statusMessageForInfo(info),
+        error: null,
+      });
+    });
+  }
+
+  async checkForUpdates(): Promise<YtdlpStatus> {
+    return this.runExclusive(async () => {
+      const info = await this.ensureInternal(false);
+      if (info.source === "custom") {
+        return statusFromInfo(info, {
+          latestKnown: null,
+          updateAvailable: false,
+          updateSupported: false,
+          message: "Using a custom yt-dlp binary. Automatic update checks are unavailable.",
+          error: null,
+        });
+      }
+
+      const latest = await fetchLatestVersion();
+      const nextInfo: YtdlpInfo = { ...info, latestKnown: latest };
+      return statusFromInfo(nextInfo, {
+        latestKnown: latest,
+        updateAvailable: latest !== info.version,
+        updateSupported: true,
+        message:
+          latest === info.version
+            ? "yt-dlp is up to date."
+            : `yt-dlp ${latest} is available.`,
+        error: null,
+      });
+    });
+  }
+
+  async applyUpdate(): Promise<YtdlpStatus> {
+    return this.runExclusive(async () => {
+      const info = await this.ensureInternal(false);
+      if (info.source === "custom") {
+        throw new Error(
+          "Custom yt-dlp binaries must be updated outside Fetchlane.",
+        );
+      }
+
+      const latest = await fetchLatestVersion();
+      if (latest === info.version) {
+        const currentInfo = { ...info, latestKnown: latest };
+        return statusFromInfo(currentInfo, {
+          latestKnown: latest,
+          updateAvailable: false,
+          updateSupported: true,
+          message: "yt-dlp is already up to date.",
+          error: null,
+        });
+      }
+
+      const managed = this.managedPath();
+      fs.mkdirSync(path.dirname(managed), { recursive: true });
+      await downloadBinary(managed, latest);
+      const version = await versionOf(managed).catch(() => latest);
+      const updatedInfo: YtdlpInfo = {
+        path: managed,
+        version,
+        source: "managed",
+        latestKnown: latest,
+      };
+      return statusFromInfo(updatedInfo, {
+        latestKnown: latest,
+        updateAvailable: version !== latest,
+        updateSupported: true,
+        message:
+          version === latest
+            ? `Updated yt-dlp to ${version}.`
+            : `Downloaded ${latest}, but yt-dlp reported version ${version}.`,
+        error: null,
+      });
+    });
+  }
+
+  private async ensureInternal(autoUpdate: boolean): Promise<YtdlpInfo> {
     if (this.customPath) {
       const version = await versionOf(this.customPath);
       const info: YtdlpInfo = {
@@ -129,6 +231,15 @@ export class YtdlpBin {
 
     const info: YtdlpInfo = { path: binPath, version, source, latestKnown };
     return info;
+  }
+
+  private runExclusive<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.opChain.catch(() => undefined).then(task);
+    this.opChain = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
   }
 
   async probeUrl(url: string): Promise<ProbeResult> {
@@ -236,9 +347,10 @@ async function versionOf(p: string): Promise<string> {
 }
 
 async function fetchLatestVersion(): Promise<string> {
-  const resp = await fetch(
+  const resp = await fetchWithFriendlyErrors(
     "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
-    { headers: { "User-Agent": "Fetchlane" } }
+    "checking for yt-dlp updates",
+    { headers: { "User-Agent": "Fetchlane" } },
   );
   if (!resp.ok) throw new Error(`GitHub API ${resp.status}`);
   const data = (await resp.json()) as { tag_name: string };
@@ -254,9 +366,11 @@ async function downloadBinary(dest: string, tag: string): Promise<void> {
   const base = `https://github.com/yt-dlp/yt-dlp/releases/download/${tag}`;
   const expectedHash = await fetchExpectedSha256(base, asset);
 
-  const resp = await fetch(`${base}/${asset}`, {
-    headers: { "User-Agent": "Fetchlane" },
-  });
+  const resp = await fetchWithFriendlyErrors(
+    `${base}/${asset}`,
+    "downloading the yt-dlp update",
+    { headers: { "User-Agent": "Fetchlane" } },
+  );
   if (!resp.ok) throw new Error(`Download failed: ${resp.status}`);
   const buffer = Buffer.from(await resp.arrayBuffer());
 
@@ -267,7 +381,7 @@ async function downloadBinary(dest: string, tag: string): Promise<void> {
     );
   }
 
-  const tmp = dest + ".download";
+  const tmp = `${dest}.${process.pid}.${Date.now()}.download`;
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(tmp, buffer);
 
@@ -278,9 +392,11 @@ async function downloadBinary(dest: string, tag: string): Promise<void> {
 }
 
 async function fetchExpectedSha256(base: string, asset: string): Promise<string> {
-  const resp = await fetch(`${base}/SHA2-256SUMS`, {
-    headers: { "User-Agent": "Fetchlane" },
-  });
+  const resp = await fetchWithFriendlyErrors(
+    `${base}/SHA2-256SUMS`,
+    "verifying the yt-dlp update",
+    { headers: { "User-Agent": "Fetchlane" } },
+  );
   if (!resp.ok) {
     throw new Error(`Failed to fetch SHA2-256SUMS: ${resp.status}`);
   }
@@ -293,4 +409,64 @@ async function fetchExpectedSha256(base: string, asset: string): Promise<string>
     if (m && m[2] === asset) return m[1];
   }
   throw new Error(`No SHA256 entry for ${asset} in SHA2-256SUMS`);
+}
+
+async function fetchWithFriendlyErrors(
+  url: string,
+  action: string,
+  init: RequestInit,
+): Promise<Response> {
+  let resp: Response;
+  try {
+    resp = await fetch(url, init);
+  } catch (error) {
+    const msg =
+      error instanceof Error ? error.message : "Unknown network error";
+    throw new Error(`Network error while ${action}: ${msg}`);
+  }
+  if (resp.ok) return resp;
+  throw new Error(httpErrorMessage(resp.status, action));
+}
+
+function httpErrorMessage(status: number, action: string): string {
+  if (status === 404) return `Could not finish ${action}: release asset was not found.`;
+  if (status === 403 || status === 429) {
+    return `Could not finish ${action}: GitHub rate limited the request. Please try again in a moment.`;
+  }
+  if (status >= 500) {
+    return `Could not finish ${action}: GitHub is having a temporary server problem (${status}).`;
+  }
+  return `Could not finish ${action}: GitHub responded with ${status}.`;
+}
+
+function statusFromInfo(
+  info: YtdlpInfo,
+  details: {
+    latestKnown: string | null;
+    updateAvailable: boolean;
+    updateSupported: boolean;
+    message: string | null;
+    error: string | null;
+  },
+): YtdlpStatus {
+  return {
+    info: { ...info, latestKnown: details.latestKnown },
+    phase: details.error ? "error" : "ready",
+    latestKnown: details.latestKnown,
+    updateAvailable: details.updateAvailable,
+    updateSupported: details.updateSupported,
+    message: details.message,
+    error: details.error,
+    checkedAt: Date.now(),
+  };
+}
+
+function statusMessageForInfo(info: YtdlpInfo): string {
+  if (info.source === "custom") {
+    return "Using a custom yt-dlp binary.";
+  }
+  if (info.source === "managed") {
+    return "Using the Fetchlane-managed yt-dlp binary.";
+  }
+  return "Using yt-dlp from your system PATH.";
 }

@@ -16,7 +16,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   remove: (id: string) => ipcRenderer.invoke("remove", id),
   listJobs: () => ipcRenderer.invoke("list-jobs"),
   ytdlpStatus: () => ipcRenderer.invoke("ytdlp-status"),
-  ytdlpCheckUpdate: () => ipcRenderer.invoke("ytdlp-check-update"),
+  ytdlpCheck: () => ipcRenderer.invoke("ytdlp-check"),
+  ytdlpUpdate: () => ipcRenderer.invoke("ytdlp-update"),
   ytdlpSetCustomPath: (path: string | null) =>
     ipcRenderer.invoke("ytdlp-set-custom-path", path),
   ytdlpSetCookiesBrowser: (browser: string | null) =>
@@ -42,6 +43,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onJobProgress: (cb: (data: unknown) => void) => on("job://progress", cb),
   onJobState: (cb: (data: unknown) => void) => on("job://state", cb),
   onJobLog: (cb: (data: unknown) => void) => on("job://log", cb),
+  onYtdlpStatus: (cb: (data: unknown) => void) => on("ytdlp://status", cb),
   onWindowMaximized: (cb: (data: unknown) => void) =>
     on("window://maximized", cb),
 });

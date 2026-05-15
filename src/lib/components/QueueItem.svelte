@@ -12,19 +12,84 @@
   let { job }: Props = $props();
 
   let showLog = $state(false);
+  let nowMs = $state(Date.now());
+  let anchorAtMs = $state(Date.now());
+  let lastProgressAtMs = $state(Date.now());
 
   const isActive = $derived(job.state === "running" || job.state === "paused");
+  const displayTotalBytes = $derived(
+    job.progress.totalBytes ?? job.progress.totalBytesEstimate,
+  );
+  const liveSpeedBps = $derived.by(() => {
+    const speed = job.progress.speedBps;
+    if (job.state !== "running" || speed == null) return speed;
+    const idleMs = nowMs - lastProgressAtMs;
+    if (idleMs <= 1500) return speed;
+    if (idleMs >= 6000) return 0;
+    const decay = 1 - (idleMs - 1500) / 4500;
+    return Math.max(0, speed * decay);
+  });
+  const liveDownloadedBytes = $derived.by(() => {
+    const downloaded = job.progress.downloadedBytes;
+    if (job.state !== "running" || downloaded == null || !liveSpeedBps) {
+      return downloaded;
+    }
+    const projected =
+      downloaded + ((nowMs - anchorAtMs) / 1000) * liveSpeedBps;
+    const total = displayTotalBytes;
+    if (total != null) return Math.max(0, Math.min(total, projected));
+    return Math.max(downloaded, projected);
+  });
+  const liveEtaSeconds = $derived.by(() => {
+    const total = displayTotalBytes;
+    if (
+      job.state === "running" &&
+      total != null &&
+      liveDownloadedBytes != null &&
+      liveSpeedBps &&
+      liveSpeedBps > 0
+    ) {
+      return Math.max(0, (total - liveDownloadedBytes) / liveSpeedBps);
+    }
+    const eta = job.progress.etaSeconds;
+    if (job.state !== "running" || eta == null) return eta;
+    return Math.max(0, eta - (nowMs - anchorAtMs) / 1000);
+  });
+  const percent = $derived.by(() => {
+    if (job.state === "completed") return 100;
+    const total = displayTotalBytes;
+    return total != null && liveDownloadedBytes != null
+      ? Math.max(0, Math.min(100, (liveDownloadedBytes / total) * 100))
+      : job.progress.percent == null
+        ? null
+        : Math.max(0, Math.min(100, job.progress.percent));
+  });
   const showBar = $derived(
     isActive || job.state === "completed" || job.state === "queued",
   );
-  const percent = $derived.by(() => {
-    if (job.state === "completed") return 100;
-    const p = job.progress.percent;
-    return p == null ? null : Math.max(0, Math.min(100, p));
-  });
   const isIndeterminate = $derived(
     job.state === "running" && percent == null,
   );
+
+  $effect(() => {
+    job.progress.downloadedBytes;
+    job.progress.totalBytes;
+    job.progress.totalBytesEstimate;
+    job.progress.speedBps;
+    job.progress.etaSeconds;
+    job.state;
+    const tickAt = Date.now();
+    anchorAtMs = tickAt;
+    if (job.state === "running") lastProgressAtMs = tickAt;
+  });
+
+  $effect(() => {
+    if (job.state !== "running") return;
+    const timer = window.setInterval(() => {
+      nowMs = Date.now();
+    }, 120);
+    return () => window.clearInterval(timer);
+  });
 
   async function pause() {
     await api.pause(job.id);
@@ -75,14 +140,14 @@
         {#if percent != null && (isActive || job.state === "completed")}
           <span class="pct">{percent.toFixed(percent >= 100 ? 0 : 1)}%</span>
         {/if}
-        {#if isActive && job.progress.totalBytes}
-          <span>{formatBytes(job.progress.downloadedBytes)} / {formatBytes(job.progress.totalBytes)}</span>
+        {#if isActive && displayTotalBytes}
+          <span>{formatBytes(liveDownloadedBytes)} / {job.progress.totalBytes ? "" : "~"}{formatBytes(displayTotalBytes)}</span>
         {/if}
-        {#if job.state === "running" && job.progress.speedBps}
-          <span>{formatSpeed(job.progress.speedBps)}</span>
+        {#if job.state === "running" && liveSpeedBps != null}
+          <span>{formatSpeed(liveSpeedBps)}</span>
         {/if}
-        {#if job.state === "running" && job.progress.etaSeconds}
-          <span>ETA {formatEta(job.progress.etaSeconds)}</span>
+        {#if job.state === "running" && liveEtaSeconds != null}
+          <span>ETA {formatEta(liveEtaSeconds)}</span>
         {/if}
         {#if job.error}
           <span class="err">{job.error}</span>
@@ -144,16 +209,18 @@
 
 <style>
   .item {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 0.75rem 1rem;
+    background: transparent;
+    border-bottom: 1px solid var(--border);
+    padding: 0.85rem 0;
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.55rem;
+  }
+  .item:last-child {
+    border-bottom: none;
   }
   .item.done {
-    opacity: 0.8;
+    opacity: 0.72;
   }
   .row {
     display: flex;
@@ -166,7 +233,7 @@
     flex: 1;
   }
   .title {
-    font-weight: 500;
+    font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -191,8 +258,8 @@
   }
   .actions button {
     background: transparent;
-    border: 1px solid var(--border);
-    color: inherit;
+    border: none;
+    color: var(--muted);
     width: 32px;
     height: 32px;
     border-radius: 6px;
@@ -202,20 +269,20 @@
     justify-content: center;
   }
   .actions button:hover {
-    border-color: var(--accent);
+    background: var(--hover);
     color: var(--accent);
   }
   .bar {
     position: relative;
-    height: 6px;
+    height: 4px;
     background: var(--hover);
-    border-radius: 3px;
+    border-radius: 999px;
     overflow: hidden;
   }
   .fill {
     height: 100%;
     transition: width 0.2s ease;
-    border-radius: 3px;
+    border-radius: 999px;
   }
   .bar.indeterminate .fill {
     width: 40% !important;
@@ -241,10 +308,10 @@
     color: inherit;
   }
   .log {
-    background: #000;
+    background: color-mix(in srgb, #000 78%, var(--panel));
     color: #ccc;
-    padding: 0.5rem;
-    border-radius: 6px;
+    padding: 0.65rem 0.75rem;
+    border-radius: 8px;
     font-size: 0.75rem;
     max-height: 180px;
     overflow: auto;

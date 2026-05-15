@@ -5,8 +5,17 @@
   import QueueItem from "$lib/components/QueueItem.svelte";
   import SettingsModal from "$lib/components/SettingsModal.svelte";
   import { api, events } from "$lib/api";
-  import { jobs, initJobs, settings, initSettings, removeJob, platform as platformStore } from "$lib/stores";
-  import type { ProbeResult, JobState } from "$lib/types";
+  import {
+    jobs,
+    initJobs,
+    settings,
+    initSettings,
+    initYtdlpStatus,
+    removeJob,
+    platform as platformStore,
+    ytdlpStatus,
+  } from "$lib/stores";
+  import type { ExtractionResult, JobState, ProbeResult } from "$lib/types";
 
   let isMaximized = $state(false);
   let platform = $state<NodeJS.Platform>("linux");
@@ -16,7 +25,7 @@
   const VIEW_KEY = "fetchlane-view";
   type View = "download" | "queue";
 
-  let probe = $state<ProbeResult | null>(null);
+  let probe = $state<ExtractionResult | null>(null);
   let showSettings = $state(false);
   let filter = $state<"all" | "active" | "done">("all");
   let view = $state<View>("download");
@@ -24,9 +33,10 @@
   onMount(async () => {
     await initSettings();
     await initJobs();
+    await initYtdlpStatus();
     try {
       const raw = localStorage.getItem(PROBE_KEY);
-      if (raw) probe = JSON.parse(raw) as ProbeResult;
+      if (raw) probe = normalizeStoredProbe(JSON.parse(raw));
     } catch {
       localStorage.removeItem(PROBE_KEY);
     }
@@ -43,10 +53,27 @@
     localStorage.setItem(VIEW_KEY, v);
   }
 
-  function setProbe(p: ProbeResult | null) {
+  function setProbe(p: ExtractionResult | null) {
     probe = p;
     if (p) localStorage.setItem(PROBE_KEY, JSON.stringify(p));
     else localStorage.removeItem(PROBE_KEY);
+  }
+
+  function normalizeStoredProbe(value: unknown): ExtractionResult | null {
+    if (!value || typeof value !== "object") return null;
+    const maybeExtraction = value as Partial<ExtractionResult>;
+    if (maybeExtraction.probe && maybeExtraction.backend) {
+      return maybeExtraction as ExtractionResult;
+    }
+    const legacyProbe = value as ProbeResult;
+    return {
+      requestedUrl: legacyProbe.originalUrl,
+      backend: "ytdlp",
+      capability: { kind: "supported", reason: null, backend: "ytdlp" },
+      probe: legacyProbe,
+      sources: [],
+      warnings: [],
+    };
   }
 
   const ordered = $derived(
@@ -92,6 +119,29 @@
       }
     }
   }
+
+  const ytdlpLabel = $derived.by(() => {
+    const info = $ytdlpStatus.info;
+    if (!info) return "yt-dlp";
+    return `yt-dlp ${info.version}`;
+  });
+
+  const ytdlpTone = $derived.by(() => {
+    if ($ytdlpStatus.phase === "error") return "error";
+    if ($ytdlpStatus.phase === "updating") return "updating";
+    if ($ytdlpStatus.updateAvailable) return "available";
+    return "ready";
+  });
+
+  const ytdlpHint = $derived.by(() => {
+    if ($ytdlpStatus.phase === "checking") return "Checking for updates";
+    if ($ytdlpStatus.phase === "updating") return "Updating";
+    if ($ytdlpStatus.error) return "Update failed";
+    if ($ytdlpStatus.updateAvailable && $ytdlpStatus.latestKnown) {
+      return `Update ${$ytdlpStatus.latestKnown}`;
+    }
+    return "Up to date";
+  });
 </script>
 
 <div class="app">
@@ -101,6 +151,14 @@
       <span>Fetchlane</span>
     </div>
     <div class="status">
+      <button
+        class={`status-chip ${ytdlpTone}`}
+        onclick={() => (showSettings = true)}
+        title={$ytdlpStatus.message ?? ytdlpLabel}
+      >
+        <span class="status-chip-label">{ytdlpLabel}</span>
+        <span class="status-chip-meta">{ytdlpHint}</span>
+      </button>
       {#if $settings.outputDir}
         <span class="dir" title={$settings.outputDir}>📁 {$settings.outputDir}</span>
       {/if}
@@ -359,6 +417,38 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.28rem 0.65rem;
+    background: var(--input-bg);
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+  }
+  .status-chip:hover {
+    background: var(--hover);
+  }
+  .status-chip-label {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .status-chip-meta {
+    color: var(--muted);
+    font-size: 0.78rem;
+  }
+  .status-chip.available {
+    border-color: color-mix(in srgb, var(--warn) 55%, var(--border));
+  }
+  .status-chip.updating {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  }
+  .status-chip.error {
+    border-color: color-mix(in srgb, var(--danger) 60%, var(--border));
+  }
   .icon {
     background: transparent;
     border: none;
@@ -465,7 +555,9 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.5rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--border);
   }
   .tabs {
     display: flex;
@@ -474,37 +566,40 @@
   .tabs button {
     background: transparent;
     border: none;
-    padding: 0.4rem 0.8rem;
-    border-radius: 6px;
+    padding: 0.35rem 0.65rem;
+    border-radius: 8px;
     cursor: pointer;
     color: var(--muted);
     font-size: 0.9rem;
   }
   .tabs button.active {
-    background: var(--panel);
-    color: inherit;
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--accent);
   }
   .clear {
     background: transparent;
-    border: 1px solid var(--border);
-    padding: 0.4rem 0.8rem;
-    border-radius: 6px;
+    border: none;
+    padding: 0.35rem 0.65rem;
+    border-radius: 8px;
     cursor: pointer;
     color: var(--muted);
     font-size: 0.85rem;
+  }
+  .clear:hover {
+    background: var(--hover);
+    color: inherit;
   }
   .empty {
     text-align: center;
     color: var(--muted);
     padding: 3rem 1rem;
-    background: var(--panel);
-    border: 1px dashed var(--border);
-    border-radius: 12px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
   }
   .list {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
   }
 </style>
