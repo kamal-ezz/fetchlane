@@ -1,10 +1,8 @@
 <script lang="ts">
   import type { Job } from "../types";
   import { api } from "../api";
-  import { removeJob, retryJob, platform } from "../stores";
+  import { removeJob, retryJob } from "../stores";
   import { formatBytes, formatSpeed, formatEta } from "../format";
-
-  const canPause = $derived($platform !== "win32");
 
   interface Props {
     job: Job;
@@ -16,7 +14,9 @@
   let anchorAtMs = $state(Date.now());
   let lastProgressAtMs = $state(Date.now());
 
-  const isActive = $derived(job.state === "running" || job.state === "paused");
+  const isActive = $derived(
+    job.state === "running" || job.state === "pausing" || job.state === "paused",
+  );
   const displayTotalBytes = $derived(
     job.progress.totalBytes ?? job.progress.totalBytesEstimate,
   );
@@ -122,6 +122,7 @@
   const stateColor = {
     queued: "var(--muted)",
     running: "var(--accent)",
+    pausing: "var(--warn)",
     paused: "var(--warn)",
     completed: "var(--ok)",
     failed: "var(--danger)",
@@ -156,14 +157,13 @@
     </div>
     <div class="actions">
       {#if job.state === "running"}
-        {#if canPause}
-          <button onclick={pause} title="Pause">⏸</button>
-        {/if}
+        <button onclick={pause} title="Pause">⏸</button>
+        <button onclick={cancel} title="Cancel">✕</button>
+      {:else if job.state === "pausing"}
+        <button disabled title="Pausing">⏸</button>
         <button onclick={cancel} title="Cancel">✕</button>
       {:else if job.state === "paused"}
-        {#if canPause}
-          <button onclick={resume} title="Resume">▶</button>
-        {/if}
+        <button onclick={resume} title="Resume">▶</button>
         <button onclick={cancel} title="Cancel">✕</button>
       {:else if job.state === "queued"}
         <button onclick={cancel} title="Remove from queue">✕</button>

@@ -3,11 +3,14 @@ import {
   BrowserWindow,
   ipcMain,
   dialog,
+  Menu,
+  nativeImage,
   screen,
   shell,
   protocol,
   net,
   OpenDialogOptions,
+  Tray,
 } from "electron";
 
 protocol.registerSchemesAsPrivileged([
@@ -42,10 +45,13 @@ import {
 const isDev = process.env.NODE_ENV === "development";
 
 let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
 let manager: Manager;
 let ytdlp: YtdlpBin;
 let extractionPipeline: ExtractionPipeline;
 let db: JobsDb | null = null;
+let quitAllowed = false;
+let quitCheckInProgress = false;
 let ytdlpStatus: YtdlpStatus = {
   info: null,
   phase: "idle",
@@ -147,9 +153,13 @@ function createWindow() {
   mainWindow.on("unmaximize", persistBounds);
   mainWindow.on("maximize", () => safeEmit("window://maximized", true));
   mainWindow.on("unmaximize", () => safeEmit("window://maximized", false));
-  mainWindow.on("close", () => {
+  mainWindow.on("close", (event) => {
     if (persistTimer) clearTimeout(persistTimer);
     flushBounds();
+    if (!quitAllowed && manager?.unfinishedCount() > 0) {
+      event.preventDefault();
+      void requestQuitWithDownloadCheck("window-close");
+    }
   });
 
   if (isDev) {
@@ -175,6 +185,33 @@ function safeEmit(channel: string, data: unknown) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, data);
   }
+}
+
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function createTray() {
+  if (tray) return;
+  const icon = nativeImage
+    .createFromPath(path.join(__dirname, "..", "build-resources", "icon.png"))
+    .resize({ width: 18, height: 18 });
+  tray = new Tray(icon);
+  tray.setToolTip("Fetchlane");
+  tray.on("click", showMainWindow);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "Show Fetchlane", click: showMainWindow },
+      { type: "separator" },
+      { label: "Quit", click: () => void requestQuitWithDownloadCheck("app-quit") },
+    ]),
+  );
 }
 
 function setYtdlpStatus(
@@ -278,6 +315,47 @@ function sanitizeOpenDialogOptions(value: unknown): OpenDialogOptions {
   return out;
 }
 
+async function requestQuitWithDownloadCheck(
+  source: "window-close" | "app-quit",
+): Promise<void> {
+  if (quitCheckInProgress) return;
+  quitCheckInProgress = true;
+  try {
+    const count = manager?.unfinishedCount() ?? 0;
+    if (count > 0) {
+      const canKeepDownloading =
+        source === "window-close" && mainWindow && !mainWindow.isDestroyed();
+      const buttons = canKeepDownloading
+        ? ["Keep downloading in background", "Cancel downloads and quit", "Keep app open"]
+        : ["Keep app open", "Cancel downloads and quit"];
+      const options = {
+        type: "warning" as const,
+        buttons,
+        defaultId: 0,
+        cancelId: canKeepDownloading ? 2 : 0,
+        message: "Cancel active downloads and quit?",
+        detail:
+          `${count} download${count === 1 ? " is" : "s are"} still active or queued. ` +
+          "You can keep Fetchlane running in the background, or quit and cancel them.",
+      };
+      const result =
+        mainWindow && !mainWindow.isDestroyed()
+          ? await dialog.showMessageBox(mainWindow, options)
+          : await dialog.showMessageBox(options);
+      if (canKeepDownloading && result.response === 0) {
+        mainWindow?.hide();
+        return;
+      }
+      if (result.response !== 1) return;
+      await manager.cancelUnfinishedAndWait();
+    }
+    quitAllowed = true;
+    app.quit();
+  } finally {
+    quitCheckInProgress = false;
+  }
+}
+
 app.whenReady().then(() => {
   const appDataDir = app.getPath("userData");
   ytdlp = new YtdlpBin(appDataDir);
@@ -324,6 +402,7 @@ app.whenReady().then(() => {
   );
   ipcMain.handle("retry", (_, id: unknown) => manager.retry(asId(id)));
   ipcMain.handle("pause", (_, id: unknown) => manager.pause(asId(id)));
+  ipcMain.handle("pause-all", () => manager.pauseAll());
   ipcMain.handle("resume", (_, id: unknown) => manager.resume(asId(id)));
   ipcMain.handle("cancel", (_, id: unknown) => manager.cancel(asId(id)));
   ipcMain.handle("remove", (_, id: unknown) => manager.remove(asId(id)));
@@ -398,9 +477,11 @@ app.whenReady().then(() => {
   }
 
   createWindow();
+  createTray();
 
   app.on("activate", () => {
     if (mainWindow === null) createWindow();
+    else showMainWindow();
   });
 });
 
@@ -408,7 +489,18 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("before-quit", () => {
+app.on("before-quit", (event) => {
+  if (quitAllowed || !manager || manager.unfinishedCount() === 0) {
+    quitAllowed = true;
+    return;
+  }
+  event.preventDefault();
+  void requestQuitWithDownloadCheck("app-quit");
+});
+
+app.on("will-quit", () => {
+  tray?.destroy();
+  tray = null;
   db?.close();
   db = null;
 });

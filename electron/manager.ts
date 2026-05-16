@@ -27,6 +27,7 @@ const RETRYABLE_FAILURE_PATTERNS = [
 export type JobState =
   | "queued"
   | "running"
+  | "pausing"
   | "paused"
   | "completed"
   | "failed"
@@ -67,6 +68,7 @@ export interface Job {
   error: string | null;
   logTail: string[];
   outputFile: string | null;
+  queuePosition: number | null;
   createdAt: number;
   finishedAt: number | null;
 }
@@ -109,24 +111,41 @@ export function parseProgressLine(line: string): Progress | null {
   };
 }
 
-function mergeProgress(prev: Progress, next: Progress): Progress {
+export function mergeProgress(prev: Progress, next: Progress): Progress {
+  const isNewTransfer =
+    prev.downloadedBytes !== null &&
+    next.downloadedBytes !== null &&
+    next.downloadedBytes < prev.downloadedBytes;
+
+  if (isNewTransfer) {
+    return withComputedPercent(next);
+  }
+
   const downloadedBytes = next.downloadedBytes ?? prev.downloadedBytes;
   const totalBytes = next.totalBytes ?? prev.totalBytes;
   const totalBytesEstimate =
     next.totalBytesEstimate ?? prev.totalBytesEstimate;
-  const speedBps = next.speedBps ?? prev.speedBps;
-  const etaSeconds = next.etaSeconds ?? prev.etaSeconds;
+  const speedBps = next.speedBps;
+  const etaSeconds = next.etaSeconds;
+  return withComputedPercent({
+    downloadedBytes,
+    totalBytes,
+    totalBytesEstimate,
+    speedBps,
+    etaSeconds,
+    percent: null,
+  });
+}
+
+function withComputedPercent(progress: Progress): Progress {
+  const { downloadedBytes, totalBytes, totalBytesEstimate } = progress;
   const basis = totalBytes ?? totalBytesEstimate;
   const percent =
     downloadedBytes !== null && basis !== null && basis > 0
       ? (downloadedBytes / basis) * 100
       : null;
   return {
-    downloadedBytes,
-    totalBytes,
-    totalBytesEstimate,
-    speedBps,
-    etaSeconds,
+    ...progress,
     percent,
   };
 }
@@ -149,8 +168,8 @@ type Emit = (channel: string, data: unknown) => void;
 
 interface RunningJob {
   proc: ChildProcess | null;
-  paused: boolean;
-  cancelled: boolean;
+  pauseRequested: boolean;
+  cancelRequested: boolean;
   retryTimer: NodeJS.Timeout | null;
   wakeRetryWait: (() => void) | null;
   attempt: number;
@@ -188,6 +207,7 @@ export function retryableFailureReason(
 export class Manager {
   private jobs = new Map<string, Job>();
   private running = new Map<string, RunningJob>();
+  private jobRuns = new Map<string, Promise<void>>();
   private queue: string[] = [];
   private maxConcurrent: number;
   private activeCount = 0;
@@ -214,9 +234,28 @@ export class Manager {
     this.emit = emit;
     this.db = db;
     if (db) {
+      const restoredQueue: Job[] = [];
       for (const j of db.loadAll()) {
+        const wasQueued = j.state === "queued";
+        if (!isTerminal(j.state) && !wasQueued) {
+          j.state = "paused";
+          j.error = "Interrupted before completion. Resume to continue.";
+          j.progress.speedBps = null;
+          j.progress.etaSeconds = null;
+          db.upsert(j);
+        }
         this.jobs.set(j.id, j);
+        if (wasQueued) restoredQueue.push(j);
       }
+      this.queue = restoredQueue
+        .sort((a, b) => {
+          const aq = a.queuePosition ?? Number.MAX_SAFE_INTEGER;
+          const bq = b.queuePosition ?? Number.MAX_SAFE_INTEGER;
+          if (aq !== bq) return aq - bq;
+          return a.createdAt - b.createdAt;
+        })
+        .map((j) => j.id);
+      this.persistQueuePositions();
     }
   }
 
@@ -255,6 +294,19 @@ export class Manager {
     return [...this.jobs.values()];
   }
 
+  queuedIds(): string[] {
+    return [...this.queue];
+  }
+
+  unfinishedCount(): number {
+    return this.listJobs().filter((j) =>
+      j.state === "running" ||
+      j.state === "pausing" ||
+      j.state === "paused" ||
+      j.state === "queued"
+    ).length;
+  }
+
   enqueue(spec: JobSpec): string {
     const job: Job = {
       id: randomUUID(),
@@ -264,40 +316,69 @@ export class Manager {
       error: null,
       logTail: [],
       outputFile: null,
+      queuePosition: null,
       createdAt: Date.now(),
       finishedAt: null,
     };
     this.jobs.set(job.id, job);
     this.queue.push(job.id);
+    this.persistQueuePositions();
+    this.db?.upsert(job);
     this.emitState(job.id, "queued", null);
     this.tick();
     return job.id;
   }
 
   pause(id: string): void {
+    const job = this.jobs.get(id);
+    if (!job) return;
     const rj = this.running.get(id);
-    if (!rj || rj.paused || !rj.proc) return;
-    if (process.platform !== "win32") {
-      rj.proc.kill("SIGSTOP");
+    if (rj) {
+      if (rj.pauseRequested) return;
+      rj.pauseRequested = true;
+      job.progress.speedBps = null;
+      job.progress.etaSeconds = null;
+      if (rj.retryTimer && rj.wakeRetryWait) {
+        rj.wakeRetryWait();
+      }
+      if (rj.proc) {
+        rj.proc.kill("SIGTERM");
+      }
+      this.setJobState(id, "pausing", null);
+      return;
     }
-    rj.paused = true;
-    this.setJobState(id, "paused", null);
+    if (job.state === "queued") {
+      const idx = this.queue.indexOf(id);
+      if (idx >= 0) this.queue.splice(idx, 1);
+      this.persistQueuePositions();
+      this.setJobState(id, "paused", null);
+    }
+  }
+
+  pauseAll(): void {
+    const ids = this.listJobs()
+      .filter((j) => j.state === "running" || j.state === "queued")
+      .map((j) => j.id);
+    for (const id of ids) this.pause(id);
   }
 
   resume(id: string): void {
-    const rj = this.running.get(id);
-    if (!rj || !rj.paused || !rj.proc) return;
-    if (process.platform !== "win32") {
-      rj.proc.kill("SIGCONT");
-    }
-    rj.paused = false;
-    this.setJobState(id, "running", null);
+    const job = this.jobs.get(id);
+    if (!job || job.state !== "paused") return;
+    job.finishedAt = null;
+    job.error = null;
+    job.progress.speedBps = null;
+    job.progress.etaSeconds = null;
+    if (!this.queue.includes(id)) this.queue.push(id);
+    this.persistQueuePositions();
+    this.setJobState(id, "queued", null);
+    this.tick();
   }
 
   cancel(id: string): void {
     const rj = this.running.get(id);
     if (rj) {
-      rj.cancelled = true;
+      rj.cancelRequested = true;
       if (rj.retryTimer) {
         clearTimeout(rj.retryTimer);
         rj.retryTimer = null;
@@ -314,20 +395,41 @@ export class Manager {
       return;
     }
     const idx = this.queue.indexOf(id);
-    if (idx >= 0) this.queue.splice(idx, 1);
+    if (idx >= 0) {
+      this.queue.splice(idx, 1);
+      this.persistQueuePositions();
+    }
     this.setJobState(id, "cancelled", null);
+  }
+
+  async cancelUnfinishedAndWait(): Promise<void> {
+    const ids = this.listJobs()
+      .filter((j) =>
+        j.state === "running" ||
+        j.state === "pausing" ||
+        j.state === "paused" ||
+        j.state === "queued"
+      )
+      .map((j) => j.id);
+    for (const id of ids) this.cancel(id);
+    await Promise.allSettled([...this.jobRuns.values()]);
   }
 
   remove(id: string): void {
     this.cancel(id);
     this.jobs.delete(id);
+    this.persistQueuePositions();
     this.db?.delete(id);
   }
 
   retry(id: string): string {
     const job = this.jobs.get(id);
     if (!job) throw new Error("Job not found");
-    if (job.state === "running" || job.state === "paused") {
+    if (
+      job.state === "running" ||
+      job.state === "pausing" ||
+      job.state === "paused"
+    ) {
       throw new Error("Cannot retry an active job");
     }
     return this.enqueue({ ...job.spec, extraArgs: [...job.spec.extraArgs] });
@@ -336,11 +438,14 @@ export class Manager {
   private tick(): void {
     while (this.activeCount < this.maxConcurrent && this.queue.length > 0) {
       const id = this.queue.shift()!;
+      this.persistQueuePositions();
       this.activeCount++;
-      this.runJob(id).finally(() => {
+      const run = this.runJob(id).finally(() => {
         this.activeCount--;
+        this.jobRuns.delete(id);
         this.tick();
       });
+      this.jobRuns.set(id, run);
     }
   }
 
@@ -356,11 +461,18 @@ export class Manager {
       this.setJobState(id, "failed", `yt-dlp not available: ${e}`);
       return;
     }
+    if (
+      job.state === "cancelled" ||
+      job.state === "pausing" ||
+      job.state === "paused"
+    ) {
+      return;
+    }
 
     const rj: RunningJob = {
       proc: null,
-      paused: false,
-      cancelled: false,
+      pauseRequested: false,
+      cancelRequested: false,
       retryTimer: null,
       wakeRetryWait: null,
       attempt: 0,
@@ -379,8 +491,13 @@ export class Manager {
           binPath,
           rj,
         );
-        if (rj.cancelled) {
+        if (rj.cancelRequested) {
           finalState = "cancelled";
+          err = null;
+          break;
+        }
+        if (rj.pauseRequested) {
+          finalState = "paused";
           err = null;
           break;
         }
@@ -404,7 +521,7 @@ export class Manager {
           `[fetchlane] ${retryReason}; retrying in ${Math.round(delay / 1000)}s (attempt ${attempt + 2}/${retryLimit + 1})`,
         );
         if (!(await this.waitForRetryDelay(rj, delay))) {
-          finalState = "cancelled";
+          finalState = rj.pauseRequested ? "paused" : "cancelled";
           err = null;
           break;
         }
@@ -462,7 +579,6 @@ export class Manager {
       stdio: ["ignore", "pipe", "pipe"],
     });
     rj.proc = proc;
-    rj.paused = false;
 
     let stdoutBuf = "";
     let stderrBuf = "";
@@ -501,7 +617,7 @@ export class Manager {
   }
 
   private waitForRetryDelay(rj: RunningJob, delayMs: number): Promise<boolean> {
-    if (rj.cancelled) return Promise.resolve(false);
+    if (rj.cancelRequested || rj.pauseRequested) return Promise.resolve(false);
     return new Promise((resolve) => {
       const finish = (ok: boolean) => {
         if (rj.retryTimer) {
@@ -511,8 +627,12 @@ export class Manager {
         rj.wakeRetryWait = null;
         resolve(ok);
       };
-      rj.wakeRetryWait = () => finish(!rj.cancelled);
-      rj.retryTimer = setTimeout(() => finish(!rj.cancelled), delayMs);
+      rj.wakeRetryWait = () =>
+        finish(!rj.cancelRequested && !rj.pauseRequested);
+      rj.retryTimer = setTimeout(
+        () => finish(!rj.cancelRequested && !rj.pauseRequested),
+        delayMs,
+      );
     });
   }
 
@@ -527,7 +647,10 @@ export class Manager {
       this.emit("job://progress", { id, progress: job.progress });
     } else {
       const outPath = parseOutputPath(line);
-      if (outPath) job.outputFile = outPath;
+      if (outPath) {
+        job.outputFile = outPath;
+        this.db?.upsert(job);
+      }
       this.appendLog(id, line);
     }
     return line;
@@ -550,10 +673,24 @@ export class Manager {
       job.error = error;
       if (isTerminal(state)) {
         job.finishedAt = Date.now();
-        this.db?.upsertTerminal(job);
+      } else {
+        job.finishedAt = null;
       }
+      this.db?.upsert(job);
     }
     this.emitState(id, state, error);
+  }
+
+  private persistQueuePositions(): void {
+    const queued = new Set(this.queue);
+    for (const job of this.jobs.values()) {
+      const nextPosition = queued.has(job.id)
+        ? this.queue.indexOf(job.id)
+        : null;
+      if (job.queuePosition === nextPosition) continue;
+      job.queuePosition = nextPosition;
+      this.db?.upsert(job);
+    }
   }
 
   private emitState(id: string, state: JobState, error: string | null): void {

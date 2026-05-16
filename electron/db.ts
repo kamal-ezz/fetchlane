@@ -9,7 +9,10 @@ interface Row {
   state: string;
   error: string | null;
   output_file: string | null;
+  downloaded_bytes: number | null;
   total_bytes: number | null;
+  total_bytes_estimate: number | null;
+  queue_position: number | null;
   created_at: number;
   finished_at: number | null;
   log: string | null;
@@ -61,6 +64,15 @@ export class JobsDb {
     if (!this.hasColumn("jobs", "log")) {
       this.db.exec("ALTER TABLE jobs ADD COLUMN log TEXT");
     }
+    if (!this.hasColumn("jobs", "downloaded_bytes")) {
+      this.db.exec("ALTER TABLE jobs ADD COLUMN downloaded_bytes INTEGER");
+    }
+    if (!this.hasColumn("jobs", "total_bytes_estimate")) {
+      this.db.exec("ALTER TABLE jobs ADD COLUMN total_bytes_estimate INTEGER");
+    }
+    if (!this.hasColumn("jobs", "queue_position")) {
+      this.db.exec("ALTER TABLE jobs ADD COLUMN queue_position INTEGER");
+    }
   }
 
   private hasColumn(table: string, col: string): boolean {
@@ -94,7 +106,7 @@ export class JobsDb {
     this.db.prepare("DELETE FROM kv WHERE key = ?").run(key);
   }
 
-  upsertTerminal(job: Job): void {
+  upsert(job: Job): void {
     // Persist tail of log only for non-success terminal states (debugging value).
     const log =
       job.state === "completed"
@@ -104,15 +116,27 @@ export class JobsDb {
           : null;
     this.db
       .prepare(
-        `INSERT INTO jobs (id, spec, state, error, output_file, total_bytes, created_at, finished_at, log)
-         VALUES (@id, @spec, @state, @error, @output_file, @total_bytes, @created_at, @finished_at, @log)
+        `INSERT INTO jobs (
+           id, spec, state, error, output_file, downloaded_bytes,
+           total_bytes, total_bytes_estimate, queue_position,
+           created_at, finished_at, log
+         )
+         VALUES (
+           @id, @spec, @state, @error, @output_file, @downloaded_bytes,
+           @total_bytes, @total_bytes_estimate, @queue_position,
+           @created_at, @finished_at, @log
+         )
          ON CONFLICT(id) DO UPDATE SET
-           state       = excluded.state,
-           error       = excluded.error,
-           output_file = excluded.output_file,
-           total_bytes = excluded.total_bytes,
-           finished_at = excluded.finished_at,
-           log         = excluded.log`,
+           spec                 = excluded.spec,
+           state                = excluded.state,
+           error                = excluded.error,
+           output_file          = excluded.output_file,
+           downloaded_bytes     = excluded.downloaded_bytes,
+           total_bytes          = excluded.total_bytes,
+           total_bytes_estimate = excluded.total_bytes_estimate,
+           queue_position       = excluded.queue_position,
+           finished_at          = excluded.finished_at,
+           log                  = excluded.log`,
       )
       .run({
         id: job.id,
@@ -120,7 +144,10 @@ export class JobsDb {
         state: job.state,
         error: job.error,
         output_file: job.outputFile,
+        downloaded_bytes: job.progress.downloadedBytes,
         total_bytes: job.progress.totalBytes,
+        total_bytes_estimate: job.progress.totalBytesEstimate,
+        queue_position: job.queuePosition,
         created_at: job.createdAt,
         finished_at: job.finishedAt,
         log,
@@ -152,21 +179,31 @@ export class JobsDb {
         };
       }
       const completed = r.state === "completed";
+      const total = r.total_bytes ?? r.total_bytes_estimate;
+      const downloaded = completed
+        ? (r.total_bytes ?? r.downloaded_bytes)
+        : r.downloaded_bytes;
       return {
         id: r.id,
         spec,
         state: r.state as JobState,
         progress: {
-          downloadedBytes: completed ? r.total_bytes : null,
+          downloadedBytes: downloaded,
           totalBytes: r.total_bytes,
-          totalBytesEstimate: null,
+          totalBytesEstimate: r.total_bytes_estimate,
           speedBps: null,
           etaSeconds: null,
-          percent: completed ? 100 : null,
+          percent:
+            downloaded !== null && total !== null && total > 0
+              ? Math.min(100, (downloaded / total) * 100)
+              : completed
+                ? 100
+                : null,
         },
         error: r.error,
         logTail: r.log ? r.log.split("\n") : [],
         outputFile: r.output_file,
+        queuePosition: r.queue_position,
         createdAt: r.created_at,
         finishedAt: r.finished_at,
       } satisfies Job;

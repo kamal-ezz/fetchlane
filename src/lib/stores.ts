@@ -28,8 +28,7 @@ export async function initJobs() {
     jobs.update((m) => {
       const j = m.get(id);
       if (j) {
-        j.progress = progress;
-        m.set(id, j);
+        m.set(id, { ...j, progress });
       }
       return new Map(m);
     });
@@ -39,10 +38,12 @@ export async function initJobs() {
     jobs.update((m) => {
       const j = m.get(id);
       if (j) {
-        j.state = state;
-        j.error = error;
-        if (outputFile) j.outputFile = outputFile;
-        m.set(id, j);
+        m.set(id, {
+          ...j,
+          state,
+          error,
+          outputFile: outputFile || j.outputFile,
+        });
       }
       return new Map(m);
     });
@@ -52,10 +53,9 @@ export async function initJobs() {
     jobs.update((m) => {
       const j = m.get(id);
       if (j) {
-        j.logTail = [...j.logTail.slice(-199), line];
-        m.set(id, j);
+        m.set(id, { ...j, logTail: [...j.logTail.slice(-199), line] });
       }
-      return m;
+      return new Map(m);
     });
   });
 }
@@ -118,6 +118,7 @@ function addQueuedJob(id: string, spec: JobSpec) {
       error: null,
       logTail: [],
       outputFile: null,
+      queuePosition: null,
       createdAt: Date.now(),
       finishedAt: null,
     });

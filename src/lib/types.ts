@@ -1,6 +1,7 @@
 export type JobState =
   | "queued"
   | "running"
+  | "pausing"
   | "paused"
   | "completed"
   | "failed"
@@ -35,6 +36,7 @@ export interface Job {
   error: string | null;
   logTail: string[];
   outputFile: string | null;
+  queuePosition: number | null;
   createdAt: number;
   finishedAt: number | null;
 }

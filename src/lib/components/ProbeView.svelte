@@ -12,16 +12,49 @@
   const probeData = $derived(probe.probe);
 
   type FilterKey = "mp4" | "webm" | "audio" | "small" | "hd";
+  type PlaylistQuality = "best" | "2160" | "1440" | "1080" | "720" | "480" | "360" | "audio";
+  type PlaylistType = "mp4" | "webm" | "source" | "mp3" | "m4a";
+  type PlaylistMode = "rule" | "preset" | "custom";
+  interface PlaylistChoice {
+    selected: boolean;
+    mode: PlaylistMode;
+    quality: PlaylistQuality;
+    type: PlaylistType;
+    presetId: string;
+    customFormat: string;
+  }
 
   let selectedFormat = $state<string>("");
-  let downloadAll = $state(true);
-  let playlistItems = $state<string>("");
+  let playlistChoices = $state<Record<string, PlaylistChoice>>({});
+  let playlistStateKey = $state("");
+  let bulkQuality = $state<PlaylistQuality>("1080");
+  let bulkType = $state<PlaylistType>("mp4");
+  let bulkPresetId = $state("");
   let sortCol = $state<"default" | "resolution" | "size">("default");
   let sortAsc = $state(false);
   let activeFilters = $state<Set<FilterKey>>(new Set());
   let showTechnical = $state(false);
 
   const SMALL_SIZE_BYTES = 500 * 1024 * 1024;
+
+  const PLAYLIST_QUALITIES: { value: PlaylistQuality; label: string }[] = [
+    { value: "best", label: "Best" },
+    { value: "2160", label: "4K" },
+    { value: "1440", label: "1440p" },
+    { value: "1080", label: "1080p" },
+    { value: "720", label: "720p" },
+    { value: "480", label: "480p" },
+    { value: "360", label: "360p" },
+    { value: "audio", label: "Audio" },
+  ];
+
+  const PLAYLIST_TYPES: { value: PlaylistType; label: string }[] = [
+    { value: "mp4", label: "MP4" },
+    { value: "webm", label: "WEBM" },
+    { value: "source", label: "Source" },
+    { value: "mp3", label: "MP3" },
+    { value: "m4a", label: "M4A" },
+  ];
 
   const PRESET_DESCRIPTIONS: Record<string, string> = {
     "best-1080p": "Fast + compatible",
@@ -39,6 +72,22 @@
   const technicalWarnings = $derived(
     Array.from(new Set(probe.warnings.filter((warning) => warning.trim()))),
   );
+
+  $effect(() => {
+    if (probeData?.kind !== "playlist") {
+      playlistStateKey = "";
+      playlistChoices = {};
+      return;
+    }
+    const key = `${probeData.originalUrl}|${probeData.entries.length}`;
+    if (key === playlistStateKey) return;
+    const next: Record<string, PlaylistChoice> = {};
+    probeData.entries.forEach((_, index) => {
+      next[playlistKey(index)] = defaultPlaylistChoice();
+    });
+    playlistStateKey = key;
+    playlistChoices = next;
+  });
 
   const displayTitle = $derived.by(() => {
     if (probeData?.title?.trim()) return probeData.title.trim();
@@ -138,6 +187,140 @@
   function dimensions(f: ProbeFormat): string | null {
     if (!hasVideo(f) || !f.resolution) return null;
     return f.resolution.includes("x") ? f.resolution : null;
+  }
+
+  function playlistKey(index: number): string {
+    return String(index);
+  }
+
+  function defaultPlaylistChoice(): PlaylistChoice {
+    return {
+      selected: true,
+      mode: "rule",
+      quality: "1080",
+      type: "mp4",
+      presetId: "",
+      customFormat: "",
+    };
+  }
+
+  function choiceAt(index: number): PlaylistChoice {
+    return playlistChoices[playlistKey(index)] ?? defaultPlaylistChoice();
+  }
+
+  function updatePlaylistChoice(index: number, patch: Partial<PlaylistChoice>) {
+    const key = playlistKey(index);
+    playlistChoices = {
+      ...playlistChoices,
+      [key]: { ...choiceAt(index), ...patch },
+    };
+  }
+
+  const selectedPlaylistCount = $derived.by(() => {
+    if (probeData?.kind !== "playlist") return 0;
+    return probeData.entries.filter((_, index) => choiceAt(index).selected).length;
+  });
+
+  function setAllPlaylistSelected(selected: boolean) {
+    if (probeData?.kind !== "playlist") return;
+    const next = { ...playlistChoices };
+    probeData.entries.forEach((_, index) => {
+      const key = playlistKey(index);
+      next[key] = { ...choiceAt(index), selected };
+    });
+    playlistChoices = next;
+  }
+
+  function applyBulkPlaylistRule() {
+    if (probeData?.kind !== "playlist") return;
+    const next = { ...playlistChoices };
+    probeData.entries.forEach((_, index) => {
+      const current = choiceAt(index);
+      if (!current.selected) return;
+      next[playlistKey(index)] = {
+        ...current,
+        mode: "rule",
+        quality: bulkQuality,
+        type: bulkType,
+      };
+    });
+    playlistChoices = next;
+  }
+
+  function applyBulkPlaylistPreset() {
+    if (probeData?.kind !== "playlist" || !bulkPresetId) return;
+    const next = { ...playlistChoices };
+    probeData.entries.forEach((_, index) => {
+      const current = choiceAt(index);
+      if (!current.selected) return;
+      next[playlistKey(index)] = {
+        ...current,
+        mode: "preset",
+        presetId: bulkPresetId,
+      };
+    });
+    playlistChoices = next;
+  }
+
+  function formatFromPlaylistRule(choice: PlaylistChoice): {
+    format: string;
+    extraArgs: string[];
+    outputTemplate: string | null;
+    presetId: string | null;
+  } {
+    if (choice.mode === "preset") {
+      const preset = $presets.find((p) => p.id === choice.presetId) ?? $presets[0];
+      return {
+        format: preset?.format ?? "best",
+        extraArgs: preset ? presetExtraArgs(preset) : [],
+        outputTemplate: preset?.outputTemplate ?? "%(title)s [%(id)s].%(ext)s",
+        presetId: preset?.id ?? null,
+      };
+    }
+    if (choice.mode === "custom" && choice.customFormat.trim()) {
+      return {
+        format: choice.customFormat.trim(),
+        extraArgs: [],
+        outputTemplate: "%(title)s [%(id)s].%(ext)s",
+        presetId: null,
+      };
+    }
+    if (choice.quality === "audio" || choice.type === "mp3" || choice.type === "m4a") {
+      return {
+        format: "bestaudio/best",
+        extraArgs:
+          choice.type === "mp3" || choice.type === "m4a"
+            ? ["-x", "--audio-format", choice.type]
+            : [],
+        outputTemplate: "%(title)s [%(id)s].%(ext)s",
+        presetId: null,
+      };
+    }
+    const height = choice.quality === "best" ? null : Number(choice.quality);
+    const cap = height ? `[height<=${height}]` : "";
+    const bestWithCap = height ? `best${cap}/best` : "best";
+    if (choice.type === "mp4") {
+      return {
+        format: `bv*${cap}[ext=mp4]+ba[ext=m4a]/b${cap}[ext=mp4]/${bestWithCap}`,
+        extraArgs: ["--merge-output-format", "mp4"],
+        outputTemplate: "%(title)s [%(id)s].%(ext)s",
+        presetId: null,
+      };
+    }
+    if (choice.type === "webm") {
+      return {
+        format: `bv*${cap}[ext=webm]+ba[ext=webm]/b${cap}[ext=webm]/${bestWithCap}`,
+        extraArgs: ["--merge-output-format", "webm"],
+        outputTemplate: "%(title)s [%(id)s].%(ext)s",
+        presetId: null,
+      };
+    }
+    return {
+      format: height ? `bestvideo${cap}+bestaudio/best${cap}/best` : "bestvideo+bestaudio/best",
+      extraArgs: [],
+      outputTemplate: "%(title)s [%(id)s].%(ext)s",
+      presetId: null,
+    };
   }
 
   function isCompatible(f: ProbeFormat): boolean {
@@ -248,14 +431,64 @@
     return arr;
   });
 
-  function enqueueTargets() {
+  function enqueuePresetTargets(p: Preset) {
     if (!probeData) return [];
-    const range = playlistItems.trim();
-    if (probeData.kind === "playlist" && range) {
-      // One job, let yt-dlp filter via --playlist-items.
-      return [{ url: probeData.originalUrl, title: probeData.title, range }];
+    if (probeData.kind === "playlist") {
+      return probeData.entries.flatMap((e, index) =>
+        choiceAt(index).selected
+          ? [
+              {
+                url: e.url,
+                title: e.title,
+                range: null as string | null,
+                format: p.format,
+                outputTemplate: p.outputTemplate,
+                outputDir: p.outputDir ?? $settings.outputDir,
+                presetId: p.id,
+                extraArgs: presetExtraArgs(p),
+              },
+            ]
+          : [],
+      );
     }
-    if (probeData.kind === "playlist" && downloadAll) {
+    return [
+      {
+        url: preferredDownloadUrl(),
+        title: probeData.title,
+        range: null,
+        format: probe.backend === "ytdlp" ? p.format : null,
+        outputTemplate: p.outputTemplate,
+        outputDir: p.outputDir ?? $settings.outputDir,
+        presetId: p.id,
+        extraArgs: presetExtraArgs(p),
+      },
+    ];
+  }
+
+  function enqueuePlaylistTargets() {
+    if (probeData?.kind !== "playlist") return [];
+    return probeData.entries.flatMap((e, index) => {
+      const choice = choiceAt(index);
+      if (!choice.selected) return [];
+      const resolved = formatFromPlaylistRule(choice);
+      return [
+        {
+          url: e.url,
+          title: e.title,
+          range: null as string | null,
+          format: resolved.format,
+          outputTemplate: resolved.outputTemplate,
+          outputDir: $settings.outputDir,
+          presetId: resolved.presetId,
+          extraArgs: resolved.extraArgs,
+        },
+      ];
+    });
+  }
+
+  function enqueueLegacyTargets() {
+    if (!probeData) return [];
+    if (probeData.kind === "playlist") {
       return probeData.entries.map((e) => ({
         url: e.url,
         title: e.title,
@@ -267,15 +500,30 @@
 
   async function enqueueWithPreset(p: Preset) {
     if (!probeData) return;
-    const extraArgs = presetExtraArgs(p);
-    for (const t of enqueueTargets()) {
+    for (const t of enqueuePresetTargets(p)) {
       const spec: JobSpec = {
         url: t.url,
-        format: probe.backend === "ytdlp" ? p.format : null,
-        outputTemplate: p.outputTemplate,
-        outputDir: p.outputDir ?? $settings.outputDir,
-        presetId: p.id,
-        extraArgs,
+        format: t.format,
+        outputTemplate: t.outputTemplate,
+        outputDir: t.outputDir,
+        presetId: t.presetId,
+        extraArgs: t.extraArgs,
+        title: t.title,
+        playlistItems: t.range,
+      };
+      await enqueueJob(spec);
+    }
+  }
+
+  async function enqueueSelectedPlaylist() {
+    for (const t of enqueuePlaylistTargets()) {
+      const spec: JobSpec = {
+        url: t.url,
+        format: t.format,
+        outputTemplate: t.outputTemplate,
+        outputDir: t.outputDir,
+        presetId: t.presetId,
+        extraArgs: t.extraArgs,
         title: t.title,
         playlistItems: t.range,
       };
@@ -289,7 +537,7 @@
       probe.backend === "ytdlp"
         ? preferredDownloadUrl()
         : (resolvedUrlForFormat(selectedFormat) ?? preferredDownloadUrl());
-    for (const t of enqueueTargets()) {
+    for (const t of enqueueLegacyTargets()) {
       const spec: JobSpec = {
         url: probeData.kind === "playlist" ? t.url : selectedUrl,
         format: probe.backend === "ytdlp" ? selectedFormat : null,
@@ -441,19 +689,168 @@
   </section>
 
   {#if probeData?.kind === "playlist"}
-    <label class="checkbox">
-      <input type="checkbox" bind:checked={downloadAll} disabled={!!playlistItems.trim()} />
-      Download all {probeData.entries.length} items (uncheck to grab the playlist URL only)
-    </label>
-    <label class="playlist-range">
-      Or pick items
-      <input
-        type="text"
-        placeholder="e.g. 1-5,7,10-15"
-        bind:value={playlistItems}
-      />
-      <span class="hint">--playlist-items range; overrides the checkbox above when set.</span>
-    </label>
+    <section class="playlist-manager">
+      <div class="playlist-toolbar">
+        <div>
+          <h3>Playlist items</h3>
+          <p>{selectedPlaylistCount} of {probeData.entries.length} selected</p>
+        </div>
+        <div class="playlist-actions">
+          <button type="button" class="mini" onclick={() => setAllPlaylistSelected(true)}>
+            Select all
+          </button>
+          <button type="button" class="mini" onclick={() => setAllPlaylistSelected(false)}>
+            Clear
+          </button>
+        </div>
+      </div>
+
+      <div class="bulk-tools">
+        <div class="bulk-group">
+          <label>
+            Quality
+            <select bind:value={bulkQuality}>
+              {#each PLAYLIST_QUALITIES as option}
+                <option value={option.value}>{option.label}</option>
+              {/each}
+            </select>
+          </label>
+          <label>
+            Type
+            <select bind:value={bulkType}>
+              {#each PLAYLIST_TYPES as option}
+                <option value={option.value}>{option.label}</option>
+              {/each}
+            </select>
+          </label>
+          <button type="button" class="mini solid" onclick={applyBulkPlaylistRule}>
+            Apply to selected
+          </button>
+        </div>
+        <div class="bulk-group">
+          <label>
+            Preset
+            <select bind:value={bulkPresetId}>
+              <option value="">Choose preset</option>
+              {#each $presets as p}
+                <option value={p.id}>{p.name}</option>
+              {/each}
+            </select>
+          </label>
+          <button
+            type="button"
+            class="mini solid"
+            onclick={applyBulkPlaylistPreset}
+            disabled={!bulkPresetId}
+          >
+            Apply preset
+          </button>
+        </div>
+      </div>
+
+      <div class="playlist-list" aria-label="Playlist items">
+        {#each probeData.entries as entry, index (entry.url + index)}
+          {@const choice = choiceAt(index)}
+          <article class="playlist-item" class:disabled={!choice.selected}>
+            <label class="playlist-check">
+              <input
+                type="checkbox"
+                checked={choice.selected}
+                onchange={(event) =>
+                  updatePlaylistChoice(index, { selected: event.currentTarget.checked })}
+              />
+              <span>{index + 1}</span>
+            </label>
+            {#if entry.thumbnail}
+              <img class="playlist-thumb" src={entry.thumbnail} alt="" />
+            {/if}
+            <div class="playlist-main">
+              <div class="playlist-title" dir="auto">
+                {entry.title ?? summarizeUrl(entry.url)}
+              </div>
+              <div class="playlist-meta">
+                {#if entry.duration != null}
+                  <span>{formatDuration(entry.duration)}</span>
+                {/if}
+                {#if entry.uploader}
+                  <span>{entry.uploader}</span>
+                {/if}
+              </div>
+              <div class="playlist-controls">
+                <select
+                  value={choice.mode}
+                  onchange={(event) =>
+                    updatePlaylistChoice(index, {
+                      mode: event.currentTarget.value as PlaylistMode,
+                    })}
+                >
+                  <option value="rule">Quality/type</option>
+                  <option value="preset">Preset</option>
+                  <option value="custom">Custom format</option>
+                </select>
+
+                {#if choice.mode === "rule"}
+                  <select
+                    value={choice.quality}
+                    onchange={(event) =>
+                      updatePlaylistChoice(index, {
+                        quality: event.currentTarget.value as PlaylistQuality,
+                      })}
+                  >
+                    {#each PLAYLIST_QUALITIES as option}
+                      <option value={option.value}>{option.label}</option>
+                    {/each}
+                  </select>
+                  <select
+                    value={choice.type}
+                    onchange={(event) =>
+                      updatePlaylistChoice(index, {
+                        type: event.currentTarget.value as PlaylistType,
+                      })}
+                  >
+                    {#each PLAYLIST_TYPES as option}
+                      <option value={option.value}>{option.label}</option>
+                    {/each}
+                  </select>
+                {:else if choice.mode === "preset"}
+                  <select
+                    value={choice.presetId}
+                    onchange={(event) =>
+                      updatePlaylistChoice(index, { presetId: event.currentTarget.value })}
+                  >
+                    <option value="">Default preset</option>
+                    {#each $presets as p}
+                      <option value={p.id}>{p.name}</option>
+                    {/each}
+                  </select>
+                {:else}
+                  <input
+                    class="custom-format"
+                    value={choice.customFormat}
+                    placeholder="yt-dlp format, e.g. bv*[height<=720]+ba/b"
+                    oninput={(event) =>
+                      updatePlaylistChoice(index, {
+                        customFormat: event.currentTarget.value,
+                      })}
+                  />
+                {/if}
+              </div>
+            </div>
+          </article>
+        {/each}
+      </div>
+
+      <div class="playlist-footer">
+        <span>{selectedPlaylistCount} selected</span>
+        <button
+          class="primary playlist-download"
+          onclick={enqueueSelectedPlaylist}
+          disabled={selectedPlaylistCount === 0}
+        >
+          Queue selected videos
+        </button>
+      </div>
+    </section>
   {/if}
 
   {#if canDownload}
@@ -755,34 +1152,191 @@
     color: var(--muted);
     overflow-wrap: anywhere;
   }
-  .checkbox {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    margin-top: 0.75rem;
-    color: var(--muted);
-    font-size: 0.9rem;
+  .playlist-manager {
+    margin-top: 1rem;
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
   }
-  .playlist-range {
+  .playlist-toolbar {
     display: flex;
+    justify-content: space-between;
     align-items: center;
-    gap: 0.5rem;
-    margin-top: 0.4rem;
-    color: var(--muted);
-    font-size: 0.85rem;
+    gap: 1rem;
     flex-wrap: wrap;
   }
-  .playlist-range input {
-    flex: 0 0 220px;
+  .playlist-toolbar h3 {
+    margin: 0;
+  }
+  .playlist-toolbar p {
+    margin: 0.2rem 0 0;
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+  .playlist-actions,
+  .bulk-tools,
+  .bulk-group,
+  .playlist-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+  .bulk-tools {
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--input-bg) 72%, transparent);
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+  .bulk-group label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .playlist-manager select,
+  .custom-format {
+    min-height: 34px;
     padding: 0.35rem 0.55rem;
     border-radius: 6px;
     border: 1px solid var(--border);
     background: var(--input-bg);
     color: inherit;
   }
-  .playlist-range .hint {
-    font-size: 0.75rem;
-    flex-basis: 100%;
+  .mini {
+    min-height: 34px;
+    padding: 0.35rem 0.7rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 0.8rem;
+    font-weight: 650;
+  }
+  .mini:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .mini.solid {
+    background: color-mix(in srgb, var(--accent) 12%, var(--input-bg));
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  }
+  .mini:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .playlist-list {
+    margin-top: 0.75rem;
+    max-height: min(46vh, 520px);
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--input-bg);
+    scrollbar-gutter: stable;
+  }
+  .playlist-item {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-areas:
+      "check main"
+      "thumb main";
+    gap: 0.5rem 0.75rem;
+    padding: 0.65rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .playlist-item:has(.playlist-thumb) {
+    grid-template-columns: 48px 84px minmax(0, 1fr);
+    grid-template-areas: "check thumb main";
+  }
+  .playlist-item:last-child {
+    border-bottom: none;
+  }
+  .playlist-item.disabled {
+    opacity: 0.55;
+  }
+  .playlist-check {
+    grid-area: check;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    min-height: 34px;
+  }
+  .playlist-thumb {
+    grid-area: thumb;
+    width: 84px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+  }
+  .playlist-main {
+    grid-area: main;
+    min-width: 0;
+  }
+  .playlist-title {
+    font-weight: 650;
+    line-height: 1.35;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .playlist-meta {
+    margin-top: 0.2rem;
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    color: var(--muted);
+    font-size: 0.78rem;
+  }
+  .playlist-controls {
+    margin-top: 0.5rem;
+    display: grid;
+    grid-template-columns: minmax(135px, 1.2fr) minmax(88px, 0.7fr) minmax(88px, 0.7fr);
+    align-items: center;
+    gap: 0.45rem;
+    max-width: 540px;
+  }
+  .playlist-controls select,
+  .playlist-controls .custom-format {
+    width: 100%;
+    min-width: 0;
+  }
+  .custom-format {
+    grid-column: span 2;
+  }
+  .playlist-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--panel) 94%, transparent);
+    box-shadow: 0 -10px 24px color-mix(in srgb, #000 12%, transparent);
+  }
+  .playlist-footer span {
+    color: var(--muted);
+    font-size: 0.84rem;
+    font-weight: 650;
+  }
+  .playlist-download {
+    margin-top: 0;
   }
 
   /* Quick presets */
@@ -1111,6 +1665,34 @@
 
   /* Mobile / narrow screens — switch to card layout */
   @media (max-width: 640px) {
+    .playlist-item {
+      grid-template-columns: 42px minmax(0, 1fr);
+      grid-template-areas: "check main";
+    }
+    .playlist-thumb {
+      display: none;
+    }
+    .bulk-tools,
+    .bulk-group {
+      align-items: stretch;
+    }
+    .bulk-group label,
+    .bulk-group button,
+    .playlist-footer button {
+      flex: 1 1 140px;
+    }
+    .playlist-controls {
+      grid-template-columns: 1fr 1fr;
+      max-width: none;
+    }
+    .playlist-controls select:first-child,
+    .playlist-controls .custom-format {
+      grid-column: 1 / -1;
+    }
+    .playlist-controls select,
+    .custom-format {
+      min-width: 0;
+    }
     .format-list {
       max-height: 60vh;
       background: transparent;

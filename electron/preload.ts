@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   enqueue: (spec: unknown) => ipcRenderer.invoke("enqueue", spec),
   retry: (id: string) => ipcRenderer.invoke("retry", id),
   pause: (id: string) => ipcRenderer.invoke("pause", id),
+  pauseAll: () => ipcRenderer.invoke("pause-all"),
   resume: (id: string) => ipcRenderer.invoke("resume", id),
   cancel: (id: string) => ipcRenderer.invoke("cancel", id),
   remove: (id: string) => ipcRenderer.invoke("remove", id),

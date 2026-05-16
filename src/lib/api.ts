@@ -16,6 +16,7 @@ declare global {
       enqueue: (spec: JobSpec) => Promise<unknown>;
       retry: (id: string) => Promise<unknown>;
       pause: (id: string) => Promise<unknown>;
+      pauseAll: () => Promise<unknown>;
       resume: (id: string) => Promise<unknown>;
       cancel: (id: string) => Promise<unknown>;
       remove: (id: string) => Promise<unknown>;
@@ -62,6 +63,7 @@ export const api = {
   enqueue: (spec: JobSpec) => bridge.enqueue(spec) as Promise<string>,
   retry: (id: string) => bridge.retry(id) as Promise<string>,
   pause: (id: string) => bridge.pause(id) as Promise<void>,
+  pauseAll: () => bridge.pauseAll() as Promise<void>,
   resume: (id: string) => bridge.resume(id) as Promise<void>,
   cancel: (id: string) => bridge.cancel(id) as Promise<void>,
   remove: (id: string) => bridge.remove(id) as Promise<void>,

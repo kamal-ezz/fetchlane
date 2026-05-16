@@ -80,6 +80,7 @@
     [...$jobs.values()].sort((a, b) => {
       const order: JobState[] = [
         "running",
+        "pausing",
         "paused",
         "queued",
         "failed",
@@ -93,7 +94,7 @@
   const filtered = $derived(
     ordered.filter((j) => {
       if (filter === "active")
-        return ["running", "paused", "queued"].includes(j.state);
+        return ["running", "pausing", "paused", "queued"].includes(j.state);
       if (filter === "done")
         return ["completed", "failed", "cancelled"].includes(j.state);
       return true;
@@ -102,8 +103,11 @@
 
   const counts = $derived({
     active: ordered.filter((j) =>
-      ["running", "paused", "queued"].includes(j.state)
+      ["running", "pausing", "paused", "queued"].includes(j.state)
     ).length,
+    pausable: ordered.filter((j) => ["running", "queued"].includes(j.state))
+      .length,
+    paused: ordered.filter((j) => j.state === "paused").length,
     done: ordered.filter((j) => j.state === "completed").length,
   });
 
@@ -118,6 +122,16 @@
         removeJob(j.id);
       }
     }
+  }
+
+  function resumePaused() {
+    for (const j of ordered) {
+      if (j.state === "paused") api.resume(j.id);
+    }
+  }
+
+  function pauseAll() {
+    api.pauseAll();
   }
 
   const ytdlpLabel = $derived.by(() => {
@@ -147,7 +161,24 @@
 <div class="app">
   <header class="topbar" class:mac={isMac}>
     <div class="brand">
-      <span class="logo">▼</span>
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 512 512" focusable="false">
+          <rect width="512" height="512" rx="112" fill="url(#fetchlane-logo-bg)" />
+          <rect x="216" y="96" width="80" height="200" rx="20" fill="url(#fetchlane-logo-arrow)" />
+          <path d="M128 260h256L256 408z" fill="url(#fetchlane-logo-arrow)" />
+          <rect x="128" y="432" width="256" height="32" rx="16" fill="#fff" opacity="0.85" />
+          <defs>
+            <linearGradient id="fetchlane-logo-bg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#6b78ff" />
+              <stop offset="100%" stop-color="#3b41a8" />
+            </linearGradient>
+            <linearGradient id="fetchlane-logo-arrow" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#fff" />
+              <stop offset="100%" stop-color="#e0e4ff" />
+            </linearGradient>
+          </defs>
+        </svg>
+      </span>
       <span>Fetchlane</span>
     </div>
     <div class="status">
@@ -269,6 +300,12 @@
           </div>
           {#if counts.done > 0}
             <button class="clear" onclick={clearDone}>Clear finished</button>
+          {/if}
+          {#if counts.pausable > 0}
+            <button class="clear" onclick={pauseAll}>Pause all</button>
+          {/if}
+          {#if counts.paused > 0}
+            <button class="clear" onclick={resumePaused}>Resume paused</button>
           {/if}
         </div>
 
@@ -401,8 +438,16 @@
     font-size: 1rem;
   }
   .logo {
-    color: var(--accent);
-    font-size: 1.2rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+  .logo svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    border-radius: 5px;
   }
   .status {
     display: flex;

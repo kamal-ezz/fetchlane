@@ -2,6 +2,7 @@
   "name": "fetchlane",
   "version": "0.1.0",
   "description": "Desktop download manager for yt-dlp",
+  "author": "Kamal Ezzarmou",
   "type": "module",
   "main": "electron-dist/main.js",
   "scripts": {
@@ -22,7 +23,6 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "@electron/rebuild": "^4.0.4",
     "@sveltejs/adapter-static": "^3.0.6",
     "@sveltejs/kit": "^2.9.0",
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
