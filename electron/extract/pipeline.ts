@@ -1,0 +1,77 @@
+import {
+  ExtractionFailure,
+  type ExtractionBackend,
+  type ExtractionResult,
+  type ExtractionBackendModule,
+} from "./types";
+
+export class ExtractionPipeline {
+  constructor(private readonly backends: ExtractionBackendModule[]) {}
+
+  async probe(url: string): Promise<ExtractionResult> {
+    return this.probeWithContext(url, 0, new Set<ExtractionBackend>());
+  }
+
+  private async probeWithContext(
+    url: string,
+    depth: number,
+    skipBackends: ReadonlySet<ExtractionBackend>,
+  ): Promise<ExtractionResult> {
+    if (depth > 3) {
+      throw new Error("Extraction nesting went too deep while following embeds.");
+    }
+    const parsed = new URL(url);
+    const backendErrors: string[] = [];
+    const classifiedFailures: ExtractionFailure[] = [];
+    for (const backend of this.backends) {
+      if (skipBackends.has(backend.id)) continue;
+      if (!(await backend.canHandle(parsed))) continue;
+      try {
+        const result = await backend.probe(url, {
+          cookiesArgs: () => [],
+          depth,
+          probeNested: (nestedUrl, options = {}) =>
+            this.probeWithContext(
+              nestedUrl,
+              depth + 1,
+              new Set([...skipBackends, ...(options.skipBackends ?? [])]),
+            ),
+        });
+        if (result) {
+          if (backendErrors.length) {
+            result.warnings = [...backendErrors, ...result.warnings];
+          }
+          return result;
+        }
+      } catch (error) {
+        if (error instanceof ExtractionFailure) {
+          classifiedFailures.push(error);
+          backendErrors.push(`${backend.id} probe failed: ${error.message}`);
+        } else {
+          backendErrors.push(
+            `${backend.id} probe failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
+    }
+    if (classifiedFailures.length) {
+      const best =
+        classifiedFailures.find((failure) => failure.capability.kind === "drm") ??
+        classifiedFailures.find((failure) => failure.capability.kind === "auth") ??
+        classifiedFailures.find((failure) => failure.capability.kind === "blocked") ??
+        classifiedFailures[0];
+      return {
+        requestedUrl: url,
+        backend: best.capability.backend ?? "generic",
+        capability: best.capability,
+        probe: null,
+        sources: [],
+        warnings: [...backendErrors, ...best.warnings],
+      };
+    }
+    if (backendErrors.length) {
+      throw new Error(backendErrors.join(" "));
+    }
+    throw new Error("No extraction backend could handle this URL.");
+  }
+}
