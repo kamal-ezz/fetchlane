@@ -155,6 +155,28 @@ const DEFAULT_PRESETS: Preset[] = [
     postprocessing: { ...NO_PP },
   },
   {
+    id: "best-480p",
+    name: "Best ≤480p mp4",
+    format: "bv*[height<=480]+ba/b[height<=480]",
+    outputDir: null,
+    outputTemplate: "%(title)s [%(id)s].%(ext)s",
+    extraArgs: ["--merge-output-format", "mp4"],
+    subtitles: { ...NO_SUBS },
+    sponsorblock: { ...NO_SB, categories: [] },
+    postprocessing: { ...NO_PP },
+  },
+  {
+    id: "best-360p",
+    name: "Best ≤360p mp4",
+    format: "bv*[height<=360]+ba/b[height<=360]",
+    outputDir: null,
+    outputTemplate: "%(title)s [%(id)s].%(ext)s",
+    extraArgs: ["--merge-output-format", "mp4"],
+    subtitles: { ...NO_SUBS },
+    sponsorblock: { ...NO_SB, categories: [] },
+    postprocessing: { ...NO_PP },
+  },
+  {
     id: "audio-mp3",
     name: "Audio (mp3)",
     format: "bestaudio/best",
@@ -201,6 +223,14 @@ function normalizePreset(p: Partial<Preset> & { id: string; name: string }): Pre
       ? { ...NO_PP, ...p.postprocessing }
       : { ...NO_PP },
   };
+}
+
+function mergeDefaultPresets(stored: Preset[]): Preset[] {
+  const existing = new Set(stored.map((p) => p.id));
+  return [
+    ...stored,
+    ...DEFAULT_PRESETS.filter((p) => !existing.has(p.id)),
+  ];
 }
 
 export const settings = writable<Settings>({
@@ -264,7 +294,11 @@ export async function initSettings() {
     }
   }
   if (storedPresets && storedPresets.length) {
-    presets.set(storedPresets.map(normalizePreset));
+    const mergedPresets = mergeDefaultPresets(storedPresets.map(normalizePreset));
+    presets.set(mergedPresets);
+    if (mergedPresets.length !== storedPresets.length) {
+      await api.presetsSave(mergedPresets);
+    }
   }
 
   const s = get(settings);

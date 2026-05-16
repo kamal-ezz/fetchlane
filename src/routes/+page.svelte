@@ -298,15 +298,17 @@
               Done ({counts.done})
             </button>
           </div>
-          {#if counts.done > 0}
-            <button class="clear" onclick={clearDone}>Clear finished</button>
-          {/if}
-          {#if counts.pausable > 0}
-            <button class="clear" onclick={pauseAll}>Pause all</button>
-          {/if}
-          {#if counts.paused > 0}
-            <button class="clear" onclick={resumePaused}>Resume paused</button>
-          {/if}
+          <div class="queue-actions">
+            {#if counts.done > 0}
+              <button class="clear" onclick={clearDone}>Clear finished</button>
+            {/if}
+            {#if counts.pausable > 0}
+              <button class="clear" onclick={pauseAll}>Pause all</button>
+            {/if}
+            {#if counts.paused > 0}
+              <button class="clear" onclick={resumePaused}>Resume paused</button>
+            {/if}
+          </div>
         </div>
 
         {#if filtered.length === 0}
@@ -600,6 +602,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
     margin-bottom: 0.5rem;
     padding-bottom: 0.65rem;
     border-bottom: 1px solid var(--border);
@@ -607,6 +611,15 @@
   .tabs {
     display: flex;
     gap: 0.25rem;
+    flex-wrap: wrap;
+  }
+  .queue-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.35rem;
+    flex: 1 1 220px;
+    flex-wrap: wrap;
   }
   .tabs button {
     background: transparent;
@@ -622,8 +635,9 @@
     color: var(--accent);
   }
   .clear {
+    min-height: 34px;
     background: transparent;
-    border: none;
+    border: 1px solid transparent;
     padding: 0.35rem 0.65rem;
     border-radius: 8px;
     cursor: pointer;

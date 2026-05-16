@@ -47,6 +47,12 @@
     { value: "360", label: "360p" },
     { value: "audio", label: "Audio" },
   ];
+  const VIDEO_PLAYLIST_QUALITIES = PLAYLIST_QUALITIES.filter(
+    (option) => option.value !== "audio",
+  );
+  const AUDIO_PLAYLIST_QUALITIES = PLAYLIST_QUALITIES.filter(
+    (option) => option.value === "audio",
+  );
 
   const PLAYLIST_TYPES: { value: PlaylistType; label: string }[] = [
     { value: "mp4", label: "MP4" },
@@ -58,6 +64,8 @@
 
   const PRESET_DESCRIPTIONS: Record<string, string> = {
     "best-1080p": "Fast + compatible",
+    "best-480p": "Smaller video",
+    "best-360p": "Very small video",
     "audio-mp3": "Extract audio",
     "best": "Highest quality",
   };
@@ -204,16 +212,48 @@
     };
   }
 
+  function isAudioPlaylistType(type: PlaylistType): boolean {
+    return type === "mp3" || type === "m4a";
+  }
+
+  function qualityOptionsForType(type: PlaylistType) {
+    return isAudioPlaylistType(type)
+      ? AUDIO_PLAYLIST_QUALITIES
+      : VIDEO_PLAYLIST_QUALITIES;
+  }
+
+  function normalizePlaylistRule(choice: PlaylistChoice): PlaylistChoice {
+    if (isAudioPlaylistType(choice.type)) {
+      return { ...choice, quality: "audio" };
+    }
+    if (choice.quality === "audio") {
+      return { ...choice, quality: "1080" };
+    }
+    return choice;
+  }
+
   function choiceAt(index: number): PlaylistChoice {
-    return playlistChoices[playlistKey(index)] ?? defaultPlaylistChoice();
+    return normalizePlaylistRule(
+      playlistChoices[playlistKey(index)] ?? defaultPlaylistChoice(),
+    );
   }
 
   function updatePlaylistChoice(index: number, patch: Partial<PlaylistChoice>) {
     const key = playlistKey(index);
     playlistChoices = {
       ...playlistChoices,
-      [key]: { ...choiceAt(index), ...patch },
+      [key]: normalizePlaylistRule({ ...choiceAt(index), ...patch }),
     };
+  }
+
+  function setBulkType(type: PlaylistType) {
+    bulkType = type;
+    if (isAudioPlaylistType(type)) bulkQuality = "audio";
+    else if (bulkQuality === "audio") bulkQuality = "1080";
+  }
+
+  function setBulkQuality(quality: PlaylistQuality) {
+    bulkQuality = isAudioPlaylistType(bulkType) ? "audio" : quality;
   }
 
   const selectedPlaylistCount = $derived.by(() => {
@@ -240,7 +280,7 @@
       next[playlistKey(index)] = {
         ...current,
         mode: "rule",
-        quality: bulkQuality,
+        quality: isAudioPlaylistType(bulkType) ? "audio" : bulkQuality,
         type: bulkType,
       };
     });
@@ -709,15 +749,23 @@
         <div class="bulk-group">
           <label>
             Quality
-            <select bind:value={bulkQuality}>
-              {#each PLAYLIST_QUALITIES as option}
+            <select
+              value={bulkQuality}
+              disabled={isAudioPlaylistType(bulkType)}
+              onchange={(event) =>
+                setBulkQuality(event.currentTarget.value as PlaylistQuality)}
+            >
+              {#each qualityOptionsForType(bulkType) as option}
                 <option value={option.value}>{option.label}</option>
               {/each}
             </select>
           </label>
           <label>
             Type
-            <select bind:value={bulkType}>
+            <select
+              value={bulkType}
+              onchange={(event) => setBulkType(event.currentTarget.value as PlaylistType)}
+            >
               {#each PLAYLIST_TYPES as option}
                 <option value={option.value}>{option.label}</option>
               {/each}
@@ -792,12 +840,13 @@
                 {#if choice.mode === "rule"}
                   <select
                     value={choice.quality}
+                    disabled={isAudioPlaylistType(choice.type)}
                     onchange={(event) =>
                       updatePlaylistChoice(index, {
                         quality: event.currentTarget.value as PlaylistQuality,
                       })}
                   >
-                    {#each PLAYLIST_QUALITIES as option}
+                    {#each qualityOptionsForType(choice.type) as option}
                       <option value={option.value}>{option.label}</option>
                     {/each}
                   </select>
@@ -1189,11 +1238,16 @@
     background: color-mix(in srgb, var(--input-bg) 72%, transparent);
     justify-content: space-between;
     align-items: flex-end;
+    gap: 0.75rem 1rem;
+  }
+  .bulk-group {
+    align-items: flex-end;
   }
   .bulk-group label {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
+    min-width: 92px;
     color: var(--muted);
     font-size: 0.72rem;
     font-weight: 650;
@@ -1210,6 +1264,9 @@
     color: inherit;
   }
   .mini {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-height: 34px;
     padding: 0.35rem 0.7rem;
     border-radius: 6px;
@@ -1337,6 +1394,7 @@
   }
   .playlist-download {
     margin-top: 0;
+    align-self: center;
   }
 
   /* Quick presets */
