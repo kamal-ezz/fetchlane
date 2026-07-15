@@ -4,7 +4,6 @@ export default defineConfig({
   test: {
     exclude: [
       "**/node_modules/**",
-      "**/.svelte-kit/**",
       "**/build/**",
       "**/electron-dist/**",
       "**/dist-release/**",

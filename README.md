@@ -1,6 +1,6 @@
 # Fetchlane
 
-Desktop download manager for `yt-dlp`, built with Electron, SvelteKit, and
+Desktop download manager for `yt-dlp`, built with Electron, React, Vite, and
 TypeScript.
 
 ## Features

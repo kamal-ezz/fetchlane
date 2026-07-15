@@ -1,10 +1,44 @@
-import { writable, get } from "svelte/store";
+import { useSyncExternalStore } from "react";
 import { api, events } from "./api";
 import type { Job, Preset, Settings, JobSpec, YtdlpStatus } from "./types";
 
+export interface Store<T> {
+  getSnapshot(): T;
+  subscribe(listener: () => void): () => void;
+  set(value: T): void;
+  update(fn: (value: T) => T): void;
+}
+
+function createStore<T>(initialValue: T): Store<T> {
+  let value = initialValue;
+  const listeners = new Set<() => void>();
+
+  const getSnapshot = () => value;
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  const set = (next: T) => {
+    if (Object.is(value, next)) return;
+    value = next;
+    for (const listener of [...listeners]) listener();
+  };
+  const update = (fn: (value: T) => T) => set(fn(value));
+
+  return { getSnapshot, subscribe, set, update };
+}
+
+export function useStore<T>(store: Store<T>): T {
+  return useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot,
+  );
+}
+
 // ──────────── Platform ────────────
-export const platform = writable<NodeJS.Platform | null>(null);
-export const ytdlpStatus = writable<YtdlpStatus>({
+export const platform = createStore<NodeJS.Platform | null>(null);
+export const ytdlpStatus = createStore<YtdlpStatus>({
   info: null,
   phase: "idle",
   latestKnown: null,
@@ -16,51 +50,87 @@ export const ytdlpStatus = writable<YtdlpStatus>({
 });
 
 // ──────────── Jobs ────────────
-export const jobs = writable<Map<string, Job>>(new Map());
+export const jobs = createStore<Map<string, Job>>(new Map());
 
-export async function initJobs() {
+let jobsInitPromise: Promise<void> | null = null;
+
+export function initJobs(): Promise<void> {
+  if (!jobsInitPromise) {
+    jobsInitPromise = initializeJobs().catch((error: unknown) => {
+      jobsInitPromise = null;
+      throw error;
+    });
+  }
+  return jobsInitPromise;
+}
+
+async function initializeJobs(): Promise<void> {
   const list = await api.listJobs();
   const m = new Map<string, Job>();
   for (const j of list) m.set(j.id, j);
   jobs.set(m);
 
-  await events.onProgress(({ id, progress }) => {
-    jobs.update((m) => {
-      const j = m.get(id);
-      if (j) {
-        m.set(id, { ...j, progress });
-      }
-      return new Map(m);
-    });
-  });
-
-  await events.onState(({ id, state, error, outputFile }) => {
-    jobs.update((m) => {
-      const j = m.get(id);
-      if (j) {
-        m.set(id, {
-          ...j,
-          state,
-          error,
-          outputFile: outputFile || j.outputFile,
+  const unlisten: Array<() => void> = [];
+  try {
+    unlisten.push(
+      await events.onProgress(({ id, progress }) => {
+        jobs.update((m) => {
+          const j = m.get(id);
+          if (!j) return m;
+          const next = new Map(m);
+          next.set(id, { ...j, progress });
+          return next;
         });
-      }
-      return new Map(m);
-    });
-  });
+      }),
+    );
 
-  await events.onLog(({ id, line }) => {
-    jobs.update((m) => {
-      const j = m.get(id);
-      if (j) {
-        m.set(id, { ...j, logTail: [...j.logTail.slice(-199), line] });
-      }
-      return new Map(m);
-    });
-  });
+    unlisten.push(
+      await events.onState(({ id, state, error, outputFile }) => {
+        jobs.update((m) => {
+          const j = m.get(id);
+          if (!j) return m;
+          const next = new Map(m);
+          next.set(id, {
+            ...j,
+            state,
+            error,
+            outputFile: outputFile || j.outputFile,
+          });
+          return next;
+        });
+      }),
+    );
+
+    unlisten.push(
+      await events.onLog(({ id, line }) => {
+        jobs.update((m) => {
+          const j = m.get(id);
+          if (!j) return m;
+          const next = new Map(m);
+          next.set(id, { ...j, logTail: [...j.logTail.slice(-199), line] });
+          return next;
+        });
+      }),
+    );
+  } catch (error) {
+    for (const stopListening of unlisten) stopListening();
+    throw error;
+  }
 }
 
-export async function initYtdlpStatus() {
+let ytdlpStatusInitPromise: Promise<void> | null = null;
+
+export function initYtdlpStatus(): Promise<void> {
+  if (!ytdlpStatusInitPromise) {
+    ytdlpStatusInitPromise = initializeYtdlpStatus().catch((error: unknown) => {
+      ytdlpStatusInitPromise = null;
+      throw error;
+    });
+  }
+  return ytdlpStatusInitPromise;
+}
+
+async function initializeYtdlpStatus(): Promise<void> {
   ytdlpStatus.set(await api.ytdlpStatus());
   await events.onYtdlpStatus((next) => {
     ytdlpStatus.set(next);
@@ -103,7 +173,8 @@ export async function retryJob(job: Job) {
 
 function addQueuedJob(id: string, spec: JobSpec) {
   jobs.update((m) => {
-    m.set(id, {
+    const next = new Map(m);
+    next.set(id, {
       id,
       spec,
       state: "queued",
@@ -122,7 +193,7 @@ function addQueuedJob(id: string, spec: JobSpec) {
       createdAt: Date.now(),
       finishedAt: null,
     });
-    return new Map(m);
+    return next;
   });
 }
 
@@ -233,7 +304,7 @@ function mergeDefaultPresets(stored: Preset[]): Preset[] {
   ];
 }
 
-export const settings = writable<Settings>({
+export const settings = createStore<Settings>({
   outputDir: "",
   maxConcurrent: 2,
   autoUpdateYtdlp: true,
@@ -246,7 +317,7 @@ export const settings = writable<Settings>({
   proxy: "",
 });
 
-export const presets = writable<Preset[]>(DEFAULT_PRESETS);
+export const presets = createStore<Preset[]>(DEFAULT_PRESETS);
 
 export async function initSettings() {
   const downloadsDir = await api.getDownloadsDir();
@@ -301,7 +372,7 @@ export async function initSettings() {
     }
   }
 
-  const s = get(settings);
+  const s = settings.getSnapshot();
   if (s.customYtdlpPath !== null) {
     ytdlpStatus.set(await api.ytdlpSetCustomPath(s.customYtdlpPath));
   }
