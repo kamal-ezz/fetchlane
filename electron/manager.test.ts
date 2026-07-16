@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  accumulateProgress,
   automaticRetryAttempts,
   classifyDownloadFailure,
   type Job,
   Manager,
-  mergeProgress,
+  newStreamTracker,
   parseOutputPath,
   parseProgressLine,
   retryDelayMs,
@@ -122,64 +123,56 @@ describe("parseOutputPath", () => {
   });
 });
 
-describe("mergeProgress", () => {
+describe("accumulateProgress", () => {
+  const line = (
+    downloadedBytes: number | null,
+    totalBytes: number | null,
+    speedBps: number | null = null,
+    etaSeconds: number | null = null,
+  ) => ({
+    downloadedBytes,
+    totalBytes,
+    totalBytesEstimate: null,
+    speedBps,
+    etaSeconds,
+    percent: null,
+  });
+
   it("clears stale live speed and eta when yt-dlp reports them as unavailable", () => {
-    expect(
-      mergeProgress(
-        {
-          downloadedBytes: 50,
-          totalBytes: 200,
-          totalBytesEstimate: null,
-          speedBps: 10,
-          etaSeconds: 15,
-          percent: 25,
-        },
-        {
-          downloadedBytes: 75,
-          totalBytes: 200,
-          totalBytesEstimate: null,
-          speedBps: null,
-          etaSeconds: null,
-          percent: 37.5,
-        },
-      ),
-    ).toEqual({
+    const tracker = newStreamTracker();
+    accumulateProgress(tracker, line(50, 200, 10, 15));
+    expect(accumulateProgress(tracker, line(75, 200))).toEqual({
       downloadedBytes: 75,
       totalBytes: 200,
-      totalBytesEstimate: null,
+      totalBytesEstimate: 200,
       speedBps: null,
       etaSeconds: null,
       percent: 37.5,
+      stage: null,
     });
   });
 
-  it("resets stale totals when a playlist or retry starts a new transfer", () => {
-    expect(
-      mergeProgress(
-        {
-          downloadedBytes: 200,
-          totalBytes: 200,
-          totalBytesEstimate: null,
-          speedBps: 10,
-          etaSeconds: 0,
-          percent: 100,
-        },
-        {
-          downloadedBytes: 10,
-          totalBytes: null,
-          totalBytesEstimate: null,
-          speedBps: null,
-          etaSeconds: null,
-          percent: null,
-        },
-      ),
-    ).toEqual({
-      downloadedBytes: 10,
-      totalBytes: null,
-      totalBytesEstimate: null,
-      speedBps: null,
-      etaSeconds: null,
-      percent: null,
+  it("keeps job progress moving forward when the audio stream starts", () => {
+    const tracker = newStreamTracker();
+    accumulateProgress(tracker, line(200, 200));
+    const atSwitch = accumulateProgress(tracker, line(10, 50));
+    expect(atSwitch).toMatchObject({
+      downloadedBytes: 210,
+      totalBytes: 250,
+      percent: 84,
+      stage: "audio",
+    });
+    const done = accumulateProgress(tracker, line(50, 50));
+    expect(done).toMatchObject({ downloadedBytes: 250, percent: 100 });
+  });
+
+  it("carries stream totals forward when a progress line omits them", () => {
+    const tracker = newStreamTracker();
+    accumulateProgress(tracker, line(50, 200));
+    expect(accumulateProgress(tracker, line(80, null))).toMatchObject({
+      downloadedBytes: 80,
+      totalBytes: 200,
+      percent: 40,
     });
   });
 });

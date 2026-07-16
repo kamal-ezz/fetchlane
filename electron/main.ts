@@ -529,9 +529,21 @@ app.whenReady().then(() => {
     typeof persisted?.maxConcurrent === "number" && persisted.maxConcurrent >= 1
       ? Math.floor(persisted.maxConcurrent)
       : 2;
-  if (persisted?.customYtdlpPath) ytdlp.setCustomPath(persisted.customYtdlpPath);
+  // Persisted settings are stored as an opaque blob, so re-validate the
+  // fields that reach a process spawn, exactly like their IPC setters do.
+  if (persisted?.customYtdlpPath) {
+    try {
+      ytdlp.setCustomPath(asPath(persisted.customYtdlpPath, "customYtdlpPath"));
+    } catch (error) {
+      console.error("Ignoring invalid persisted customYtdlpPath:", error);
+    }
+  }
   if (persisted?.cookiesFromBrowser) {
-    ytdlp.setCookiesFromBrowser(persisted.cookiesFromBrowser);
+    try {
+      ytdlp.setCookiesFromBrowser(asBrowser(persisted.cookiesFromBrowser));
+    } catch (error) {
+      console.error("Ignoring invalid persisted cookiesFromBrowser:", error);
+    }
   }
   manager = new Manager(ytdlp, initialMax, emitManagerEvent, db);
   const archivePath = path.join(appDataDir, "download-archive.txt");

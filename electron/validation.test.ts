@@ -74,7 +74,32 @@ describe("validateExtraArgs", () => {
     "--use-postprocessor",
     "--use-postprocessor=ExecPP:when=after_move",
     "  --exec=echo pwned  ",
+    "--ffmpeg-location",
+    "--ffmpeg-location=/tmp/evil",
+    "--downloader",
+    "--downloader=/tmp/evil",
+    "--external-downloader=/tmp/evil",
+    "--downloader-args",
+    "--downloader-args=aria2c:--on-download-complete=touch /tmp/pwned",
+    "--external-downloader-args=aria2c:-x1",
+    "--batch-file",
+    "--batch-file=/etc/passwd",
+    "-a",
   ])("rejects command, config, and plugin loading option %s", (arg) => {
+    expect(() => validateExtraArgs([arg])).toThrow(
+      "disallowed yt-dlp option",
+    );
+  });
+
+  it.each([
+    "--exe",
+    "--exe=echo pwned",
+    "--exec-before",
+    "--config-l=/tmp/yt-dlp.conf",
+    "--ffmpeg-loc=/tmp/evil",
+    "--downl",
+    "--batch",
+  ])("rejects abbreviations of disallowed long options like %s", (arg) => {
     expect(() => validateExtraArgs([arg])).toThrow(
       "disallowed yt-dlp option",
     );
@@ -85,6 +110,16 @@ describe("validateExtraArgs", () => {
       "-o",
       "%(title)s.%(ext)s",
     ]);
+  });
+
+  it("still allows safe options that merely share a stem with blocked ones", () => {
+    const args = [
+      "--download-archive",
+      "/tmp/archive.txt",
+      "--extract-audio",
+      "--downloader-output-template=x", // not a real option, but not a prefix of a blocked one
+    ];
+    expect(validateExtraArgs(args)).toEqual(args);
   });
 
   it("rejects NUL bytes", () => {

@@ -35,6 +35,9 @@ const FAILURE_FALLBACK_PREFIX = "yt-dlp failed: ";
 const RECENT_STDERR_MAX_LINES = 20;
 const MAX_NETWORK_RETRIES = 100;
 const MAX_CONCURRENT_FRAGMENTS = 16;
+const PROGRESS_EMIT_INTERVAL_MS = 150;
+const POSTPROCESS_LINE_RE =
+  /^\[(?:Merger|ExtractAudio|VideoConvertor|VideoRemuxer|Fixup[^\]]*|EmbedThumbnail|EmbedSubtitle|Metadata|SponsorBlock|ModifyChapters|SplitChapters)\]/;
 
 export type JobState =
   | "queued"
@@ -45,6 +48,13 @@ export type JobState =
   | "failed"
   | "cancelled";
 
+/**
+ * What the running yt-dlp process is currently working on. Absent/null for
+ * the first (or only) stream; "audio" once a merged download moves on to its
+ * audio stream; "processing" while ffmpeg merges or post-processes.
+ */
+export type DownloadStage = "audio" | "processing";
+
 export interface Progress {
   downloadedBytes: number | null;
   totalBytes: number | null;
@@ -52,6 +62,7 @@ export interface Progress {
   speedBps: number | null;
   etaSeconds: number | null;
   percent: number | null;
+  stage?: DownloadStage | null;
 }
 
 export interface JobSpec {
@@ -134,42 +145,77 @@ export function parseProgressLine(line: string): Progress | null {
   };
 }
 
-export function mergeProgress(prev: Progress, next: Progress): Progress {
-  const isNewTransfer =
-    prev.downloadedBytes !== null &&
-    next.downloadedBytes !== null &&
-    next.downloadedBytes < prev.downloadedBytes;
+export interface StreamProgressTracker {
+  baseDownloaded: number;
+  baseTotal: number;
+  stream: Progress | null;
+  stage: DownloadStage | null;
+}
 
-  if (isNewTransfer) {
-    return withComputedPercent(next);
+export function newStreamTracker(): StreamProgressTracker {
+  return { baseDownloaded: 0, baseTotal: 0, stream: null, stage: null };
+}
+
+/**
+ * yt-dlp reports progress per stream, so a merged video+audio download
+ * restarts at 0% when the audio stream begins and the bar appears to jump
+ * backwards. Fold finished streams into a running base so the job-level
+ * progress keeps moving forward across streams.
+ */
+export function accumulateProgress(
+  tracker: StreamProgressTracker,
+  next: Progress,
+): Progress {
+  const prev = tracker.stream;
+  const isNewStream =
+    prev?.downloadedBytes != null &&
+    next.downloadedBytes != null &&
+    next.downloadedBytes < prev.downloadedBytes;
+  if (isNewStream && prev.downloadedBytes != null) {
+    tracker.baseDownloaded += prev.downloadedBytes;
+    tracker.baseTotal +=
+      prev.totalBytes ?? prev.totalBytesEstimate ?? prev.downloadedBytes;
+    // With "<video>+bestaudio" the second stream is the audio track.
+    tracker.stage = "audio";
   }
 
-  const downloadedBytes = next.downloadedBytes ?? prev.downloadedBytes;
-  const totalBytes = next.totalBytes ?? prev.totalBytes;
+  // Carry the current stream's counters forward when a line omits them.
+  const carry = isNewStream ? null : prev;
+  const streamDownloaded = next.downloadedBytes ?? carry?.downloadedBytes ?? null;
+  const streamTotal = next.totalBytes ?? carry?.totalBytes ?? null;
+  const streamEstimate =
+    next.totalBytesEstimate ?? carry?.totalBytesEstimate ?? null;
+  tracker.stream = {
+    ...next,
+    downloadedBytes: streamDownloaded,
+    totalBytes: streamTotal,
+    totalBytesEstimate: streamEstimate,
+  };
+
+  const downloadedBytes =
+    streamDownloaded != null
+      ? tracker.baseDownloaded + streamDownloaded
+      : tracker.baseDownloaded > 0
+        ? tracker.baseDownloaded
+        : null;
+  const totalBytes =
+    streamTotal != null ? tracker.baseTotal + streamTotal : null;
   const totalBytesEstimate =
-    next.totalBytesEstimate ?? prev.totalBytesEstimate;
-  const speedBps = next.speedBps;
-  const etaSeconds = next.etaSeconds;
-  return withComputedPercent({
+    (streamTotal ?? streamEstimate) != null
+      ? tracker.baseTotal + (streamTotal ?? streamEstimate)!
+      : null;
+  const basis = totalBytes ?? totalBytesEstimate;
+  return {
     downloadedBytes,
     totalBytes,
     totalBytesEstimate,
-    speedBps,
-    etaSeconds,
-    percent: null,
-  });
-}
-
-function withComputedPercent(progress: Progress): Progress {
-  const { downloadedBytes, totalBytes, totalBytesEstimate } = progress;
-  const basis = totalBytes ?? totalBytesEstimate;
-  const percent =
-    downloadedBytes !== null && basis !== null && basis > 0
-      ? (downloadedBytes / basis) * 100
-      : null;
-  return {
-    ...progress,
-    percent,
+    speedBps: next.speedBps,
+    etaSeconds: next.etaSeconds,
+    percent:
+      downloadedBytes != null && basis != null && basis > 0
+        ? Math.min(100, (downloadedBytes / basis) * 100)
+        : null,
+    stage: tracker.stage,
   };
 }
 
@@ -196,6 +242,7 @@ interface RunningJob {
   retryTimer: NodeJS.Timeout | null;
   wakeRetryWait: (() => void) | null;
   attempt: number;
+  tracker: StreamProgressTracker;
 }
 
 interface AttemptResult {
@@ -338,6 +385,43 @@ export function classifyDownloadFailure(
   );
 }
 
+/**
+ * Overlay partial network options onto a base set, keeping the base value
+ * for any field that is missing or out of range. Used both for applying
+ * settings changes and for per-job snapshots over the global options.
+ */
+function sanitizeNetworkOptions(
+  overrides: Partial<NetworkOptions> | null | undefined,
+  base: NetworkOptions,
+): NetworkOptions {
+  const retries = overrides?.retries;
+  const concurrentFragments = overrides?.concurrentFragments;
+  return {
+    rateLimit:
+      typeof overrides?.rateLimit === "string"
+        ? overrides.rateLimit.trim()
+        : base.rateLimit,
+    retries:
+      typeof retries === "number" &&
+      Number.isInteger(retries) &&
+      retries >= 0 &&
+      retries <= MAX_NETWORK_RETRIES
+        ? retries
+        : base.retries,
+    concurrentFragments:
+      typeof concurrentFragments === "number" &&
+      Number.isInteger(concurrentFragments) &&
+      concurrentFragments >= 1 &&
+      concurrentFragments <= MAX_CONCURRENT_FRAGMENTS
+        ? concurrentFragments
+        : base.concurrentFragments,
+    proxy:
+      typeof overrides?.proxy === "string"
+        ? overrides.proxy.trim()
+        : base.proxy,
+  };
+}
+
 export function automaticRetryAttempts(retries: number): number {
   if (!Number.isFinite(retries) || retries <= 0) return 0;
   return Math.min(MAX_AUTO_RETRY_ATTEMPTS, Math.floor(retries));
@@ -366,6 +450,10 @@ export class Manager {
   private jobs = new Map<string, Job>();
   private running = new Map<string, RunningJob>();
   private jobRuns = new Map<string, Promise<void>>();
+  private progressEmits = new Map<
+    string,
+    { lastEmitMs: number; timer: NodeJS.Timeout | null }
+  >();
   private queue: string[] = [];
   private maxConcurrent: number;
   private activeCount = 0;
@@ -423,30 +511,7 @@ export class Manager {
   }
 
   setNetworkOptions(opts: Partial<NetworkOptions>): void {
-    const retries = opts.retries;
-    const concurrentFragments = opts.concurrentFragments;
-    this.network = {
-      rateLimit:
-        typeof opts.rateLimit === "string"
-          ? opts.rateLimit.trim()
-          : this.network.rateLimit,
-      retries:
-        typeof retries === "number" &&
-        Number.isInteger(retries) &&
-        retries >= 0 &&
-        retries <= MAX_NETWORK_RETRIES
-          ? retries
-          : this.network.retries,
-      concurrentFragments:
-        typeof concurrentFragments === "number" &&
-        Number.isInteger(concurrentFragments) &&
-        concurrentFragments >= 1 &&
-        concurrentFragments <= MAX_CONCURRENT_FRAGMENTS
-          ? concurrentFragments
-          : this.network.concurrentFragments,
-      proxy:
-        typeof opts.proxy === "string" ? opts.proxy.trim() : this.network.proxy,
-    };
+    this.network = sanitizeNetworkOptions(opts, this.network);
   }
 
   setCookiesFromBrowser(browser: string | null): void {
@@ -503,23 +568,9 @@ export class Manager {
     }
 
     this.queue = [...ids];
-    const queued = new Set(this.queue);
-    const changed: Job[] = [];
-    for (const job of this.jobs.values()) {
-      const nextPosition = queued.has(job.id)
-        ? this.queue.indexOf(job.id)
-        : null;
-      if (job.queuePosition === nextPosition) continue;
-      job.queuePosition = nextPosition;
-      changed.push(job);
-    }
-    // Keep renderer state in sync when a future IPC caller reorders jobs.
-    for (const job of changed) this.emitState(job.id, job.state, job.error);
-    if (this.db && !persistedDb?.setQueueOrder) {
-      // Test doubles and older embedders may not provide the transactional
-      // helper. The real JobsDb always takes the atomic path above.
-      this.persistQueuePositions();
-    }
+    // The transactional helper already persisted positions; otherwise fall
+    // back to per-job upserts (test doubles and older embedders).
+    this.syncQueuePositions(!persistedDb?.setQueueOrder);
     return [...this.queue];
   }
 
@@ -642,6 +693,7 @@ export class Manager {
 
   remove(id: string): void {
     this.cancel(id);
+    this.flushProgress(id);
     this.jobs.delete(id);
     this.persistQueuePositions();
     this.db?.delete(id);
@@ -682,28 +734,27 @@ export class Manager {
   retry(id: string): string {
     const job = this.jobs.get(id);
     if (!job) throw new Error("Job not found");
-    if (
-      job.state === "running" ||
-      job.state === "pausing" ||
-      job.state === "paused"
-    ) {
+    if (!isTerminal(job.state)) {
       throw new Error("Cannot retry an active job");
     }
     return this.enqueue({ ...job.spec, extraArgs: [...job.spec.extraArgs] });
   }
 
   private tick(): void {
+    let started = false;
     while (this.activeCount < this.maxConcurrent && this.queue.length > 0) {
       const id = this.queue.shift()!;
-      this.persistQueuePositions();
+      started = true;
       this.activeCount++;
       const run = this.runJob(id).finally(() => {
         this.activeCount--;
         this.jobRuns.delete(id);
+        this.flushProgress(id);
         this.tick();
       });
       this.jobRuns.set(id, run);
     }
+    if (started) this.persistQueuePositions();
   }
 
   private async runJob(id: string): Promise<void> {
@@ -733,6 +784,7 @@ export class Manager {
       retryTimer: null,
       wakeRetryWait: null,
       attempt: 0,
+      tracker: newStreamTracker(),
     };
     this.running.set(id, rj);
     this.setJobState(id, "running", null);
@@ -854,6 +906,8 @@ export class Manager {
         recentStderrLines: ["Job not found"],
       };
     }
+    // Each attempt restarts yt-dlp's per-stream reporting from scratch.
+    rj.tracker = newStreamTracker();
     const proc = spawn(binPath, this.buildArgs(job.spec, network), {
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -934,17 +988,83 @@ export class Manager {
     if (!line.trim()) return null;
     const progress = parseProgressLine(line);
     if (progress) {
-      job.progress = mergeProgress(job.progress, progress);
-      this.emit("job://progress", { id, progress: job.progress });
+      const rj = this.running.get(id);
+      job.progress = rj ? accumulateProgress(rj.tracker, progress) : progress;
+      this.emitProgress(id);
     } else {
       const outPath = parseOutputPath(line);
       if (outPath) {
         job.outputFile = outPath;
         this.db?.upsert(job);
       }
+      // ffmpeg work emits no PROGRESS lines; surface it as a stage so the
+      // UI can say "merging" instead of sitting silently at ~100%.
+      const rj = this.running.get(id);
+      if (
+        rj &&
+        job.progress.stage !== "processing" &&
+        POSTPROCESS_LINE_RE.test(line)
+      ) {
+        // Keep the tracker in the same stage so stray progress lines from
+        // auxiliary downloads (thumbnails, subtitles) don't flip it back.
+        rj.tracker.stage = "processing";
+        job.progress = {
+          ...job.progress,
+          stage: "processing",
+          speedBps: null,
+          etaSeconds: null,
+        };
+        this.emitProgress(id);
+      }
       this.appendLog(id, line);
     }
     return line;
+  }
+
+  /**
+   * Coalesce job://progress emits per job so yt-dlp's line-per-tick output
+   * does not flood IPC. The latest progress always reaches the renderer:
+   * either immediately or via a trailing timer that reads job.progress when
+   * it fires.
+   */
+  private emitProgress(id: string): void {
+    let throttle = this.progressEmits.get(id);
+    if (!throttle) {
+      throttle = { lastEmitMs: 0, timer: null };
+      this.progressEmits.set(id, throttle);
+    }
+    if (throttle.timer) return;
+    const elapsed = Date.now() - throttle.lastEmitMs;
+    if (elapsed >= PROGRESS_EMIT_INTERVAL_MS) {
+      this.sendProgress(id, throttle);
+      return;
+    }
+    throttle.timer = setTimeout(() => {
+      throttle.timer = null;
+      this.sendProgress(id, throttle);
+    }, PROGRESS_EMIT_INTERVAL_MS - elapsed);
+  }
+
+  private sendProgress(
+    id: string,
+    throttle: { lastEmitMs: number; timer: NodeJS.Timeout | null },
+  ): void {
+    const job = this.jobs.get(id);
+    if (!job) return;
+    throttle.lastEmitMs = Date.now();
+    this.emit("job://progress", { id, progress: job.progress });
+  }
+
+  /** Emit any pending throttled progress and drop the job's throttle state. */
+  private flushProgress(id: string): void {
+    const throttle = this.progressEmits.get(id);
+    if (!throttle) return;
+    if (throttle.timer) {
+      clearTimeout(throttle.timer);
+      throttle.timer = null;
+      this.sendProgress(id, throttle);
+    }
+    this.progressEmits.delete(id);
   }
 
   private appendLog(id: string, line: string): void {
@@ -973,46 +1093,31 @@ export class Manager {
   }
 
   private networkForSpec(spec: JobSpec): NetworkOptions {
-    const overrides = spec.networkOptions;
-    const retries = overrides?.retries;
-    const concurrentFragments = overrides?.concurrentFragments;
-    return {
-      rateLimit:
-        typeof overrides?.rateLimit === "string"
-          ? overrides.rateLimit.trim()
-          : this.network.rateLimit,
-      retries:
-        typeof retries === "number" &&
-        Number.isInteger(retries) &&
-        retries >= 0 &&
-        retries <= MAX_NETWORK_RETRIES
-          ? retries
-          : this.network.retries,
-      concurrentFragments:
-        typeof concurrentFragments === "number" &&
-        Number.isInteger(concurrentFragments) &&
-        concurrentFragments >= 1 &&
-        concurrentFragments <= MAX_CONCURRENT_FRAGMENTS
-          ? concurrentFragments
-          : this.network.concurrentFragments,
-      proxy:
-        typeof overrides?.proxy === "string"
-          ? overrides.proxy.trim()
-          : this.network.proxy,
-    };
+    return sanitizeNetworkOptions(spec.networkOptions, this.network);
   }
 
   private persistQueuePositions(): void {
-    const queued = new Set(this.queue);
+    this.syncQueuePositions(true);
+  }
+
+  private syncQueuePositions(persist: boolean): void {
+    const positions = new Map(this.queue.map((id, index) => [id, index]));
     const changed: Job[] = [];
     for (const job of this.jobs.values()) {
-      const nextPosition = queued.has(job.id)
-        ? this.queue.indexOf(job.id)
-        : null;
+      const nextPosition = positions.get(job.id) ?? null;
       if (job.queuePosition === nextPosition) continue;
       job.queuePosition = nextPosition;
-      this.db?.upsert(job);
       changed.push(job);
+    }
+    if (persist && changed.length) {
+      const batchDb = this.db as
+        | (JobsDb & { upsertMany?: (jobs: Job[]) => void })
+        | null;
+      if (batchDb?.upsertMany) {
+        batchDb.upsertMany(changed);
+      } else {
+        for (const job of changed) this.db?.upsert(job);
+      }
     }
     for (const job of changed) this.emitState(job.id, job.state, job.error);
   }

@@ -9,6 +9,7 @@ import {
   classifyGenericFailure,
   discoverSources,
 } from "./generic";
+import { probeFetch, readBodyCapped } from "../http";
 
 const SCRIPT_FETCH_LIMIT = 6;
 const AJAX_URL_RE = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*["']([^"']*Ajax[^"']*)["']/gi;
@@ -38,7 +39,7 @@ export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
   }
 
   async probe(url: string, ctx: ExtractionContext): Promise<ExtractionResult | null> {
-    const response = await fetch(url, {
+    const response = await probeFetch(url, {
       headers: { "User-Agent": "Fetchlane/1.0 (+ajax-probe)" },
       redirect: "follow",
     });
@@ -46,7 +47,7 @@ export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
       throw new Error(`AJAX probe failed with HTTP ${response.status}.`);
     }
 
-    const html = await response.text();
+    const html = await readBodyCapped(response);
     const pageUrl = response.url || url;
     const items = extractServerItems(html);
     if (!items.length) return null;
@@ -63,7 +64,7 @@ export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
       const requestBody = buildRequestBody(item, pattern.fieldMap);
       if (!requestBody) continue;
       const body = new URLSearchParams(requestBody);
-      const embedResponse = await fetch(pattern.endpoint, {
+      const embedResponse = await probeFetch(pattern.endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
@@ -81,7 +82,7 @@ export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
         );
         continue;
       }
-      const embedHtml = await embedResponse.text();
+      const embedHtml = await readBodyCapped(embedResponse);
       const embedBaseUrl = embedResponse.url || pattern.endpoint;
 
       const directSources = discoverSources(embedHtml, embedBaseUrl);
@@ -166,7 +167,10 @@ export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
 
 export function extractServerItems(html: string): ServerItem[] {
   const items: ServerItem[] = [];
-  for (const match of html.matchAll(/<li\b([^>]+)>((?:[\s\S](?!<\/li>))*[\s\S]*?)<\/li>/gi)) {
+  // A lazy body match stops at the first </li>, same as the previous
+  // lookahead-based pattern but without its backtracking blowup on pages
+  // that never close the tag.
+  for (const match of html.matchAll(/<li\b([^>]+)>([\s\S]*?)<\/li>/gi)) {
     const attrs = parseAttributes(match[1] ?? "");
     if (!EMBED_ITEM_CLASS_RE.test(attrs.class ?? "")) continue;
     items.push({
@@ -284,12 +288,12 @@ async function fetchRelevantScripts(html: string, pageUrl: string): Promise<stri
 
   const responses = await Promise.all(scriptUrls.map(async (scriptUrl) => {
     try {
-      const response = await fetch(scriptUrl, {
+      const response = await probeFetch(scriptUrl, {
         headers: { "User-Agent": "Fetchlane/1.0 (+ajax-probe)" },
         redirect: "follow",
       });
       if (!response.ok) return null;
-      return await response.text();
+      return await readBodyCapped(response);
     } catch {
       return null;
     }

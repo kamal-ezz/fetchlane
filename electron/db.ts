@@ -106,8 +106,17 @@ export class JobsDb {
     this.db.prepare("DELETE FROM kv WHERE key = ?").run(key);
   }
 
+  /** Upsert several jobs in one transaction (e.g. bulk queue-position updates). */
+  upsertMany(jobs: Job[]): void {
+    const transaction = this.db.transaction((batch: Job[]) => {
+      for (const job of batch) this.upsert(job);
+    });
+    transaction(jobs);
+  }
+
   upsert(job: Job): void {
-    // Persist tail of log only for non-success terminal states (debugging value).
+    // Persist a log tail for every non-completed state so failed and
+    // interrupted jobs keep diagnostics; drop it once a job completes.
     const log =
       job.state === "completed"
         ? null

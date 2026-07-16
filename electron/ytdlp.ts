@@ -316,12 +316,21 @@ function parseProbe(
 
 function which(bin: string): string | null {
   const pathDirs = (process.env.PATH ?? "").split(path.delimiter);
-  const ext = process.platform === "win32" ? ".exe" : "";
+  const exts =
+    process.platform === "win32"
+      ? (process.env.PATHEXT ?? ".EXE").split(";").filter(Boolean)
+      : [""];
   for (const dir of pathDirs) {
-    const candidate = path.join(dir, bin + ext);
-    try {
-      if (fs.statSync(candidate).isFile()) return candidate;
-    } catch (_) {}
+    for (const ext of exts) {
+      const candidate = path.join(dir, bin + ext.toLowerCase());
+      try {
+        if (!fs.statSync(candidate).isFile()) continue;
+        if (process.platform !== "win32") {
+          fs.accessSync(candidate, fs.constants.X_OK);
+        }
+        return candidate;
+      } catch (_) {}
+    }
   }
   return null;
 }

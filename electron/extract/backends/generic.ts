@@ -1,4 +1,5 @@
 import type { ProbeFormat, ProbeResult } from "../../ytdlp";
+import { probeFetch, readBodyCapped } from "../http";
 import {
   ExtractionFailure,
   type ExtractionBackendModule,
@@ -19,7 +20,7 @@ export class GenericProbeBackend implements ExtractionBackendModule {
   }
 
   async probe(url: string, _ctx: ExtractionContext): Promise<ExtractionResult | null> {
-    const response = await fetch(url, {
+    const response = await probeFetch(url, {
       headers: { "User-Agent": "Fetchlane/1.0 (+generic-probe)" },
       redirect: "follow",
     });
@@ -38,7 +39,7 @@ export class GenericProbeBackend implements ExtractionBackendModule {
       });
     }
 
-    const html = await response.text();
+    const html = await readBodyCapped(response);
     const sources = discoverSources(html, finalUrl);
     if (!sources.length) {
       throw classifyGenericFailure(html);

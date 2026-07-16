@@ -28,7 +28,30 @@ const DISALLOWED_EXTRA_ARG_OPTIONS = new Set([
   "--config-locations",
   "--plugin-dirs",
   "--use-postprocessor",
+  // Options that point yt-dlp at an arbitrary binary or feed argv to one.
+  "--ffmpeg-location",
+  "--downloader",
+  "--external-downloader",
+  "--downloader-args",
+  "--external-downloader-args",
+  // Reads arbitrary local files into the job.
+  "--batch-file",
+  "-a",
 ]);
+
+/**
+ * yt-dlp expands unambiguous abbreviations of long options ("--exe" runs
+ * "--exec"), so any proper prefix of a disallowed long option must be
+ * rejected too. Short options only match exactly.
+ */
+function isDisallowedExtraArgOption(optionName: string): boolean {
+  if (DISALLOWED_EXTRA_ARG_OPTIONS.has(optionName)) return true;
+  if (!optionName.startsWith("--") || optionName.length <= 2) return false;
+  for (const disallowed of DISALLOWED_EXTRA_ARG_OPTIONS) {
+    if (disallowed.startsWith(optionName)) return true;
+  }
+  return false;
+}
 
 export function asString(value: unknown, name: string): string {
   if (typeof value !== "string") throw new Error(`${name} must be a string`);
@@ -169,7 +192,7 @@ export function validateExtraArgs(value: unknown): string[] {
     if (!arg) throw new Error(`${name} cannot be empty`);
     const equalsIndex = arg.indexOf("=");
     const optionName = equalsIndex === -1 ? arg : arg.slice(0, equalsIndex);
-    if (DISALLOWED_EXTRA_ARG_OPTIONS.has(optionName)) {
+    if (isDisallowedExtraArgOption(optionName)) {
       throw new Error(`${name} uses a disallowed yt-dlp option: ${optionName}`);
     }
     return arg;
