@@ -89,6 +89,8 @@ export function QueueItem({
     job.state === "running" ||
     job.state === "pausing" ||
     job.state === "paused";
+  const stage = job.state === "running" ? (job.progress.stage ?? null) : null;
+  const isProcessing = stage === "processing";
   const displayTotalBytes = totalBytes ?? totalBytesEstimate;
 
   let liveSpeedBps = speedBps;
@@ -217,11 +219,13 @@ export function QueueItem({
     >
       <div className="row">
         <div className="title-col">
-          <div className="title">{job.spec.title ?? job.spec.url}</div>
+          <div className="title" dir="auto">{job.spec.title ?? job.spec.url}</div>
           <div className="meta">
             <span className="state" style={{ color: stateColor[job.state] }}>
               ● {job.state}
             </span>
+            {stage === "audio" && <span className="stage">audio track</span>}
+            {isProcessing && <span className="stage">merging…</span>}
             <span className="history-time" title={timestampLabel}>
               {job.finishedAt ? "Finished" : "Added"} {timestampLabel}
             </span>
@@ -355,7 +359,7 @@ export function QueueItem({
 
       {showBar && (
         <div
-          className={`bar${isIndeterminate ? " indeterminate" : ""}`}
+          className={`bar${isIndeterminate ? " indeterminate" : ""}${isProcessing ? " processing" : ""}`}
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}

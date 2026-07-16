@@ -276,7 +276,7 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
                 </div>
                 <div className="job-options-collection-copy">
                   <span>From collection</span>
-                  <strong>{collection.title || "Untitled collection"}</strong>
+                  <strong dir="auto">{collection.title || "Untitled collection"}</strong>
                   <span
                     className="job-options-collection-source"
                     title={collection.sourceUrl}
@@ -300,7 +300,7 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
                     <p className="job-options-kicker">Download recipe</p>
                     <h3 id="job-options-recipe-title">Source and output</h3>
                   </div>
-                  <span>Cloned from {job.spec.title || "the original job"}</span>
+                  <span>Cloned from <bdi>{job.spec.title || "the original job"}</bdi></span>
                 </div>
 
                 <div className="job-options-fields">

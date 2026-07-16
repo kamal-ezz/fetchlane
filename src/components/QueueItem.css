@@ -56,6 +56,15 @@
   color: var(--danger);
 }
 
+.queue-item-root .stage {
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
 .queue-item-root .notice {
   color: var(--warn);
 }
@@ -91,6 +100,20 @@
   background: var(--hover);
   border-radius: 999px;
   overflow: hidden;
+}
+
+/* ffmpeg merge/post-processing: no byte progress, so pulse the full bar. */
+.queue-item-root .bar.processing .fill {
+  animation: queue-item-processing 1.2s ease-in-out infinite;
+}
+@keyframes queue-item-processing {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
 }
 
 .queue-item-root .fill {

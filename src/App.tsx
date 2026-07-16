@@ -402,13 +402,25 @@ export default function App() {
           <button
             className={`status-chip ${ytdlpTone}`}
             onClick={() => setShowSettings(true)}
-            title={status.message ?? ytdlpLabel}
+            title={status.message ?? `${ytdlpLabel} — ${ytdlpHint}`}
           >
             <span className="status-chip-label">{ytdlpLabel}</span>
-            <span className="status-chip-meta">{ytdlpHint}</span>
+            {ytdlpTone !== "ready" && (
+              <span className="status-chip-meta">{ytdlpHint}</span>
+            )}
           </button>
           {appSettings.outputDir && (
-            <span className="dir" title={appSettings.outputDir}>📁 {appSettings.outputDir}</span>
+            <button
+              className="dir"
+              title={`Open ${appSettings.outputDir}`}
+              onClick={() => void api.openPath(appSettings.outputDir)}
+            >
+              <Icon name="folder" size={14} />
+              <span>
+                {appSettings.outputDir.split(/[\\/]/).filter(Boolean).at(-1) ??
+                  appSettings.outputDir}
+              </span>
+            </button>
           )}
           <button
             className="icon"
@@ -557,6 +569,7 @@ export default function App() {
                 <span aria-hidden="true">⌕</span>
                 <input
                   type="search"
+                  dir="auto"
                   value={queueQuery}
                   onChange={(event) => setQueueQuery(event.currentTarget.value)}
                   placeholder={view === "history" ? "Search download history" : "Search active downloads"}

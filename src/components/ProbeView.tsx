@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type {
   ExtractionResult,
   ProbeFormat,
-  Preset,
   JobSpec,
 } from "../lib/types";
 import { formatBytes, formatDuration } from "../lib/format";
@@ -15,7 +14,7 @@ interface Props {
   onClear: () => void;
 }
 
-type FilterKey = "mp4" | "webm" | "audio" | "small" | "hd";
+type FormatFilter = "all" | "mp4" | "webm" | "audio";
 type PlaylistQuality =
   | "best"
   | "2160"
@@ -36,8 +35,6 @@ interface PlaylistChoice {
   customFormat: string;
 }
 
-const SMALL_SIZE_BYTES = 500 * 1024 * 1024;
-const RECENT_PRESETS_KEY = "fetchlane-recent-presets-by-site";
 
 const PLAYLIST_QUALITIES: { value: PlaylistQuality; label: string }[] = [
   { value: "best", label: "Best" },
@@ -64,20 +61,11 @@ const PLAYLIST_TYPES: { value: PlaylistType; label: string }[] = [
   { value: "m4a", label: "M4A" },
 ];
 
-const PRESET_DESCRIPTIONS: Record<string, string> = {
-  "best-1080p": "Fast + compatible",
-  "best-480p": "Smaller video",
-  "best-360p": "Very small video",
-  "audio-mp3": "Extract audio",
-  "best": "Highest quality",
-};
-
-const FILTERS: { key: FilterKey; label: string }[] = [
+const FORMAT_FILTERS: { key: FormatFilter; label: string }[] = [
+  { key: "all", label: "All" },
   { key: "mp4", label: "MP4" },
   { key: "webm", label: "WEBM" },
-  { key: "audio", label: "Audio only" },
-  { key: "small", label: "≤500MB" },
-  { key: "hd", label: "1080p+" },
+  { key: "audio", label: "Audio" },
 ];
 
 function bestSize(f: { filesize: number | null; filesizeApprox: number | null }) {
@@ -129,7 +117,9 @@ function typeLabel(f: ProbeFormat): { container: string; codecs: string } {
 }
 
 function qualityLabel(f: ProbeFormat): string {
-  if (!hasVideo(f)) return hasAudio(f) ? "Audio" : "—";
+  // Fallback sources (page-discovered streams) carry no codec info; show
+  // their kind (Direct/HLS/DASH) instead of a bogus dash.
+  if (!hasVideo(f)) return hasAudio(f) ? "Audio" : (f.resolution ?? "—");
   const h = resHeight(f.resolution);
   if (h > 0) return `${h}p`;
   return f.resolution ?? "—";
@@ -180,26 +170,19 @@ function isCompatible(f: ProbeFormat): boolean {
   const a = acodecShort(f);
   return f.ext === "mp4" && v === "H264" && (a === null || a === "AAC");
 }
-function isModernCodec(f: ProbeFormat): boolean {
-  const v = vcodecShort(f);
-  return v === "AV1" || v === "VP9" || v === "H265";
-}
 
-function badges(f: ProbeFormat, recommendedId: string | null): string[] {
-  const out: string[] = [];
-  if (recommendedId && f.formatId === recommendedId) out.push("Recommended");
-  if (!hasVideo(f) && hasAudio(f)) {
-    out.push("Audio Only");
-    return out;
-  }
-  if (hasVideo(f) && hasAudio(f)) out.push("Audio Included");
-  if (isCompatible(f)) out.push("Best Compatibility");
-  if (isModernCodec(f)) out.push("Modern Codec");
-  const sz = bestSize(f);
-  if (sz != null && sz > 0 && sz <= SMALL_SIZE_BYTES && hasVideo(f)) {
-    out.push("Small Size");
-  }
-  return out;
+/**
+ * Prefer the better of two rows that collapse to the same quality/container/
+ * codec: progressive (audio already included) avoids a merge, then higher
+ * bitrate or size wins.
+ */
+function preferFormat(a: ProbeFormat, b: ProbeFormat): boolean {
+  const aCombined = hasVideo(a) && hasAudio(a);
+  const bCombined = hasVideo(b) && hasAudio(b);
+  if (aCombined !== bCombined) return aCombined;
+  return (
+    (a.tbr ?? a.abr ?? bestSize(a) ?? 0) > (b.tbr ?? b.abr ?? bestSize(b) ?? 0)
+  );
 }
 
 function hostLabel(value: string): string {
@@ -261,33 +244,11 @@ export default function ProbeView({ probe, onClear }: Props) {
     "default",
   );
   const [sortAsc, setSortAsc] = useState(false);
-  const [activeFilters, setActiveFilters] = useState<Set<FilterKey>>(
-    () => new Set(),
-  );
+  const [formatFilter, setFormatFilter] = useState<FormatFilter>("all");
   const [showTechnical, setShowTechnical] = useState(false);
-  const [lastPresetId, setLastPresetId] = useState<string | null>(null);
   const [enqueueError, setEnqueueError] = useState<string | null>(null);
   const [queueing, setQueueing] = useState(false);
   const queueingRef = useRef(false);
-
-  useEffect(() => {
-    try {
-      const site = new URL(probe.requestedUrl).hostname;
-      const stored = JSON.parse(
-        localStorage.getItem(RECENT_PRESETS_KEY) ?? "{}",
-      ) as Record<string, string>;
-      setLastPresetId(stored[site] ?? null);
-    } catch {
-      setLastPresetId(null);
-    }
-  }, [probe.requestedUrl]);
-
-  const quickPresets = useMemo(() => {
-    if (!lastPresetId) return $presets;
-    return [...$presets].sort((a, b) =>
-      a.id === lastPresetId ? -1 : b.id === lastPresetId ? 1 : 0,
-    );
-  }, [$presets, lastPresetId]);
 
   // Reset playlist state when the probed playlist changes. Done during render
   // so children never see stale choices.
@@ -363,20 +324,17 @@ export default function ProbeView({ probe, onClear }: Props) {
   }, [probe.sources]);
 
   const sourceChips = useMemo(() => {
+    // Native yt-dlp extraction is the normal case; a chip would be noise.
+    if (probe.backend === "ytdlp") return [];
     const chips: string[] = [];
     const kinds = new Set(probe.sources.map((source) => source.kind));
     if (kinds.has("hls")) chips.push("HLS");
     else if (kinds.has("dash")) chips.push("DASH");
     else if (probe.sources.length) chips.push("Direct");
-    if (probe.sources.length) {
-      chips.push(
-        probe.sources.length === 1
-          ? "1 variant"
-          : `${probe.sources.length} variants`,
-      );
+    if (probe.sources.length > 1) {
+      chips.push(`${probe.sources.length} variants`);
     }
-    if (probe.backend === "browser") chips.push("Browser-assisted");
-    else chips.push(backendLabel());
+    chips.push(probe.backend === "browser" ? "Browser-assisted" : backendLabel());
     return chips;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [probe.sources, probe.backend]);
@@ -560,39 +518,42 @@ export default function ProbeView({ probe, onClear }: Props) {
     };
   }
 
-  const visibleFormats = useMemo(
-    () =>
-      (probeData?.formats ?? []).filter(
-        (f) => f.ext !== "mhtml" && (hasVideo(f) || hasAudio(f)),
-      ),
-    [probeData],
-  );
-
-  // Heuristic: best combined ≤1080p mp4/H264, fallback to highest combined mp4, fallback to highest combined.
-  const recommendedId = useMemo(() => {
-    const combined = visibleFormats.filter((f) => hasVideo(f) && hasAudio(f));
-    if (!combined.length) return null;
-    const compat1080 = combined
-      .filter((f) => isCompatible(f) && resHeight(f.resolution) <= 1080)
-      .sort((a, b) => resHeight(b.resolution) - resHeight(a.resolution));
-    if (compat1080.length) return compat1080[0].formatId;
-    const mp4 = combined
-      .filter((f) => f.ext === "mp4")
-      .sort((a, b) => resHeight(b.resolution) - resHeight(a.resolution));
-    if (mp4.length) return mp4[0].formatId;
-    return [...combined].sort(
-      (a, b) => resHeight(b.resolution) - resHeight(a.resolution),
-    )[0].formatId;
-  }, [visibleFormats]);
-
-  function toggleFilter(k: FilterKey) {
-    setActiveFilters((prev) => {
-      const next = new Set(prev);
-      if (next.has(k)) next.delete(k);
-      else next.add(k);
-      return next;
+  const visibleFormats = useMemo(() => {
+    const eligible = (probeData?.formats ?? []).filter((f) => {
+      if (f.ext === "mhtml") return false;
+      // Fallback sources carry no codec info; keep them all.
+      return isNativeExtraction ? hasVideo(f) || hasAudio(f) : true;
     });
-  }
+    if (!isNativeExtraction) return eligible;
+    // Audio is merged in at download time, so a video-only row and a
+    // progressive row of the same quality/container/codec are the same
+    // offer — collapse them to one.
+    const byKey = new Map<string, ProbeFormat>();
+    for (const f of eligible) {
+      const key = hasVideo(f)
+        ? `v|${resHeight(f.resolution)}|${f.ext}|${vcodecShort(f)}|${f.fps ?? ""}`
+        : `a|${f.ext}|${acodecShort(f)}`;
+      const current = byKey.get(key);
+      if (!current || preferFormat(f, current)) byKey.set(key, f);
+    }
+    return [...byKey.values()];
+  }, [probeData, isNativeExtraction]);
+
+  // Heuristic: best ≤1080p mp4/H264, fallback to highest mp4, fallback to
+  // highest video, fallback to the first row (audio-only or page sources).
+  const recommendedId = useMemo(() => {
+    const video = visibleFormats.filter(hasVideo);
+    if (!video.length) return visibleFormats[0]?.formatId ?? null;
+    const byHeightDesc = (a: ProbeFormat, b: ProbeFormat) =>
+      resHeight(b.resolution) - resHeight(a.resolution);
+    const compat1080 = video
+      .filter((f) => isCompatible(f) && resHeight(f.resolution) <= 1080)
+      .sort(byHeightDesc);
+    if (compat1080.length) return compat1080[0].formatId;
+    const mp4 = video.filter((f) => f.ext === "mp4").sort(byHeightDesc);
+    if (mp4.length) return mp4[0].formatId;
+    return [...video].sort(byHeightDesc)[0].formatId;
+  }, [visibleFormats]);
 
   function toggleSort(col: "resolution" | "size") {
     if (sortCol === col) setSortAsc((prev) => !prev);
@@ -603,21 +564,13 @@ export default function ProbeView({ probe, onClear }: Props) {
   }
 
   const sortedFormats = useMemo(() => {
-    function passesFilters(f: ProbeFormat): boolean {
-      if (!activeFilters.size) return true;
-      if (activeFilters.has("mp4") && f.ext !== "mp4") return false;
-      if (activeFilters.has("webm") && f.ext !== "webm") return false;
-      if (activeFilters.has("audio") && hasVideo(f)) return false;
-      if (activeFilters.has("small")) {
-        const sz = bestSize(f);
-        if (sz == null || sz > SMALL_SIZE_BYTES) return false;
-      }
-      if (activeFilters.has("hd") && resHeight(f.resolution) < 1080)
-        return false;
-      return true;
+    function passesFilter(f: ProbeFormat): boolean {
+      if (formatFilter === "all") return true;
+      if (formatFilter === "audio") return !hasVideo(f) && hasAudio(f);
+      return f.ext === formatFilter;
     }
 
-    const arr = visibleFormats.filter(passesFilters);
+    const arr = visibleFormats.filter(passesFilter);
     if (sortCol === "default") {
       arr.sort((a, b) => {
         if (recommendedId) {
@@ -644,7 +597,15 @@ export default function ProbeView({ probe, onClear }: Props) {
       });
     }
     return arr;
-  }, [visibleFormats, activeFilters, sortCol, sortAsc, recommendedId]);
+  }, [visibleFormats, formatFilter, sortCol, sortAsc, recommendedId]);
+
+  // The recommended format is preselected so probing → Download is one click.
+  const activeFormat = useMemo(() => {
+    const ids = new Set(sortedFormats.map((f) => f.formatId));
+    if (selectedFormat && ids.has(selectedFormat)) return selectedFormat;
+    if (recommendedId && ids.has(recommendedId)) return recommendedId;
+    return "";
+  }, [sortedFormats, selectedFormat, recommendedId]);
 
   function resolvedUrlForFormat(formatId: string): string | null {
     return (
@@ -657,47 +618,6 @@ export default function ProbeView({ probe, onClear }: Props) {
     return probe.backend === "ytdlp"
       ? fallbackUrl
       : (probe.sources[0]?.url ?? fallbackUrl);
-  }
-
-  function enqueuePresetTargets(p: Preset) {
-    if (!probeData) return [];
-    if (probeData.kind === "playlist") {
-      return probeData.entries.flatMap((e, index) =>
-        choiceAt(index).selected
-          ? [
-              {
-                url: e.url,
-                title: e.title,
-                range: null as string | null,
-                format: p.format,
-                outputTemplate: playlistOutputTemplate(p.outputTemplate, index),
-                outputDir: p.outputDir ?? $settings.outputDir,
-                presetId: p.id,
-                extraArgs: presetExtraArgs(p),
-                collection: {
-                  sourceUrl: probeData.originalUrl,
-                  title: probeData.title,
-                  index: index + 1,
-                  total: probeData.entries.length,
-                },
-              },
-            ]
-          : [],
-      );
-    }
-    return [
-      {
-        url: preferredDownloadUrl(),
-        title: probeData.title,
-        range: null,
-        format: probe.backend === "ytdlp" ? p.format : null,
-        outputTemplate: p.outputTemplate,
-        outputDir: p.outputDir ?? $settings.outputDir,
-        presetId: p.id,
-        extraArgs: presetExtraArgs(p),
-        collection: null,
-      },
-    ];
   }
 
   function enqueuePlaylistTargets() {
@@ -752,29 +672,6 @@ export default function ProbeView({ probe, onClear }: Props) {
     ];
   }
 
-  function rememberPreset(presetId: string) {
-    let site: string;
-    try {
-      site = new URL(probe.requestedUrl).hostname;
-    } catch {
-      return;
-    }
-    try {
-      const parsed = JSON.parse(
-        localStorage.getItem(RECENT_PRESETS_KEY) ?? "{}",
-      ) as unknown;
-      const stored =
-        parsed && typeof parsed === "object" && !Array.isArray(parsed)
-          ? (parsed as Record<string, string>)
-          : {};
-      stored[site] = presetId;
-      localStorage.setItem(RECENT_PRESETS_KEY, JSON.stringify(stored));
-      setLastPresetId(presetId);
-    } catch {
-      // Remembering a choice should never block a download.
-    }
-  }
-
   async function runQueueAction(action: () => Promise<void>) {
     if (queueingRef.current) return;
     queueingRef.current = true;
@@ -788,27 +685,6 @@ export default function ProbeView({ probe, onClear }: Props) {
       queueingRef.current = false;
       setQueueing(false);
     }
-  }
-
-  async function enqueueWithPreset(p: Preset) {
-    if (!probeData) return;
-    await runQueueAction(async () => {
-      for (const t of enqueuePresetTargets(p)) {
-        const spec: JobSpec = {
-          url: t.url,
-          format: t.format,
-          outputTemplate: t.outputTemplate,
-          outputDir: t.outputDir,
-          presetId: t.presetId,
-          extraArgs: t.extraArgs,
-          title: t.title,
-          playlistItems: t.range,
-          collection: t.collection,
-        };
-        await enqueueJob(spec);
-      }
-      rememberPreset(p.id);
-    });
   }
 
   async function enqueueSelectedPlaylist() {
@@ -831,22 +707,28 @@ export default function ProbeView({ probe, onClear }: Props) {
   }
 
   async function enqueueWithFormat() {
-    if (!selectedFormat || !probeData) return;
+    if (!activeFormat || !probeData) return;
     await runQueueAction(async () => {
+      const selected = visibleFormats.find(
+        (format) => format.formatId === activeFormat,
+      );
       const selectedUrl =
         probe.backend === "ytdlp"
           ? preferredDownloadUrl()
-          : (resolvedUrlForFormat(selectedFormat) ?? preferredDownloadUrl());
+          : (resolvedUrlForFormat(activeFormat) ?? preferredDownloadUrl());
       const requiredBytes = bestSize(
-        visibleFormats.find((format) => format.formatId === selectedFormat) ?? {
-          filesize: null,
-          filesizeApprox: null,
-        },
+        selected ?? { filesize: null, filesizeApprox: null },
       );
+      // Fetchlane never downloads silent video: a video-only format is
+      // paired with the best matching audio and merged by yt-dlp.
+      const needsAudio = selected && hasVideo(selected) && !hasAudio(selected);
+      const formatString = needsAudio
+        ? `${activeFormat}+bestaudio/${activeFormat}`
+        : activeFormat;
       for (const t of enqueueLegacyTargets()) {
         const spec: JobSpec = {
           url: probeData.kind === "playlist" ? t.url : selectedUrl,
-          format: probe.backend === "ytdlp" ? selectedFormat : null,
+          format: probe.backend === "ytdlp" ? formatString : null,
           outputTemplate: "%(title)s [%(id)s].%(ext)s",
           outputDir: $settings.outputDir,
           presetId: null,
@@ -867,9 +749,9 @@ export default function ProbeView({ probe, onClear }: Props) {
           <img className="thumb" src={probeData.thumbnail} alt="" />
         )}
         <div className="result-title">
-          <h2>{displayTitle}</h2>
+          <h2 dir="auto">{displayTitle}</h2>
           <p className="sub">
-            {displaySubline ? displaySubline : null}
+            {displaySubline ? <bdi>{displaySubline}</bdi> : null}
             {probeData?.kind === "playlist" ? (
               <>
                 <span>Playlist</span>
@@ -894,59 +776,67 @@ export default function ProbeView({ probe, onClear }: Props) {
         </button>
       </header>
 
-      <section className="capability" aria-label="Probe result">
-        <div className="status-row">
-          <span
-            className={`status-dot ${probe.capability.kind}`}
-            aria-hidden="true"
-          ></span>
-          <div>
-            <strong>{capabilityTitle()}</strong>
-            <p>
-              {resolvedSourceSummary
-                ? resolvedSourceSummary
-                : probe.capability.reason
-                  ? probe.capability.reason
-                  : hasResolvedSources
-                    ? `Video ready via ${backendLabel()}.`
-                    : "Fetchlane finished checking this URL."}
-            </p>
-          </div>
-        </div>
-
-        {(technicalWarnings.length > 0 || hasResolvedSources) && (
-          <details
-            className="technical"
-            open={showTechnical}
-            onToggle={(event) =>
-              setShowTechnical((event.currentTarget as HTMLDetailsElement).open)
-            }
-          >
-            <summary>
-              {isNativeExtraction ? "Technical details" : "Advanced details"}
-            </summary>
-            {technicalWarnings.length > 0 && (
-              <ul className="warnings">
-                {technicalWarnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
-              </ul>
-            )}
-            {probe.sources.length > 0 && (
-              <div className="sources">
-                {probe.sources.map((source, index) => (
-                  <div className="source-row" key={`${source.url}-${index}`}>
-                    <span className="source-kind">{source.kind}</span>
-                    <span className="source-url">
-                      {displaySourceLabel(source.url)}
-                    </span>
-                  </div>
-                ))}
+      {(!canDownload || technicalWarnings.length > 0 || hasResolvedSources) && (
+        <section className="capability" aria-label="Probe result">
+          {/* "Ready to download" adds nothing — the format list below says it.
+              Surface the status only when something needs the user's attention. */}
+          {!canDownload && (
+            <div className="status-row">
+              <span
+                className={`status-dot ${probe.capability.kind}`}
+                aria-hidden="true"
+              ></span>
+              <div>
+                <strong>{capabilityTitle()}</strong>
+                <p>
+                  {probe.capability.reason ??
+                    "Fetchlane finished checking this URL."}
+                </p>
               </div>
-            )}
-          </details>
-        )}
-      </section>
+            </div>
+          )}
+
+          {(technicalWarnings.length > 0 || hasResolvedSources) && (
+            <details
+              className="technical"
+              open={showTechnical}
+              onToggle={(event) =>
+                setShowTechnical(
+                  (event.currentTarget as HTMLDetailsElement).open,
+                )
+              }
+            >
+              <summary>
+                {isNativeExtraction ? "Technical details" : "How this was found"}
+              </summary>
+              {canDownload && resolvedSourceSummary && (
+                <p className="technical-summary">
+                  {resolvedSourceSummary} Resolved via {backendLabel()}.
+                </p>
+              )}
+              {technicalWarnings.length > 0 && (
+                <ul className="warnings">
+                  {technicalWarnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+              )}
+              {probe.sources.length > 0 && (
+                <div className="sources">
+                  {probe.sources.map((source, index) => (
+                    <div className="source-row" key={`${source.url}-${index}`}>
+                      <span className="source-kind">{source.kind}</span>
+                      <span className="source-url">
+                        {displaySourceLabel(source.url)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </details>
+          )}
+        </section>
+      )}
 
       {enqueueError && (
         <p className="enqueue-error" role="alert">{enqueueError}</p>
@@ -1069,6 +959,7 @@ export default function ProbeView({ probe, onClear }: Props) {
                 <label>
                   Folder name
                   <input
+                    dir="auto"
                     value={playlistFolderName}
                     onChange={(event) =>
                       setPlaylistFolderName(event.currentTarget.value)
@@ -1228,68 +1119,28 @@ export default function ProbeView({ probe, onClear }: Props) {
         </section>
       )}
 
-      {canDownload && (
-        <section className="presets">
-          <h3>Quick presets</h3>
-          <div className="chips">
-            {quickPresets.map((p) => {
-              const desc = PRESET_DESCRIPTIONS[p.id];
-              return (
-                <button
-                  className="preset"
-                  key={p.id}
-                  onClick={() => enqueueWithPreset(p)}
-                  title={desc ?? p.name}
-                  disabled={queueing}
-                >
-                  <span className="preset-icon" aria-hidden="true">
-                    ⚡
-                  </span>
-                  <span className="preset-text">
-                    <span className="preset-name">
-                      {p.name}
-                      {p.id === lastPresetId && (
-                        <span className="recent-preset">Recent</span>
-                      )}
-                    </span>
-                    {desc && <span className="preset-desc">{desc}</span>}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
       {probeData?.kind === "video" &&
         visibleFormats.length > 0 &&
-        isNativeExtraction && (
+        canDownload && (
           <section className="formats">
             <div className="formats-header">
-              <h3>Or pick a specific format</h3>
+              <h3>Choose a format</h3>
               <div
                 className="filter-chips"
-                role="group"
+                role="radiogroup"
                 aria-label="Filter formats"
               >
-                {FILTERS.map((f) => (
+                {FORMAT_FILTERS.map((f) => (
                   <button
-                    className={`filter-chip${activeFilters.has(f.key) ? " active" : ""}`}
+                    className={`filter-chip${formatFilter === f.key ? " active" : ""}`}
                     key={f.key}
-                    aria-pressed={activeFilters.has(f.key)}
-                    onClick={() => toggleFilter(f.key)}
+                    role="radio"
+                    aria-checked={formatFilter === f.key}
+                    onClick={() => setFormatFilter(f.key)}
                   >
                     {f.label}
                   </button>
                 ))}
-                {activeFilters.size > 0 && (
-                  <button
-                    className="filter-clear"
-                    onClick={() => setActiveFilters(new Set())}
-                  >
-                    Clear
-                  </button>
-                )}
               </div>
             </div>
 
@@ -1309,8 +1160,7 @@ export default function ProbeView({ probe, onClear }: Props) {
                     {sortCol === "resolution" ? (sortAsc ? "↑" : "↓") : "↕"}
                   </span>
                 </button>
-                <span>Type</span>
-                <span>Details</span>
+                <span>Format</span>
                 <button
                   className={`sort-btn align-right${sortCol === "size" ? " active" : ""}`}
                   onClick={() => toggleSort("size")}
@@ -1324,21 +1174,27 @@ export default function ProbeView({ probe, onClear }: Props) {
 
               {!sortedFormats.length && (
                 <div className="empty">
-                  No formats match the current filters.
+                  No formats match the current filter.
                 </div>
               )}
 
               {sortedFormats.slice(0, 30).map((f) => {
                 const t = typeLabel(f);
                 const dim = dimensions(f);
-                const tags = badges(f, recommendedId);
-                const isSel = selectedFormat === f.formatId;
+                const isSel = activeFormat === f.formatId;
+                const detail = [
+                  f.vcodec && f.vcodec !== "none" && `video ${f.vcodec}`,
+                  f.acodec && f.acodec !== "none" && `audio ${f.acodec}`,
+                  f.fps && `${f.fps} fps`,
+                  f.note,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
                 return (
                   <label
-                    className={`format row${isSel ? " selected" : ""}${
-                      f.formatId === recommendedId ? " recommended" : ""
-                    }`}
+                    className={`format row${isSel ? " selected" : ""}`}
                     key={f.formatId}
+                    title={detail || undefined}
                   >
                     <input
                       type="radio"
@@ -1354,26 +1210,13 @@ export default function ProbeView({ probe, onClear }: Props) {
                     <span className="type">
                       <span className="type-container">{t.container}</span>
                       {t.codecs && (
-                        <span
-                          className="type-codecs"
-                          title={`${f.vcodec ?? ""} ${f.acodec ?? ""}`.trim()}
-                        >
-                          • {t.codecs}
+                        <span className="type-codecs">• {t.codecs}</span>
+                      )}
+                      {f.formatId === recommendedId && (
+                        <span className="badge badge-recommended">
+                          Recommended
                         </span>
                       )}
-                    </span>
-                    <span className="badges">
-                      {tags.map((tag) => (
-                        <span
-                          className={`badge badge-${tag
-                            .toLowerCase()
-                            .replace(/\s+/g, "-")}`}
-                          key={tag}
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                      {f.note && <span className="note">{f.note}</span>}
                     </span>
                     <span className="size">{formatBytes(bestSize(f))}</span>
                   </label>
@@ -1381,13 +1224,28 @@ export default function ProbeView({ probe, onClear }: Props) {
               })}
             </div>
 
-            <button
-              className="primary"
-              onClick={enqueueWithFormat}
-              disabled={!selectedFormat || queueing}
-            >
-              {queueing ? "Checking output…" : "Download selected format"}
-            </button>
+            <div className="format-footer">
+              <span className="format-choice">
+                {(() => {
+                  const chosen = sortedFormats.find(
+                    (f) => f.formatId === activeFormat,
+                  );
+                  if (!chosen) return "Select a format to download";
+                  const t = typeLabel(chosen);
+                  const isAudio = !hasVideo(chosen) && hasAudio(chosen);
+                  return `${qualityLabel(chosen)} ${t.container}${
+                    !isAudio && isNativeExtraction ? " with audio" : ""
+                  }`;
+                })()}
+              </span>
+              <button
+                className="primary"
+                onClick={enqueueWithFormat}
+                disabled={!activeFormat || queueing}
+              >
+                {queueing ? "Checking output…" : "Download"}
+              </button>
+            </div>
           </section>
         )}
     </div>

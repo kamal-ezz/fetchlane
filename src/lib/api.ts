@@ -69,7 +69,19 @@ declare global {
   }
 }
 
-const bridge = window.electronAPI;
+// In a plain browser tab (e.g. opening the Vite dev URL directly) the
+// preload bridge does not exist. Fail every call with an explanation
+// instead of "Cannot read properties of undefined".
+const bridge: Window["electronAPI"] =
+  window.electronAPI ??
+  new Proxy({} as Window["electronAPI"], {
+    get: (_target, prop) => () => {
+      throw new Error(
+        `Fetchlane's desktop bridge is not available (window.electronAPI is missing; called "${String(prop)}"). ` +
+          "This page only works inside the Fetchlane desktop window — run `pnpm dev` and use the Electron app, not a browser tab.",
+      );
+    },
+  });
 
 export const api = {
   probeUrl: (url: string) => bridge.probeUrl(url) as Promise<ExtractionResult>,

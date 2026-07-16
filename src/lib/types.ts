@@ -7,6 +7,8 @@ export type JobState =
   | "failed"
   | "cancelled";
 
+export type DownloadStage = "audio" | "processing";
+
 export interface Progress {
   downloadedBytes: number | null;
   totalBytes: number | null;
@@ -14,6 +16,8 @@ export interface Progress {
   speedBps: number | null;
   etaSeconds: number | null;
   percent: number | null;
+  /** "audio" while the audio stream downloads, "processing" during ffmpeg work. */
+  stage?: DownloadStage | null;
 }
 
 export interface JobNetworkOptions {
