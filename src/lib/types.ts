@@ -16,6 +16,20 @@ export interface Progress {
   percent: number | null;
 }
 
+export interface JobNetworkOptions {
+  rateLimit?: string;
+  retries?: number;
+  concurrentFragments?: number;
+  proxy?: string;
+}
+
+export interface CollectionContext {
+  sourceUrl: string;
+  title: string | null;
+  index: number;
+  total: number;
+}
+
 export interface JobSpec {
   url: string;
   format: string | null;
@@ -26,6 +40,10 @@ export interface JobSpec {
   title: string | null;
   /** yt-dlp --playlist-items range; null for whole playlist or single video. */
   playlistItems: string | null;
+  /** Snapshot of per-job network behavior. Missing on legacy persisted jobs. */
+  networkOptions?: JobNetworkOptions | null;
+  /** Original playlist context for naming and history. */
+  collection?: CollectionContext | null;
 }
 
 export interface Job {
@@ -124,6 +142,28 @@ export interface YtdlpStatus {
   checkedAt: number | null;
 }
 
+export type DependencyStatus = "checking" | "ready" | "missing" | "error";
+
+export interface DependencyHealth {
+  name: "ffmpeg";
+  status: DependencyStatus;
+  phase: DependencyStatus;
+  version: string | null;
+  path: string | null;
+  message: string;
+  installationGuidance: string;
+  error: string | null;
+}
+
+export interface StorageCheck {
+  status: "ready" | "warning" | "error";
+  directory: string;
+  requiredBytes: number | null;
+  freeBytes: number | null;
+  message: string;
+  error: string | null;
+}
+
 export type SubtitleMode =
   | "none"
   | "embed"
@@ -200,4 +240,10 @@ export interface Settings {
   concurrentFragments: number;
   /** yt-dlp --proxy URL. Empty = no proxy. */
   proxy: string;
+  /** Show native desktop notifications when jobs complete or fail. */
+  desktopNotifications: boolean;
+  /** Offer copied web URLs when Fetchlane regains focus. */
+  detectClipboardUrls: boolean;
+  /** Remove terminal history older than this many days; 0 keeps it indefinitely. */
+  historyRetentionDays: 0 | 30 | 90;
 }

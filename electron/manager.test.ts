@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   automaticRetryAttempts,
+  classifyDownloadFailure,
   type Job,
   Manager,
   mergeProgress,
@@ -213,6 +214,112 @@ describe("retry helpers", () => {
   });
 });
 
+describe("classifyDownloadFailure", () => {
+  const cases: Array<[string, string, string[], string]> = [
+    [
+      "FFmpeg is missing",
+      "ERROR: Postprocessing: ffmpeg and ffprobe not found",
+      [],
+      "FFmpeg is required to finish this download. Install FFmpeg and try again.",
+    ],
+    [
+      "login or cookies are required",
+      "Sign in to confirm your age. Use --cookies-from-browser for authentication.",
+      [],
+      "This download needs login cookies. Sign in and configure browser cookies, then try again.",
+    ],
+    [
+      "private, unavailable, or deleted videos",
+      "ERROR: Video unavailable. This video is private",
+      [],
+      "This video is private, unavailable, or deleted. Verify the URL and access permissions.",
+    ],
+    [
+      "DRM media",
+      "ERROR: This stream uses Widevine DRM",
+      [],
+      "This media uses DRM and cannot be downloaded by Fetchlane.",
+    ],
+    [
+      "geo-restricted videos",
+      "This video is not available in your country",
+      [],
+      "This video is restricted in your region. Try a permitted region or another video.",
+    ],
+    [
+      "rate limiting or blocking",
+      "ERROR: HTTP Error 429: Too Many Requests (captcha required)",
+      [],
+      "The site is rate-limiting or blocking automated access. Try again later or use login cookies.",
+    ],
+    [
+      "disk full",
+      "[Errno 28] No space left on device",
+      [],
+      "There is not enough disk space to save this download. Free space and try again.",
+    ],
+    [
+      "destination permissions or paths",
+      "ERROR: Permission denied: '/downloads/video.mp4'",
+      [],
+      "Cannot save the download. Check that the destination exists and is writable, then try again.",
+    ],
+    [
+      "transient network failures",
+      "ERROR: HTTP Error 503: Service Unavailable",
+      [],
+      "A temporary network problem interrupted the download. Check your connection and try again.",
+    ],
+    [
+      "unsupported URLs or formats",
+      "ERROR: Requested format is not available",
+      [],
+      "This URL or format is not supported. Try another URL or choose a different format.",
+    ],
+  ];
+
+  it.each(cases)("classifies %s", (_name, lastLine, recentLines, expected) => {
+    expect(classifyDownloadFailure(lastLine, recentLines)).toBe(expected);
+  });
+
+  it("uses recent stderr when the final line is only a generic error", () => {
+    expect(
+      classifyDownloadFailure("ERROR: download failed", [
+        "[youtube] Extracting URL",
+        "ERROR: This video is not available in your country",
+      ]),
+    ).toBe("This video is restricted in your region. Try a permitted region or another video.");
+  });
+
+  it("prefers the final attempt's lines and does not mutate the input", () => {
+    const recent = ["ERROR: HTTP Error 503: Service Unavailable"];
+    const snapshot = [...recent];
+    expect(
+      classifyDownloadFailure("ERROR: Video unavailable. This video is private", recent),
+    ).toBe("This video is private, unavailable, or deleted. Verify the URL and access permissions.");
+    expect(recent).toEqual(snapshot);
+  });
+
+  it("keeps unknown failures concise and strips terminal control characters", () => {
+    const raw = `ERROR: ${"x".repeat(500)}\u001b[31msecret\u001b[0m`;
+    const message = classifyDownloadFailure(raw, []);
+
+    expect(message).toMatch(/^yt-dlp failed: /);
+    expect(message).not.toContain("\u001b");
+    expect(message).not.toContain("secret");
+    expect(message.length).toBeLessThanOrEqual(180);
+  });
+
+  it("has concise fallbacks when yt-dlp emits no stderr", () => {
+    expect(classifyDownloadFailure(null, [], 1)).toBe(
+      "yt-dlp exited with a download error. Try again.",
+    );
+    expect(classifyDownloadFailure(null, [], null)).toBe(
+      "The download process stopped unexpectedly. Try again.",
+    );
+  });
+});
+
 describe("Manager shutdown helpers", () => {
   it("counts and cancels queued unfinished jobs", async () => {
     const manager = new Manager(testYtdlp(), 0, () => {});
@@ -264,6 +371,29 @@ describe("Manager shutdown helpers", () => {
     const manager = new Manager(testYtdlp(), 0, () => {}, db as never);
 
     expect(manager.queuedIds()).toEqual(["job-b", "job-a"]);
+  });
+
+  it("starts persisted queued jobs after startup configuration is applied", () => {
+    let ensureCalls = 0;
+    const ytdlp = {
+      cookiesArgs: () => [],
+      ensure: () => {
+        ensureCalls++;
+        return new Promise(() => {});
+      },
+      setCookiesFromBrowser: () => {},
+    } as unknown as YtdlpBin;
+    const db = {
+      loadAll: () => [jobFixture({ state: "queued", queuePosition: 0 })],
+      upsert: () => {},
+    };
+    const manager = new Manager(ytdlp, 1, () => {}, db as never);
+
+    expect(manager.queuedIds()).toEqual(["job-1"]);
+    manager.start();
+
+    expect(manager.queuedIds()).toEqual([]);
+    expect(ensureCalls).toBe(1);
   });
 
   it("normalizes persisted pausing jobs back to paused on startup", () => {
@@ -370,5 +500,103 @@ describe("Manager shutdown helpers", () => {
     resolveEnsure!({ path: "yt-dlp", version: "test" });
     await shutdown;
     expect(manager.listJobs()[0]?.state).toBe("cancelled");
+  });
+});
+
+describe("Manager queue and history APIs", () => {
+  it("reorders exactly the queued set and persists authoritative positions", () => {
+    const savedOrders: string[][] = [];
+    const saved: Job[] = [];
+    const db = {
+      loadAll: () => [],
+      upsert: (job: Job) => saved.push(cloneJob(job)),
+      setQueueOrder: (ids: string[]) => savedOrders.push([...ids]),
+    };
+    const manager = new Manager(testYtdlp(), 0, () => {}, db as never);
+    const ids = [
+      manager.enqueue({ ...baseSpec, extraArgs: [] }),
+      manager.enqueue({ ...baseSpec, extraArgs: [] }),
+      manager.enqueue({ ...baseSpec, extraArgs: [] }),
+    ];
+
+    expect(manager.reorderQueue([ids[2]!, ids[0]!, ids[1]!])).toEqual([
+      ids[2],
+      ids[0],
+      ids[1],
+    ]);
+    expect(manager.queuedIds()).toEqual([ids[2], ids[0], ids[1]]);
+    expect(manager.listJobs().map((job) => job.queuePosition)).toEqual([1, 2, 0]);
+    expect(savedOrders).toEqual([[ids[2], ids[0], ids[1]]]);
+  });
+
+  it("rejects duplicate, stale, and nonqueued reorder ids without changing order", () => {
+    const manager = new Manager(testYtdlp(), 0, () => {});
+    const first = manager.enqueue({ ...baseSpec, extraArgs: [] });
+    const second = manager.enqueue({ ...baseSpec, extraArgs: [] });
+    const original = manager.queuedIds();
+
+    expect(() => manager.reorderQueue([first, first])).toThrow();
+    expect(() => manager.reorderQueue([first, "stale"])).toThrow();
+    manager.pause(second);
+    expect(() => manager.reorderQueue([first, second])).toThrow();
+    expect(manager.queuedIds()).toEqual([first]);
+    expect(original).toEqual([first, second]);
+  });
+
+  it("clears and prunes only terminal history", () => {
+    const dbCalls = { clear: 0, prune: 0 };
+    const db = {
+      loadAll: () => [
+        jobFixture({ id: "done-old", state: "completed", finishedAt: 10 }),
+        jobFixture({ id: "done-new", state: "failed", finishedAt: 200 }),
+        jobFixture({ id: "queued", state: "queued", queuePosition: 0 }),
+      ],
+      upsert: () => {},
+      deleteTerminalJobs: () => {
+        dbCalls.clear++;
+        return 2;
+      },
+      deleteTerminalJobsBefore: () => {
+        dbCalls.prune++;
+        return 1;
+      },
+    };
+    const manager = new Manager(testYtdlp(), 0, () => {}, db as never);
+
+    expect(manager.pruneTerminalHistory(100)).toBe(1);
+    expect(manager.listJobs().map((job) => job.id)).toEqual([
+      "done-new",
+      "queued",
+    ]);
+    expect(dbCalls.prune).toBe(1);
+    expect(manager.clearTerminalHistory()).toBe(1);
+    expect(manager.listJobs().map((job) => job.id)).toEqual(["queued"]);
+    expect(dbCalls.clear).toBe(1);
+  });
+
+  it("merges per-job network options over the global snapshot", () => {
+    const manager = new Manager(testYtdlp(), 0, () => {});
+    manager.setNetworkOptions({
+      rateLimit: "1M",
+      retries: 4,
+      concurrentFragments: 2,
+      proxy: "http://global-proxy",
+    });
+    const buildArgs = (manager as unknown as {
+      buildArgs: (spec: typeof baseSpec & { networkOptions?: object }) => string[];
+    }).buildArgs.bind(manager);
+    const args = buildArgs({
+      ...baseSpec,
+      extraArgs: [],
+      networkOptions: { retries: 7, proxy: "http://job-proxy" },
+    });
+
+    expect(args).toContain("--limit-rate");
+    expect(args).toContain("1M");
+    expect(args).toContain("--retries");
+    expect(args[args.indexOf("--retries") + 1]).toBe("7");
+    expect(args[args.indexOf("--fragment-retries") + 1]).toBe("7");
+    expect(args).toContain("http://job-proxy");
+    expect(args[args.indexOf("-N") + 1]).toBe("2");
   });
 });

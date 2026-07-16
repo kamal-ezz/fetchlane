@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   asBrowser,
   asPlaylistItems,
+  validateExtraArgs,
   validateJobSpec,
   validateNetworkOptions,
 } from "./validation";
@@ -42,6 +43,82 @@ describe("validateJobSpec", () => {
   });
 });
 
+describe("validateExtraArgs", () => {
+  it("allows normal format, postprocessing, network, output, and Unicode args", () => {
+    const args = [
+      "--format",
+      "bestvideo[height<=1080]+bestaudio/best",
+      "--merge-output-format=mp4",
+      "-o",
+      "%(title)s — 日本語.%(ext)s",
+      "--postprocessor-args",
+      "ffmpeg:-movflags +faststart",
+      "--retries=3",
+      "--proxy",
+      "https://proxy.example",
+      "--no-playlist",
+    ];
+
+    expect(validateExtraArgs(args)).toEqual(args);
+  });
+
+  it.each([
+    "--exec",
+    "--exec=echo pwned",
+    "--exec-before-download",
+    "--exec-before-download=echo pwned",
+    "--config-locations",
+    "--config-locations=/tmp/yt-dlp.conf",
+    "--plugin-dirs",
+    "--plugin-dirs=/tmp/yt-dlp-plugins",
+    "--use-postprocessor",
+    "--use-postprocessor=ExecPP:when=after_move",
+    "  --exec=echo pwned  ",
+  ])("rejects command, config, and plugin loading option %s", (arg) => {
+    expect(() => validateExtraArgs([arg])).toThrow(
+      "disallowed yt-dlp option",
+    );
+  });
+
+  it("does not confuse the safe output short option with --exec", () => {
+    expect(validateExtraArgs(["-o", "%(title)s.%(ext)s"])).toEqual([
+      "-o",
+      "%(title)s.%(ext)s",
+    ]);
+  });
+
+  it("rejects NUL bytes", () => {
+    expect(() => validateExtraArgs(["--format\0best"])).toThrow(
+      "cannot contain NUL bytes",
+    );
+  });
+
+  it.each(["--format\nbest", "--proxy\tvalue", "--output\u007fvalue", "--output\u0085value"])(
+    "rejects control characters in %j",
+    (arg) => {
+      expect(() => validateExtraArgs([arg])).toThrow("control characters");
+    },
+  );
+
+  it("rejects empty and non-string arguments", () => {
+    expect(() => validateExtraArgs(["  "])).toThrow("cannot be empty");
+    expect(() => validateExtraArgs(["--format", 123])).toThrow("must be a string");
+    expect(() => validateExtraArgs("--format")).toThrow("must be an array");
+  });
+
+  it("caps argument count, individual length, and aggregate length", () => {
+    expect(() => validateExtraArgs(new Array(257).fill("--no-playlist"))).toThrow(
+      "more than 256 arguments",
+    );
+    expect(() => validateExtraArgs(["x".repeat(8193)])).toThrow(
+      "maximum length of 8192",
+    );
+    expect(() => validateExtraArgs(new Array(17).fill("x".repeat(8192)))).toThrow(
+      "maximum total length of 131072",
+    );
+  });
+});
+
 describe("validateNetworkOptions", () => {
   it("clamps by rejection instead of silently accepting invalid values", () => {
     expect(() =>
@@ -67,5 +144,71 @@ describe("small validators", () => {
     expect(asBrowser("firefox")).toBe("firefox");
     expect(asBrowser("")).toBeNull();
     expect(() => asBrowser("netscape")).toThrow("Unsupported browser");
+  });
+});
+
+describe("structured job options", () => {
+  const spec = {
+    url: "https://example.com/video",
+    outputDir: "/tmp/downloads",
+    extraArgs: [],
+    networkOptions: {
+      retries: 3,
+      concurrentFragments: 4,
+      rateLimit: " 5M ",
+      proxy: " http://proxy.example ",
+    },
+    collection: {
+      sourceUrl: " https://example.com/playlist ",
+      title: "A playlist",
+      index: 2,
+      total: 4,
+    },
+  };
+
+  it("validates and normalizes per-job network and collection metadata", () => {
+    expect(validateJobSpec(spec)).toMatchObject({
+      networkOptions: {
+        retries: 3,
+        concurrentFragments: 4,
+        rateLimit: "5M",
+        proxy: "http://proxy.example",
+      },
+      collection: {
+        sourceUrl: "https://example.com/playlist",
+        title: "A playlist",
+        index: 2,
+        total: 4,
+      },
+    });
+  });
+
+  it("allows omitted or null additive fields", () => {
+    expect(validateJobSpec({ ...spec, networkOptions: null, collection: null })).toMatchObject({
+      networkOptions: null,
+      collection: null,
+    });
+    const legacy = validateJobSpec({
+      url: spec.url,
+      outputDir: spec.outputDir,
+      extraArgs: [],
+    });
+    expect(legacy).not.toHaveProperty("networkOptions");
+    expect(legacy).not.toHaveProperty("collection");
+  });
+
+  it("rejects invalid collection bounds and unsafe shapes", () => {
+    expect(() => validateJobSpec({ ...spec, collection: { ...spec.collection, index: 0 } })).toThrow();
+    expect(() => validateJobSpec({ ...spec, collection: { ...spec.collection, index: 5 } })).toThrow();
+    expect(() => validateJobSpec({ ...spec, collection: { ...spec.collection, total: 100001 } })).toThrow();
+    expect(() => validateJobSpec({ ...spec, collection: { ...spec.collection, sourceUrl: "" } })).toThrow();
+    expect(() => validateJobSpec({ ...spec, collection: { ...spec.collection, title: 123 } })).toThrow();
+  });
+
+  it("rejects per-job network values outside global limits", () => {
+    expect(() => validateJobSpec({ ...spec, networkOptions: { retries: 101 } })).toThrow();
+    expect(() => validateJobSpec({ ...spec, networkOptions: { concurrentFragments: 17 } })).toThrow();
+    expect(() => validateJobSpec({ ...spec, networkOptions: { retries: 1.5 } })).toThrow();
+    expect(() => validateJobSpec({ ...spec, networkOptions: { unknown: true } })).toThrow();
   });
 });

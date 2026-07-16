@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import Icon from "./Icon";
 import { formatBytes, formatEta, formatSpeed } from "../lib/format";
 import { removeJob, retryJob } from "../lib/stores";
 import type { Job, JobState } from "../lib/types";
@@ -7,7 +8,15 @@ import "./QueueItem.css";
 
 export interface QueueItemProps {
   job: Job;
+  onDownloadAgain?: (job: Job) => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
 }
+
+const jobTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 
 const stateColor: Record<JobState, string> = {
   queued: "var(--muted)",
@@ -25,8 +34,15 @@ interface ProgressClock {
   lastProgressAtMs: number;
 }
 
-export function QueueItem({ job }: QueueItemProps) {
+export function QueueItem({
+  job,
+  onDownloadAgain,
+  onMoveUp,
+  onMoveDown,
+}: QueueItemProps) {
   const [showLog, setShowLog] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [clock, setClock] = useState<ProgressClock>(() => {
     const now = Date.now();
     return { nowMs: now, anchorAtMs: now, lastProgressAtMs: now };
@@ -138,6 +154,11 @@ export function QueueItem({ job }: QueueItemProps) {
   const showBar =
     isActive || job.state === "completed" || job.state === "queued";
   const isIndeterminate = job.state === "running" && percent == null;
+  const isRecovered =
+    job.state === "paused" &&
+    job.error?.startsWith("Interrupted before completion");
+  const timestamp = job.finishedAt ?? job.createdAt;
+  const timestampLabel = jobTimeFormatter.format(timestamp);
 
   async function pause() {
     await api.pause(job.id);
@@ -156,7 +177,12 @@ export function QueueItem({ job }: QueueItemProps) {
   }
 
   async function retry() {
-    await retryJob(job);
+    setActionError(null);
+    try {
+      await retryJob(job);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    }
   }
 
   async function play() {
@@ -171,6 +197,20 @@ export function QueueItem({ job }: QueueItemProps) {
     }
   }
 
+  async function copyDiagnostics() {
+    const details = [
+      `Fetchlane job: ${job.id}`,
+      `State: ${job.state}`,
+      `URL: ${job.spec.url}`,
+      job.error ? `Error: ${job.error}` : null,
+      "",
+      ...job.logTail.slice(-50),
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n");
+    await api.clipboardWriteText(details);
+  }
+
   return (
     <div
       className={`queue-item-root${job.state === "completed" ? " done" : ""}`}
@@ -181,6 +221,9 @@ export function QueueItem({ job }: QueueItemProps) {
           <div className="meta">
             <span className="state" style={{ color: stateColor[job.state] }}>
               ● {job.state}
+            </span>
+            <span className="history-time" title={timestampLabel}>
+              {job.finishedAt ? "Finished" : "Added"} {timestampLabel}
             </span>
             {percent != null &&
               (isActive || job.state === "completed") && (
@@ -200,70 +243,112 @@ export function QueueItem({ job }: QueueItemProps) {
             {job.state === "running" && liveEtaSeconds != null && (
               <span>ETA {formatEta(liveEtaSeconds)}</span>
             )}
-            {job.error && <span className="err">{job.error}</span>}
+            {job.error && (
+              <span className={isRecovered ? "notice" : "err"}>{job.error}</span>
+            )}
           </div>
         </div>
 
         <div className="actions">
+          {job.state === "queued" && onMoveUp && (
+            <button onClick={onMoveUp} title="Move up" aria-label="Move queued job up">
+              ↑
+            </button>
+          )}
+          {job.state === "queued" && onMoveDown && (
+            <button onClick={onMoveDown} title="Move down" aria-label="Move queued job down">
+              ↓
+            </button>
+          )}
           {job.state === "running" ? (
             <>
-              <button onClick={() => void pause()} title="Pause">
-                ⏸
+              <button onClick={() => void pause()} title="Pause" aria-label="Pause download">
+                <Icon name="pause" />
               </button>
-              <button onClick={() => void cancel()} title="Cancel">
-                ✕
+              <button onClick={() => void cancel()} title="Cancel" aria-label="Cancel download">
+                <Icon name="close" />
               </button>
             </>
           ) : job.state === "pausing" ? (
             <>
-              <button disabled title="Pausing">
-                ⏸
+              <button disabled title="Pausing" aria-label="Pausing download">
+                <Icon name="pause" />
               </button>
-              <button onClick={() => void cancel()} title="Cancel">
-                ✕
+              <button onClick={() => void cancel()} title="Cancel" aria-label="Cancel download">
+                <Icon name="close" />
               </button>
             </>
           ) : job.state === "paused" ? (
             <>
-              <button onClick={() => void resume()} title="Resume">
-                ▶
+              <button onClick={() => void resume()} title="Resume" aria-label="Resume download">
+                <Icon name="play" />
               </button>
-              <button onClick={() => void cancel()} title="Cancel">
-                ✕
+              <button onClick={() => void cancel()} title="Cancel" aria-label="Cancel download">
+                <Icon name="close" />
               </button>
             </>
           ) : job.state === "queued" ? (
-            <button onClick={() => void cancel()} title="Remove from queue">
-              ✕
+            <button onClick={() => void cancel()} title="Remove from queue" aria-label="Remove from queue">
+              <Icon name="close" />
             </button>
           ) : (
             <>
               {(job.state === "failed" || job.state === "cancelled") && (
-                <button onClick={() => void retry()} title="Retry">
-                  ↻
+                <button onClick={() => void retry()} title="Retry" aria-label="Retry download">
+                  <Icon name="retry" />
+                </button>
+              )}
+              {onDownloadAgain && (
+                <button
+                  onClick={() => onDownloadAgain(job)}
+                  title="Download again with options"
+                  aria-label="Download again with options"
+                >
+                  <Icon name="plus" />
                 </button>
               )}
               {job.state === "completed" && job.outputFile && (
-                <button onClick={() => void play()} title="Play">
-                  ▶
+                <button onClick={() => void play()} title="Play" aria-label="Play downloaded file">
+                  <Icon name="play" />
                 </button>
               )}
               {(job.outputFile || job.spec.outputDir) && (
-                <button onClick={() => void openFolder()} title="Show in folder">
-                  📂
+                <button onClick={() => void openFolder()} title="Show in folder" aria-label="Show download in folder">
+                  <Icon name="folder" />
                 </button>
               )}
-              <button onClick={() => void remove()} title="Remove">
-                🗑
+              {job.state === "failed" && job.logTail.length > 0 && (
+                <button
+                  onClick={() => void copyDiagnostics()}
+                  title="Copy diagnostics"
+                  aria-label="Copy diagnostics"
+                >
+                  <Icon name="copy" />
+                </button>
+              )}
+              <button onClick={() => void remove()} title="Remove" aria-label="Remove from history">
+                <Icon name="trash" />
               </button>
             </>
           )}
           <button
+            onClick={() => setShowDetails((visible) => !visible)}
+            title="Job details"
+            aria-label={showDetails ? "Hide job details" : "Show job details"}
+            aria-expanded={showDetails}
+            aria-controls={`${job.id}-details`}
+          >
+            <Icon name="info" />
+          </button>
+          <button
             className="log-toggle"
             onClick={() => setShowLog((visible) => !visible)}
             title="Log"
+            aria-label={showLog ? "Hide download log" : "Show download log"}
+            aria-expanded={showLog}
+            aria-controls={`${job.id}-log`}
           >
-            {showLog ? "▾" : "▸"}
+            <Icon name={showLog ? "chevron-down" : "chevron-right"} />
           </button>
         </div>
       </div>
@@ -275,6 +360,10 @@ export function QueueItem({ job }: QueueItemProps) {
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent ?? undefined}
+          aria-label={`Progress for ${job.spec.title ?? job.spec.url}`}
+          aria-valuetext={
+            percent == null ? "Progress unavailable" : `${percent.toFixed(1)} percent`
+          }
         >
           <div
             className="fill"
@@ -286,8 +375,37 @@ export function QueueItem({ job }: QueueItemProps) {
         </div>
       )}
 
+      {actionError && (
+        <p className="action-error" role="alert">{actionError}</p>
+      )}
+
+      {showDetails && (
+        <dl className="job-recipe" id={`${job.id}-details`}>
+          <div><dt>Source</dt><dd title={job.spec.url}>{job.spec.url}</dd></div>
+          <div><dt>Preset</dt><dd>{job.spec.presetId ?? "Custom"}</dd></div>
+          <div><dt>Format</dt><dd><code>{job.spec.format ?? "Automatic"}</code></dd></div>
+          <div><dt>Output</dt><dd title={job.spec.outputDir}>{job.spec.outputDir}</dd></div>
+          {job.spec.collection && (
+            <div>
+              <dt>Collection</dt>
+              <dd>
+                {job.spec.collection.title ?? "Playlist"} · {job.spec.collection.index}/{job.spec.collection.total}
+              </dd>
+            </div>
+          )}
+          {job.spec.networkOptions && (
+            <div>
+              <dt>Network</dt>
+              <dd>
+                {job.spec.networkOptions.rateLimit || "Unlimited"} · {job.spec.networkOptions.retries ?? "default"} retries · {job.spec.networkOptions.concurrentFragments ?? "default"} fragments
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+
       {showLog && job.logTail.length > 0 && (
-        <pre className="log">{job.logTail.slice(-30).join("\n")}</pre>
+        <pre className="log" id={`${job.id}-log`}>{job.logTail.slice(-30).join("\n")}</pre>
       )}
     </div>
   );

@@ -158,6 +158,64 @@ export class JobsDb {
     this.db.prepare("DELETE FROM jobs WHERE id = ?").run(id);
   }
 
+  deleteTerminalJobs(): number {
+    const transaction = this.db.transaction(() => {
+      const result = this.db
+        .prepare(
+          `DELETE FROM jobs
+           WHERE state IN ('completed', 'failed', 'cancelled')`,
+        )
+        .run();
+      return result.changes;
+    });
+    return transaction();
+  }
+
+  deleteTerminalJobsBefore(cutoffMs: number): number {
+    if (!Number.isFinite(cutoffMs)) {
+      throw new Error("cutoffMs must be a finite number");
+    }
+    const transaction = this.db.transaction(() => {
+      const result = this.db
+        .prepare(
+          `DELETE FROM jobs
+           WHERE state IN ('completed', 'failed', 'cancelled')
+             AND finished_at < ?`,
+        )
+        .run(cutoffMs);
+      return result.changes;
+    });
+    return transaction();
+  }
+
+  setQueueOrder(orderedIds: string[]): void {
+    const transaction = this.db.transaction(() => {
+      const rows = this.db
+        .prepare(
+          "SELECT id FROM jobs WHERE state = 'queued' AND queue_position IS NOT NULL",
+        )
+        .all() as { id: string }[];
+      const queuedIds = new Set(rows.map((row) => row.id));
+      const requestedIds = new Set(orderedIds);
+      const exact =
+        orderedIds.every((id) => typeof id === "string") &&
+        requestedIds.size === orderedIds.length &&
+        requestedIds.size === queuedIds.size &&
+        orderedIds.every((id) => queuedIds.has(id));
+      if (!exact) {
+        throw new Error("Queue order does not match persisted queued jobs");
+      }
+
+      const update = this.db.prepare(
+        "UPDATE jobs SET queue_position = ? WHERE id = ? AND state = 'queued'",
+      );
+      for (const [position, id] of orderedIds.entries()) {
+        update.run(position, id);
+      }
+    });
+    transaction();
+  }
+
   loadAll(): Job[] {
     const rows = this.db
       .prepare("SELECT * FROM jobs ORDER BY created_at ASC")

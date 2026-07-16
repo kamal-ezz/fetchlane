@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   ExtractionResult,
   ProbeFormat,
@@ -37,6 +37,7 @@ interface PlaylistChoice {
 }
 
 const SMALL_SIZE_BYTES = 500 * 1024 * 1024;
+const RECENT_PRESETS_KEY = "fetchlane-recent-presets-by-site";
 
 const PLAYLIST_QUALITIES: { value: PlaylistQuality; label: string }[] = [
   { value: "best", label: "Best" },
@@ -251,6 +252,11 @@ export default function ProbeView({ probe, onClear }: Props) {
   const [bulkQuality, setBulkQuality] = useState<PlaylistQuality>("1080");
   const [bulkType, setBulkTypeState] = useState<PlaylistType>("mp4");
   const [bulkPresetId, setBulkPresetId] = useState("");
+  const [playlistSubfolder, setPlaylistSubfolder] = useState(false);
+  const [playlistFolderName, setPlaylistFolderName] = useState("Playlist");
+  const [playlistFileTemplate, setPlaylistFileTemplate] = useState(
+    "{index} - %(title)s [%(id)s].%(ext)s",
+  );
   const [sortCol, setSortCol] = useState<"default" | "resolution" | "size">(
     "default",
   );
@@ -259,6 +265,29 @@ export default function ProbeView({ probe, onClear }: Props) {
     () => new Set(),
   );
   const [showTechnical, setShowTechnical] = useState(false);
+  const [lastPresetId, setLastPresetId] = useState<string | null>(null);
+  const [enqueueError, setEnqueueError] = useState<string | null>(null);
+  const [queueing, setQueueing] = useState(false);
+  const queueingRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      const site = new URL(probe.requestedUrl).hostname;
+      const stored = JSON.parse(
+        localStorage.getItem(RECENT_PRESETS_KEY) ?? "{}",
+      ) as Record<string, string>;
+      setLastPresetId(stored[site] ?? null);
+    } catch {
+      setLastPresetId(null);
+    }
+  }, [probe.requestedUrl]);
+
+  const quickPresets = useMemo(() => {
+    if (!lastPresetId) return $presets;
+    return [...$presets].sort((a, b) =>
+      a.id === lastPresetId ? -1 : b.id === lastPresetId ? 1 : 0,
+    );
+  }, [$presets, lastPresetId]);
 
   // Reset playlist state when the probed playlist changes. Done during render
   // so children never see stale choices.
@@ -275,6 +304,12 @@ export default function ProbeView({ probe, onClear }: Props) {
     }
     setPlaylistStateKey(currentPlaylistKey);
     setPlaylistChoices(next);
+    setPlaylistFolderName(
+      probeData?.kind === "playlist" && probeData.title?.trim()
+        ? probeData.title.trim()
+        : "Playlist",
+    );
+    setPlaylistFileTemplate("{index} - %(title)s [%(id)s].%(ext)s");
   }
 
   const isNativeExtraction = probe.backend === "ytdlp";
@@ -300,6 +335,15 @@ export default function ProbeView({ probe, onClear }: Props) {
     if (probe.backend === "generic") return "page source";
     if (probe.backend === "adapter") return "site adapter";
     return "yt-dlp";
+  }
+
+  function capabilityTitle(): string {
+    if (canDownload) return "Ready to download";
+    if (probe.capability.kind === "drm") return "DRM-protected media";
+    if (probe.capability.kind === "auth") return "Authentication required";
+    if (probe.capability.kind === "blocked") return "Access blocked";
+    if (probe.capability.kind === "unsupported") return "Media unavailable";
+    return "Download needs attention";
   }
 
   const resolvedSourceSummary = useMemo(() => {
@@ -416,6 +460,36 @@ export default function ProbeView({ probe, onClear }: Props) {
       });
       return next;
     });
+  }
+
+  function sanitizePathSegment(value: string, fallback: string): string {
+    return (
+      value
+        .replace(/[\\/:*?"<>|]+/g, "-")
+        .replace(/[\u0000-\u001f\u007f]/g, "")
+        .replace(/\.+$/g, "")
+        .trim()
+        .slice(0, 120) || fallback
+    );
+  }
+
+  function playlistOutputTemplate(
+    fallbackTemplate: string | null,
+    index: number,
+  ): string | null {
+    if (probeData?.kind !== "playlist") return fallbackTemplate;
+    const width = Math.max(2, String(probeData.entries.length).length);
+    const indexText = String(index + 1).padStart(width, "0");
+    const requestedTemplate = playlistFileTemplate.trim() || fallbackTemplate;
+    const fileTemplate = (
+      requestedTemplate ?? "%(title)s [%(id)s].%(ext)s"
+    ).replaceAll("{index}", indexText);
+    if (!playlistSubfolder) return fileTemplate;
+    if (/^(?:[a-zA-Z]:[\\/]|[\\/]{1,2})/.test(fileTemplate)) {
+      return fileTemplate;
+    }
+    const folder = sanitizePathSegment(playlistFolderName, "Playlist");
+    return `${folder}/${fileTemplate}`;
   }
 
   function formatFromPlaylistRule(choice: PlaylistChoice): {
@@ -596,10 +670,16 @@ export default function ProbeView({ probe, onClear }: Props) {
                 title: e.title,
                 range: null as string | null,
                 format: p.format,
-                outputTemplate: p.outputTemplate,
+                outputTemplate: playlistOutputTemplate(p.outputTemplate, index),
                 outputDir: p.outputDir ?? $settings.outputDir,
                 presetId: p.id,
                 extraArgs: presetExtraArgs(p),
+                collection: {
+                  sourceUrl: probeData.originalUrl,
+                  title: probeData.title,
+                  index: index + 1,
+                  total: probeData.entries.length,
+                },
               },
             ]
           : [],
@@ -615,6 +695,7 @@ export default function ProbeView({ probe, onClear }: Props) {
         outputDir: p.outputDir ?? $settings.outputDir,
         presetId: p.id,
         extraArgs: presetExtraArgs(p),
+        collection: null,
       },
     ];
   }
@@ -631,10 +712,16 @@ export default function ProbeView({ probe, onClear }: Props) {
           title: e.title,
           range: null as string | null,
           format: resolved.format,
-          outputTemplate: resolved.outputTemplate,
+          outputTemplate: playlistOutputTemplate(resolved.outputTemplate, index),
           outputDir: $settings.outputDir,
           presetId: resolved.presetId,
           extraArgs: resolved.extraArgs,
+          collection: {
+            sourceUrl: probeData.originalUrl,
+            title: probeData.title,
+            index: index + 1,
+            total: probeData.entries.length,
+          },
         },
       ];
     });
@@ -643,69 +730,134 @@ export default function ProbeView({ probe, onClear }: Props) {
   function enqueueLegacyTargets() {
     if (!probeData) return [];
     if (probeData.kind === "playlist") {
-      return probeData.entries.map((e) => ({
+      return probeData.entries.map((e, index) => ({
         url: e.url,
         title: e.title,
         range: null as string | null,
+        collection: {
+          sourceUrl: probeData.originalUrl,
+          title: probeData.title,
+          index: index + 1,
+          total: probeData.entries.length,
+        },
       }));
     }
     return [
-      { url: preferredDownloadUrl(), title: probeData.title, range: null },
+      {
+        url: preferredDownloadUrl(),
+        title: probeData.title,
+        range: null,
+        collection: null,
+      },
     ];
+  }
+
+  function rememberPreset(presetId: string) {
+    let site: string;
+    try {
+      site = new URL(probe.requestedUrl).hostname;
+    } catch {
+      return;
+    }
+    try {
+      const parsed = JSON.parse(
+        localStorage.getItem(RECENT_PRESETS_KEY) ?? "{}",
+      ) as unknown;
+      const stored =
+        parsed && typeof parsed === "object" && !Array.isArray(parsed)
+          ? (parsed as Record<string, string>)
+          : {};
+      stored[site] = presetId;
+      localStorage.setItem(RECENT_PRESETS_KEY, JSON.stringify(stored));
+      setLastPresetId(presetId);
+    } catch {
+      // Remembering a choice should never block a download.
+    }
+  }
+
+  async function runQueueAction(action: () => Promise<void>) {
+    if (queueingRef.current) return;
+    queueingRef.current = true;
+    setQueueing(true);
+    setEnqueueError(null);
+    try {
+      await action();
+    } catch (error) {
+      setEnqueueError(error instanceof Error ? error.message : String(error));
+    } finally {
+      queueingRef.current = false;
+      setQueueing(false);
+    }
   }
 
   async function enqueueWithPreset(p: Preset) {
     if (!probeData) return;
-    for (const t of enqueuePresetTargets(p)) {
-      const spec: JobSpec = {
-        url: t.url,
-        format: t.format,
-        outputTemplate: t.outputTemplate,
-        outputDir: t.outputDir,
-        presetId: t.presetId,
-        extraArgs: t.extraArgs,
-        title: t.title,
-        playlistItems: t.range,
-      };
-      await enqueueJob(spec);
-    }
+    await runQueueAction(async () => {
+      for (const t of enqueuePresetTargets(p)) {
+        const spec: JobSpec = {
+          url: t.url,
+          format: t.format,
+          outputTemplate: t.outputTemplate,
+          outputDir: t.outputDir,
+          presetId: t.presetId,
+          extraArgs: t.extraArgs,
+          title: t.title,
+          playlistItems: t.range,
+          collection: t.collection,
+        };
+        await enqueueJob(spec);
+      }
+      rememberPreset(p.id);
+    });
   }
 
   async function enqueueSelectedPlaylist() {
-    for (const t of enqueuePlaylistTargets()) {
-      const spec: JobSpec = {
-        url: t.url,
-        format: t.format,
-        outputTemplate: t.outputTemplate,
-        outputDir: t.outputDir,
-        presetId: t.presetId,
-        extraArgs: t.extraArgs,
-        title: t.title,
-        playlistItems: t.range,
-      };
-      await enqueueJob(spec);
-    }
+    await runQueueAction(async () => {
+      for (const t of enqueuePlaylistTargets()) {
+        const spec: JobSpec = {
+          url: t.url,
+          format: t.format,
+          outputTemplate: t.outputTemplate,
+          outputDir: t.outputDir,
+          presetId: t.presetId,
+          extraArgs: t.extraArgs,
+          title: t.title,
+          playlistItems: t.range,
+          collection: t.collection,
+        };
+        await enqueueJob(spec);
+      }
+    });
   }
 
   async function enqueueWithFormat() {
     if (!selectedFormat || !probeData) return;
-    const selectedUrl =
-      probe.backend === "ytdlp"
-        ? preferredDownloadUrl()
-        : (resolvedUrlForFormat(selectedFormat) ?? preferredDownloadUrl());
-    for (const t of enqueueLegacyTargets()) {
-      const spec: JobSpec = {
-        url: probeData.kind === "playlist" ? t.url : selectedUrl,
-        format: probe.backend === "ytdlp" ? selectedFormat : null,
-        outputTemplate: "%(title)s [%(id)s].%(ext)s",
-        outputDir: $settings.outputDir,
-        presetId: null,
-        extraArgs: [],
-        title: t.title,
-        playlistItems: t.range,
-      };
-      await enqueueJob(spec);
-    }
+    await runQueueAction(async () => {
+      const selectedUrl =
+        probe.backend === "ytdlp"
+          ? preferredDownloadUrl()
+          : (resolvedUrlForFormat(selectedFormat) ?? preferredDownloadUrl());
+      const requiredBytes = bestSize(
+        visibleFormats.find((format) => format.formatId === selectedFormat) ?? {
+          filesize: null,
+          filesizeApprox: null,
+        },
+      );
+      for (const t of enqueueLegacyTargets()) {
+        const spec: JobSpec = {
+          url: probeData.kind === "playlist" ? t.url : selectedUrl,
+          format: probe.backend === "ytdlp" ? selectedFormat : null,
+          outputTemplate: "%(title)s [%(id)s].%(ext)s",
+          outputDir: $settings.outputDir,
+          presetId: null,
+          extraArgs: [],
+          title: t.title,
+          playlistItems: t.range,
+          collection: t.collection,
+        };
+        await enqueueJob(spec, requiredBytes);
+      }
+    });
   }
 
   return (
@@ -749,9 +901,7 @@ export default function ProbeView({ probe, onClear }: Props) {
             aria-hidden="true"
           ></span>
           <div>
-            <strong>
-              {canDownload ? "Ready to download" : probe.capability.kind}
-            </strong>
+            <strong>{capabilityTitle()}</strong>
             <p>
               {resolvedSourceSummary
                 ? resolvedSourceSummary
@@ -797,6 +947,10 @@ export default function ProbeView({ probe, onClear }: Props) {
           </details>
         )}
       </section>
+
+      {enqueueError && (
+        <p className="enqueue-error" role="alert">{enqueueError}</p>
+      )}
 
       {probeData?.kind === "playlist" && (
         <section className="playlist-manager">
@@ -894,6 +1048,49 @@ export default function ProbeView({ probe, onClear }: Props) {
                 Apply preset
               </button>
             </div>
+          </div>
+
+          <div className="playlist-naming">
+            <label className="playlist-output-option">
+              <input
+                type="checkbox"
+                checked={playlistSubfolder}
+                onChange={(event) =>
+                  setPlaylistSubfolder(event.currentTarget.checked)
+                }
+              />
+              <span>
+                <strong>Save in a playlist subfolder</strong>
+                <small>Keep this collection together inside the output directory.</small>
+              </span>
+            </label>
+            <div className="playlist-naming-fields">
+              {playlistSubfolder && (
+                <label>
+                  Folder name
+                  <input
+                    value={playlistFolderName}
+                    onChange={(event) =>
+                      setPlaylistFolderName(event.currentTarget.value)
+                    }
+                    placeholder="Playlist title"
+                  />
+                </label>
+              )}
+              <label>
+                File template
+                <input
+                  value={playlistFileTemplate}
+                  onChange={(event) =>
+                    setPlaylistFileTemplate(event.currentTarget.value)
+                  }
+                  placeholder="{index} - %(title)s [%(id)s].%(ext)s"
+                />
+              </label>
+            </div>
+            <p className="playlist-naming-preview">
+              Preview: <code>{playlistOutputTemplate(null, 0)}</code>
+            </p>
           </div>
 
           <div className="playlist-list" aria-label="Playlist items">
@@ -1023,9 +1220,9 @@ export default function ProbeView({ probe, onClear }: Props) {
             <button
               className="primary playlist-download"
               onClick={enqueueSelectedPlaylist}
-              disabled={selectedPlaylistCount === 0}
+              disabled={selectedPlaylistCount === 0 || queueing}
             >
-              Queue selected videos
+              {queueing ? "Checking output…" : "Queue selected videos"}
             </button>
           </div>
         </section>
@@ -1035,7 +1232,7 @@ export default function ProbeView({ probe, onClear }: Props) {
         <section className="presets">
           <h3>Quick presets</h3>
           <div className="chips">
-            {$presets.map((p) => {
+            {quickPresets.map((p) => {
               const desc = PRESET_DESCRIPTIONS[p.id];
               return (
                 <button
@@ -1043,12 +1240,18 @@ export default function ProbeView({ probe, onClear }: Props) {
                   key={p.id}
                   onClick={() => enqueueWithPreset(p)}
                   title={desc ?? p.name}
+                  disabled={queueing}
                 >
                   <span className="preset-icon" aria-hidden="true">
                     ⚡
                   </span>
                   <span className="preset-text">
-                    <span className="preset-name">{p.name}</span>
+                    <span className="preset-name">
+                      {p.name}
+                      {p.id === lastPresetId && (
+                        <span className="recent-preset">Recent</span>
+                      )}
+                    </span>
                     {desc && <span className="preset-desc">{desc}</span>}
                   </span>
                 </button>
@@ -1181,9 +1384,9 @@ export default function ProbeView({ probe, onClear }: Props) {
             <button
               className="primary"
               onClick={enqueueWithFormat}
-              disabled={!selectedFormat}
+              disabled={!selectedFormat || queueing}
             >
-              Download selected format
+              {queueing ? "Checking output…" : "Download selected format"}
             </button>
           </section>
         )}

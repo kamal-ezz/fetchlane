@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   useStore,
+  ffmpegHealth,
+  refreshDependencyHealth,
   settings,
   saveSettings,
   presets,
@@ -10,6 +12,7 @@ import {
   updateYtdlp,
 } from "../lib/stores";
 import { api } from "../lib/api";
+import { useDialogFocus } from "../lib/use-dialog-focus";
 import type { Preset, SponsorBlockCategory } from "../lib/types";
 import { SPONSORBLOCK_CATEGORIES } from "../lib/types";
 import "./SettingsModal.css";
@@ -77,6 +80,7 @@ export default function SettingsModal({ onClose }: Props) {
   const $settings = useStore(settings);
   const $presets = useStore(presets);
   const $ytdlpStatus = useStore(ytdlpStatus);
+  const $ffmpegHealth = useStore(ffmpegHealth);
 
   const [activeSection, setActiveSection] = useState<SettingsSection>("general");
   const [local, setLocal] = useState(() => ({ ...$settings }));
@@ -87,6 +91,8 @@ export default function SettingsModal({ onClose }: Props) {
   const [expandedPresets, setExpandedPresets] = useState<Set<string>>(
     () => new Set(),
   );
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -109,6 +115,14 @@ export default function SettingsModal({ onClose }: Props) {
     setLocalPresets((prev) =>
       prev.map((p, idx) => (idx === i ? patch(p) : p)),
     );
+  }
+
+  function updateNumericSetting(
+    key: "maxConcurrent" | "retries" | "concurrentFragments",
+    value: number,
+  ) {
+    if (!Number.isFinite(value)) return;
+    setLocal((prev) => ({ ...prev, [key]: value }));
   }
 
   async function pickOutputDir() {
@@ -230,6 +244,16 @@ export default function SettingsModal({ onClose }: Props) {
   const presetsDirty =
     JSON.stringify(localPresets) !== JSON.stringify($presets);
   const hasChanges = settingsDirty || presetsDirty;
+  const settingsValid =
+    Number.isInteger(local.maxConcurrent) &&
+    local.maxConcurrent >= 1 &&
+    local.maxConcurrent <= 8 &&
+    Number.isInteger(local.retries) &&
+    local.retries >= 0 &&
+    local.retries <= 100 &&
+    Number.isInteger(local.concurrentFragments) &&
+    local.concurrentFragments >= 1 &&
+    local.concurrentFragments <= 16;
 
   return (
     <div
@@ -238,6 +262,7 @@ export default function SettingsModal({ onClose }: Props) {
       role="presentation"
     >
       <div
+        ref={dialogRef}
         className="modal-shell"
         role="dialog"
         aria-modal="true"
@@ -281,6 +306,7 @@ export default function SettingsModal({ onClose }: Props) {
                 key={section.id}
                 type="button"
                 className={`section-link${activeSection === section.id ? " active" : ""}`}
+                aria-current={activeSection === section.id ? "page" : undefined}
                 onClick={() => setActiveSection(section.id)}
               >
                 <span>{section.title}</span>
@@ -445,6 +471,56 @@ export default function SettingsModal({ onClose }: Props) {
                 <section className="section-card">
                   <div className="card-head">
                     <div>
+                      <h4>FFmpeg</h4>
+                      <p>
+                        Required for merging separate streams, audio extraction,
+                        conversion, thumbnails, and other post-processing.
+                      </p>
+                    </div>
+                    <span className={`badge dependency-${$ffmpegHealth.status}`}>
+                      {$ffmpegHealth.status}
+                    </span>
+                  </div>
+
+                  {$ffmpegHealth.status === "ready" ? (
+                    <div className="info-panel">
+                      <div className="stat full">
+                        <span>Detected version</span>
+                        <strong>{$ffmpegHealth.version ?? "FFmpeg"}</strong>
+                      </div>
+                      {$ffmpegHealth.path && (
+                        <div className="stat full">
+                          <span>Binary path</span>
+                          <code>{$ffmpegHealth.path}</code>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="dependency-guidance" role="status">
+                      <strong>{$ffmpegHealth.message}</strong>
+                      <p>
+                        Basic downloads still work. {$ffmpegHealth.installationGuidance}
+                      </p>
+                      {$ffmpegHealth.error && $ffmpegHealth.status === "error" && (
+                        <code>{$ffmpegHealth.error}</code>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="button-row">
+                    <button
+                      type="button"
+                      onClick={() => void refreshDependencyHealth()}
+                      disabled={$ffmpegHealth.status === "checking"}
+                    >
+                      {$ffmpegHealth.status === "checking" ? "Checking..." : "Check again"}
+                    </button>
+                  </div>
+                </section>
+
+                <section className="section-card">
+                  <div className="card-head">
+                    <div>
                       <h4>Downloads</h4>
                       <p>
                         Choose where files go and how aggressively Fetchlane
@@ -476,17 +552,25 @@ export default function SettingsModal({ onClose }: Props) {
 
                     <label className="field">
                       <span>Max concurrent downloads</span>
-                      <small>How many jobs can run at the same time.</small>
+                      <small id="max-concurrent-help">
+                        How many jobs can run at once. Enter a whole number from 1 to 8.
+                      </small>
                       <input
                         type="number"
+                        aria-describedby="max-concurrent-help"
                         min={1}
                         max={8}
                         value={local.maxConcurrent}
+                        aria-invalid={
+                          !Number.isInteger(local.maxConcurrent) ||
+                          local.maxConcurrent < 1 ||
+                          local.maxConcurrent > 8
+                        }
                         onChange={(e) =>
-                          setLocal((prev) => ({
-                            ...prev,
-                            maxConcurrent: e.currentTarget.valueAsNumber,
-                          }))
+                          updateNumericSetting(
+                            "maxConcurrent",
+                            e.currentTarget.valueAsNumber,
+                          )
                         }
                       />
                     </label>
@@ -534,6 +618,85 @@ export default function SettingsModal({ onClose }: Props) {
                     />
                   </label>
                 </section>
+
+                <section className="section-card">
+                  <div className="card-head">
+                    <div>
+                      <h4>Desktop integration</h4>
+                      <p>
+                        Control native notifications and optional clipboard URL
+                        suggestions.
+                      </p>
+                    </div>
+                  </div>
+
+                  <label className="toggle">
+                    <div>
+                      <span>Download notifications</span>
+                      <small>
+                        Show a native notification when a download completes or fails.
+                      </small>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={local.desktopNotifications}
+                      onChange={(e) =>
+                        setLocal((prev) => ({
+                          ...prev,
+                          desktopNotifications: e.currentTarget.checked,
+                        }))
+                      }
+                    />
+                  </label>
+
+                  <label className="toggle">
+                    <div>
+                      <span>Detect copied URLs</span>
+                      <small>
+                        When Fetchlane gains focus, offer a copied HTTP or HTTPS URL.
+                        Clipboard text is never stored or sent anywhere.
+                      </small>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={local.detectClipboardUrls}
+                      onChange={(e) =>
+                        setLocal((prev) => ({
+                          ...prev,
+                          detectClipboardUrls: e.currentTarget.checked,
+                        }))
+                      }
+                    />
+                  </label>
+
+                  <label className="field">
+                    <span>Download history retention</span>
+                    <small>
+                      Automatically remove completed, failed, and cancelled jobs after
+                      the selected period.
+                    </small>
+                    <select
+                      value={local.historyRetentionDays}
+                      onChange={(event) =>
+                        setLocal((prev) => ({
+                          ...prev,
+                          historyRetentionDays: Number(
+                            event.currentTarget.value,
+                          ) as 0 | 30 | 90,
+                        }))
+                      }
+                    >
+                      <option value={0}>Keep until manually cleared</option>
+                      <option value={30}>Keep for 30 days</option>
+                      <option value={90}>Keep for 90 days</option>
+                    </select>
+                  </label>
+
+                  <div className="callout">
+                    Active downloads already keep running in the system tray when the
+                    main window is closed.
+                  </div>
+                </section>
               </>
             )}
 
@@ -568,36 +731,47 @@ export default function SettingsModal({ onClose }: Props) {
 
                   <label className="field">
                     <span>Retries</span>
-                    <small>
-                      Applies to both item retries and fragment retries.
+                    <small id="retries-help">
+                      Applies to item and fragment retries. Enter 0 to 100.
                     </small>
                     <input
                       type="number"
+                      aria-describedby="retries-help"
                       min={0}
                       max={100}
                       value={local.retries}
+                      aria-invalid={
+                        !Number.isInteger(local.retries) ||
+                        local.retries < 0 ||
+                        local.retries > 100
+                      }
                       onChange={(e) =>
-                        setLocal((prev) => ({
-                          ...prev,
-                          retries: e.currentTarget.valueAsNumber,
-                        }))
+                        updateNumericSetting("retries", e.currentTarget.valueAsNumber)
                       }
                     />
                   </label>
 
                   <label className="field">
                     <span>Concurrent fragments</span>
-                    <small>Parallel chunk downloads inside a single job.</small>
+                    <small id="fragments-help">
+                      Parallel chunks inside one job. Enter a whole number from 1 to 16.
+                    </small>
                     <input
                       type="number"
+                      aria-describedby="fragments-help"
                       min={1}
                       max={16}
                       value={local.concurrentFragments}
+                      aria-invalid={
+                        !Number.isInteger(local.concurrentFragments) ||
+                        local.concurrentFragments < 1 ||
+                        local.concurrentFragments > 16
+                      }
                       onChange={(e) =>
-                        setLocal((prev) => ({
-                          ...prev,
-                          concurrentFragments: e.currentTarget.valueAsNumber,
-                        }))
+                        updateNumericSetting(
+                          "concurrentFragments",
+                          e.currentTarget.valueAsNumber,
+                        )
                       }
                     />
                   </label>
@@ -668,8 +842,9 @@ export default function SettingsModal({ onClose }: Props) {
                             onClick={() => togglePreset(p.id)}
                             aria-expanded={isOpen}
                             aria-label={
-                              isOpen ? "Collapse preset" : "Expand preset"
+                              `${isOpen ? "Collapse" : "Expand"} preset: ${p.name}`
                             }
+                            aria-controls={`preset-${p.id}-body`}
                           >
                             {isOpen ? "▾" : "▸"}
                           </button>
@@ -694,14 +869,14 @@ export default function SettingsModal({ onClose }: Props) {
                             className="del"
                             type="button"
                             onClick={() => removePreset(i)}
-                            aria-label="Delete preset"
+                            aria-label={`Delete preset: ${p.name}`}
                           >
                             ✕
                           </button>
                         </div>
 
                         {isOpen && (
-                          <div className="preset-body">
+                          <div className="preset-body" id={`preset-${p.id}-body`}>
                             <div className="field-grid">
                               <label className="field">
                                 <span>Format selector</span>
@@ -845,6 +1020,7 @@ export default function SettingsModal({ onClose }: Props) {
                                             ? " on"
                                             : ""
                                         }`}
+                                        aria-pressed={p.sponsorblock.categories.includes(c)}
                                         onClick={() => toggleSbCategory(i, c)}
                                       >
                                         {c}
@@ -933,7 +1109,9 @@ export default function SettingsModal({ onClose }: Props) {
 
           <footer className="footer">
             <div className="footer-copy">
-              {hasChanges ? (
+              {!settingsValid ? (
+                <span className="err">Check the highlighted numeric limits.</span>
+              ) : hasChanges ? (
                 <span className="dirty">Unsaved changes</span>
               ) : (
                 <span className="hint">Everything is saved.</span>
@@ -947,7 +1125,7 @@ export default function SettingsModal({ onClose }: Props) {
                 type="button"
                 className="primary"
                 onClick={save}
-                disabled={!hasChanges}
+                disabled={!hasChanges || !settingsValid}
               >
                 Save changes
               </button>

@@ -114,6 +114,15 @@
   background: var(--danger);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 14%, transparent);
 }
+.probe-view .enqueue-error {
+  margin: 0.85rem 0 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+  color: var(--danger);
+  font-size: 0.82rem;
+}
 .probe-view .warnings {
   margin: 0.55rem 0 0;
   padding-left: 1.1rem;
@@ -260,6 +269,75 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+.probe-view .playlist-naming {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--input-bg) 72%, transparent);
+}
+.probe-view .playlist-output-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+.probe-view .playlist-output-option input {
+  margin-top: 0.2rem;
+  accent-color: var(--accent);
+}
+.probe-view .playlist-output-option span {
+  display: grid;
+  gap: 0.12rem;
+}
+.probe-view .playlist-output-option strong {
+  color: var(--text);
+  font-size: 0.82rem;
+}
+.probe-view .playlist-output-option small {
+  font-size: 0.76rem;
+}
+.probe-view .playlist-naming-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+.probe-view .playlist-naming-fields label {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.probe-view .playlist-naming-fields input {
+  min-width: 0;
+  min-height: 34px;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.probe-view .playlist-naming-preview {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.74rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.probe-view .playlist-naming-preview code {
+  color: var(--text);
+}
 .probe-view .playlist-list {
   margin-top: 0.75rem;
   max-height: min(46vh, 520px);
@@ -394,6 +472,10 @@
 .probe-view .preset:active {
   transform: translateY(1px);
 }
+.probe-view .preset:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
 .probe-view .preset-icon {
   font-size: 1rem;
 }
@@ -403,7 +485,20 @@
   line-height: 1.15;
 }
 .probe-view .preset-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   font-weight: 600;
+}
+.probe-view .recent-preset {
+  padding: 0.12rem 0.38rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 0.62rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .probe-view .preset-desc {
   font-size: 0.75rem;
@@ -672,7 +767,7 @@
 .probe-view button.primary {
   padding: 0.6rem 1.2rem;
   background: var(--accent);
-  color: white;
+  color: var(--accent-contrast);
   border: none;
   border-radius: 8px;
   font-weight: 600;
@@ -693,6 +788,9 @@
 
 /* Mobile / narrow screens — switch to card layout */
 @media (max-width: 640px) {
+  .probe-view .playlist-naming-fields {
+    grid-template-columns: 1fr;
+  }
   .probe-view .playlist-item {
     grid-template-columns: 42px minmax(0, 1fr);
     grid-template-areas: "check main";

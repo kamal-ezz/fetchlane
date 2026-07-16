@@ -7,12 +7,12 @@
   gap: 0.55rem;
 }
 
-.queue-item-root:last-child {
+.list > .queue-job-shell:last-child > .queue-item-root {
   border-bottom: none;
 }
 
-.queue-item-root.done {
-  opacity: 0.72;
+.queue-item-root.done .title {
+  color: var(--muted);
 }
 
 .queue-item-root .row {
@@ -47,13 +47,24 @@
   font-weight: 500;
 }
 
+.queue-item-root .history-time {
+  color: color-mix(in srgb, var(--muted) 82%, transparent);
+  font-size: 0.78rem;
+}
+
 .queue-item-root .err {
   color: var(--danger);
 }
 
+.queue-item-root .notice {
+  color: var(--warn);
+}
+
 .queue-item-root .actions {
   display: flex;
+  justify-content: flex-end;
   gap: 0.25rem;
+  flex-wrap: wrap;
 }
 
 .queue-item-root .actions button {
@@ -105,6 +116,44 @@
   color: inherit;
 }
 
+.queue-item-root .action-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.8rem;
+}
+
+.queue-item-root .job-recipe {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 1rem;
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--input-bg) 70%, transparent);
+}
+
+.queue-item-root .job-recipe div {
+  min-width: 0;
+}
+
+.queue-item-root .job-recipe dt {
+  margin-bottom: 0.15rem;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.queue-item-root .job-recipe dd {
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .queue-item-root .log {
   background: color-mix(in srgb, #000 78%, var(--panel));
   color: #ccc;
@@ -114,6 +163,25 @@
   max-height: 180px;
   overflow: auto;
   margin: 0;
+}
+
+@media (max-width: 640px) {
+  .queue-item-root .row {
+    flex-direction: column;
+  }
+  .queue-item-root .actions {
+    align-self: flex-end;
+  }
+  .queue-item-root .job-recipe {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .queue-item-root .bar.indeterminate .fill {
+    animation: none;
+    width: 100% !important;
+  }
 }
 
 @keyframes queue-item-indeterminate {

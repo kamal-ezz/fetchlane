@@ -12,6 +12,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
   retry: (id: string) => ipcRenderer.invoke("retry", id),
   pause: (id: string) => ipcRenderer.invoke("pause", id),
   pauseAll: () => ipcRenderer.invoke("pause-all"),
+  reorderQueue: (ids: string[]) => ipcRenderer.invoke("reorder-queue", ids),
+  clearTerminalHistory: () => ipcRenderer.invoke("clear-terminal-history"),
+  setHistoryRetention: (days: number) =>
+    ipcRenderer.invoke("set-history-retention", days),
   resume: (id: string) => ipcRenderer.invoke("resume", id),
   cancel: (id: string) => ipcRenderer.invoke("cancel", id),
   remove: (id: string) => ipcRenderer.invoke("remove", id),
@@ -23,6 +27,14 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("ytdlp-set-custom-path", path),
   ytdlpSetCookiesBrowser: (browser: string | null) =>
     ipcRenderer.invoke("ytdlp-set-cookies-browser", browser),
+  dependencyHealth: () => ipcRenderer.invoke("dependency-health"),
+  storageCheck: (directory: string, requiredBytes: number | null) =>
+    ipcRenderer.invoke("storage-check", directory, requiredBytes),
+  clipboardReadUrl: () => ipcRenderer.invoke("clipboard-read-url"),
+  clipboardWriteText: (value: string) =>
+    ipcRenderer.invoke("clipboard-write-text", value),
+  setDesktopNotifications: (enabled: boolean) =>
+    ipcRenderer.invoke("set-desktop-notifications", enabled),
   setMaxConcurrent: (n: number) => ipcRenderer.invoke("set-max-concurrent", n),
   setUseDownloadArchive: (enabled: boolean) =>
     ipcRenderer.invoke("set-use-download-archive", enabled),

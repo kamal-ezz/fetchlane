@@ -6,6 +6,8 @@ import type {
   Progress,
   YtdlpInfo,
   YtdlpStatus,
+  DependencyHealth,
+  StorageCheck,
   JobState,
 } from "./types";
 
@@ -17,6 +19,9 @@ declare global {
       retry: (id: string) => Promise<unknown>;
       pause: (id: string) => Promise<unknown>;
       pauseAll: () => Promise<unknown>;
+      reorderQueue: (ids: string[]) => Promise<unknown>;
+      clearTerminalHistory: () => Promise<unknown>;
+      setHistoryRetention: (days: number) => Promise<unknown>;
       resume: (id: string) => Promise<unknown>;
       cancel: (id: string) => Promise<unknown>;
       remove: (id: string) => Promise<unknown>;
@@ -26,6 +31,14 @@ declare global {
       ytdlpUpdate: () => Promise<unknown>;
       ytdlpSetCustomPath: (path: string | null) => Promise<unknown>;
       ytdlpSetCookiesBrowser: (browser: string | null) => Promise<unknown>;
+      dependencyHealth: () => Promise<unknown>;
+      storageCheck: (
+        directory: string,
+        requiredBytes: number | null,
+      ) => Promise<unknown>;
+      clipboardReadUrl: () => Promise<unknown>;
+      clipboardWriteText: (value: string) => Promise<unknown>;
+      setDesktopNotifications: (enabled: boolean) => Promise<unknown>;
       setMaxConcurrent: (n: number) => Promise<unknown>;
       setUseDownloadArchive: (enabled: boolean) => Promise<unknown>;
       setNetworkOptions: (opts: {
@@ -64,6 +77,12 @@ export const api = {
   retry: (id: string) => bridge.retry(id) as Promise<string>,
   pause: (id: string) => bridge.pause(id) as Promise<void>,
   pauseAll: () => bridge.pauseAll() as Promise<void>,
+  reorderQueue: (ids: string[]) =>
+    bridge.reorderQueue(ids) as Promise<string[]>,
+  clearTerminalHistory: () =>
+    bridge.clearTerminalHistory() as Promise<number>,
+  setHistoryRetention: (days: 0 | 30 | 90) =>
+    bridge.setHistoryRetention(days) as Promise<number>,
   resume: (id: string) => bridge.resume(id) as Promise<void>,
   cancel: (id: string) => bridge.cancel(id) as Promise<void>,
   remove: (id: string) => bridge.remove(id) as Promise<void>,
@@ -75,6 +94,15 @@ export const api = {
     bridge.ytdlpSetCustomPath(path) as Promise<YtdlpStatus>,
   ytdlpSetCookiesBrowser: (browser: string | null) =>
     bridge.ytdlpSetCookiesBrowser(browser) as Promise<void>,
+  dependencyHealth: () =>
+    bridge.dependencyHealth() as Promise<DependencyHealth>,
+  storageCheck: (directory: string, requiredBytes: number | null = null) =>
+    bridge.storageCheck(directory, requiredBytes) as Promise<StorageCheck>,
+  clipboardReadUrl: () => bridge.clipboardReadUrl() as Promise<string | null>,
+  clipboardWriteText: (value: string) =>
+    bridge.clipboardWriteText(value) as Promise<void>,
+  setDesktopNotifications: (enabled: boolean) =>
+    bridge.setDesktopNotifications(enabled) as Promise<void>,
   setMaxConcurrent: (n: number) =>
     bridge.setMaxConcurrent(n) as Promise<void>,
   setUseDownloadArchive: (enabled: boolean) =>
@@ -113,6 +141,8 @@ export interface StateEvt {
   state: JobState;
   error: string | null;
   outputFile: string | null;
+  queuePosition: number | null;
+  finishedAt: number | null;
 }
 export interface LogEvt {
   id: string;

@@ -30,9 +30,20 @@
   border-radius: 8px;
   border: none;
   background: var(--accent);
-  color: white;
+  color: var(--accent-contrast);
   font-weight: 600;
   cursor: pointer;
+}
+
+.url-bar-root button.batch-button {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+}
+
+.url-bar-root button.batch-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .url-bar-root button:disabled {
@@ -60,6 +71,25 @@
   color: var(--danger);
   margin: 0.5rem 0 0;
   font-size: 0.9rem;
+}
+
+@media (max-width: 640px) {
+  .url-bar-root .url-bar {
+    flex-wrap: wrap;
+  }
+  .url-bar-root .input-wrap {
+    flex-basis: 100%;
+  }
+  .url-bar-root button {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .url-bar-root .progress-fill {
+    animation: none;
+    width: 100%;
+  }
 }
 
 @keyframes url-bar-probe-slide {

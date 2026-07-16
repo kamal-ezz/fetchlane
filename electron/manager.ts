@@ -24,6 +24,18 @@ const RETRYABLE_FAILURE_PATTERNS = [
   /\bfragment\b.*\b(?:failed|unavailable|error)\b/i,
 ] as const;
 
+const FRIENDLY_NETWORK_FAILURE_PATTERNS = [
+  ...RETRYABLE_FAILURE_PATTERNS,
+  /\b(?:getaddrinfo failed|name or service not known|network error|connection error)\b/i,
+  /\b(?:http|http error)\s*5\d\d\b/i,
+] as const;
+
+const FAILURE_FALLBACK_MAX_LENGTH = 180;
+const FAILURE_FALLBACK_PREFIX = "yt-dlp failed: ";
+const RECENT_STDERR_MAX_LINES = 20;
+const MAX_NETWORK_RETRIES = 100;
+const MAX_CONCURRENT_FRAGMENTS = 16;
+
 export type JobState =
   | "queued"
   | "running"
@@ -51,6 +63,10 @@ export interface JobSpec {
   extraArgs: string[];
   title: string | null;
   playlistItems: string | null;
+  /** Snapshot/overrides for this job; absent on legacy persisted jobs. */
+  networkOptions?: Partial<NetworkOptions> | null;
+  /** Original collection metadata; never used directly as a filesystem path. */
+  collection?: CollectionContext | null;
 }
 
 export interface NetworkOptions {
@@ -58,6 +74,13 @@ export interface NetworkOptions {
   retries: number;
   concurrentFragments: number;
   proxy: string;
+}
+
+export interface CollectionContext {
+  sourceUrl: string;
+  title: string | null;
+  index: number;
+  total: number;
 }
 
 export interface Job {
@@ -178,6 +201,141 @@ interface RunningJob {
 interface AttemptResult {
   exitCode: number | null;
   lastStderrLine: string | null;
+  recentStderrLines: string[];
+}
+
+function normalizedFailureText(lines: readonly (string | null)[]): string {
+  return lines
+    .filter((line): line is string => Boolean(line?.trim()))
+    .map((line) => line.replace(/\u001b\[[0-?]*[ -\/]*[@-~]/g, ""))
+    .join("\n")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function conciseFailureFallback(line: string | null): string {
+  const cleaned = (line ?? "")
+    .replace(/\u001b\[[0-?]*[ -\/]*[@-~]/g, "")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+    .replace(/^\s*(?:error\s*:\s*)+/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "yt-dlp exited with non-zero status";
+  const maxDetailLength =
+    FAILURE_FALLBACK_MAX_LENGTH - FAILURE_FALLBACK_PREFIX.length;
+  const shortened =
+    cleaned.length > maxDetailLength
+      ? `${cleaned.slice(0, maxDetailLength - 3).trimEnd()}...`
+      : cleaned;
+  return `${FAILURE_FALLBACK_PREFIX}${shortened}`;
+}
+
+/**
+ * Turn yt-dlp's recent stderr into a short message suitable for Job.error.
+ * The stderr itself remains in Job.logTail; this helper only returns UI text.
+ */
+export function classifyDownloadFailure(
+  lastStderrLine: string | null,
+  recentStderrLines: readonly string[] = [],
+  exitCode: number | null = 1,
+): string {
+  const text = normalizedFailureText([
+    ...recentStderrLines.slice(-RECENT_STDERR_MAX_LINES),
+    lastStderrLine,
+  ]);
+  if (!text) {
+    return exitCode === null
+      ? "The download process stopped unexpectedly. Try again."
+      : "yt-dlp exited with a download error. Try again.";
+  }
+
+  if (
+    /\b(?:ffmpeg|ffprobe)\b/.test(text) ||
+    /\bpost[- ]?processing\b.*\b(?:error|failed|unable|could not)\b/.test(text)
+  ) {
+    return "FFmpeg is required to finish this download. Install FFmpeg and try again.";
+  }
+  if (
+    /\b(?:drm|widevine|fairplay|playready)\b/.test(text) ||
+    /\bencrypted media\b/.test(text)
+  ) {
+    return "This media uses DRM and cannot be downloaded by Fetchlane.";
+  }
+  if (
+    /\b(?:not available|blocked)\b.*\b(?:country|region)\b/.test(text) ||
+    /\b(?:country|region)\b.*\b(?:restriction|restricted|blocked|unavailable)\b/.test(
+      text,
+    ) ||
+    /\bgeo(?:graphical)?(?: restriction|blocked|block)\b/.test(text)
+  ) {
+    return "This video is restricted in your region. Try a permitted region or another video.";
+  }
+  if (
+    /\b(?:private|deleted|removed|terminated)\b/.test(text) ||
+    /\b(?:video|content|page)\b.*\b(?:unavailable|does not exist|no longer available)\b/.test(
+      text,
+    ) ||
+    /\b(?:unavailable|does not exist|no longer available)\b.*\b(?:video|content|page)\b/.test(
+      text,
+    )
+  ) {
+    return "This video is private, unavailable, or deleted. Verify the URL and access permissions.";
+  }
+  if (
+    /\b(?:login|log in|sign in|authentication|authenticated|cookies?)\b/.test(
+      text,
+    ) ||
+    /\b(?:members?[- ]only|age[- ]restricted|confirm your age)\b/.test(text)
+  ) {
+    return "This download needs login cookies. Sign in and configure browser cookies, then try again.";
+  }
+  if (
+    /\b(?:captcha|cloudflare|forbidden|access denied|too many requests|rate[- ]?limit(?:ed)?|automated requests?|unusual traffic|bot detection)\b/.test(
+      text,
+    ) ||
+    /\bhttp(?: error)?\s*403\b/.test(text) ||
+    /\bhttp(?: error)?\s*429\b/.test(text)
+  ) {
+    return "The site is rate-limiting or blocking automated access. Try again later or use login cookies.";
+  }
+  if (
+    /\b(?:no space left on device|disk full|not enough (?:free )?space|quota exceeded|errno\s*28)\b/.test(
+      text,
+    )
+  ) {
+    return "There is not enough disk space to save this download. Free space and try again.";
+  }
+  if (
+    /\b(?:permission denied|read-only file system|file name too long|no such file or directory)\b/.test(
+      text,
+    ) ||
+    /\b(?:cannot|could not|failed|unable)\s+(?:to\s+)?(?:open|write|save)\b.*\b(?:file|path|directory|destination|output)\b/.test(
+      text,
+    ) ||
+    /\b(?:file|path|directory|destination|output)\b.*\b(?:cannot|could not|failed|unable)\s+(?:to\s+)?(?:open|write|save)\b/.test(
+      text,
+    )
+  ) {
+    return "Cannot save the download. Check that the destination exists and is writable, then try again.";
+  }
+  if (FRIENDLY_NETWORK_FAILURE_PATTERNS.some((pattern) => pattern.test(text))) {
+    return "A temporary network problem interrupted the download. Check your connection and try again.";
+  }
+  if (
+    /\b(?:unsupported url|no suitable extractor|not a valid url|extractor.*(?:not found|unsupported))\b/.test(
+      text,
+    ) ||
+    /\b(?:requested|selected) format\b.*\bnot available\b/.test(text) ||
+    /\bno (?:video|audio) formats? found\b/.test(text) ||
+    /\bformat\b.*\bnot available\b/.test(text)
+  ) {
+    return "This URL or format is not supported. Try another URL or choose a different format.";
+  }
+  return conciseFailureFallback(
+    lastStderrLine ?? recentStderrLines[recentStderrLines.length - 1] ?? null,
+  );
 }
 
 export function automaticRetryAttempts(retries: number): number {
@@ -265,18 +423,29 @@ export class Manager {
   }
 
   setNetworkOptions(opts: Partial<NetworkOptions>): void {
+    const retries = opts.retries;
+    const concurrentFragments = opts.concurrentFragments;
     this.network = {
-      rateLimit: opts.rateLimit ?? this.network.rateLimit,
+      rateLimit:
+        typeof opts.rateLimit === "string"
+          ? opts.rateLimit.trim()
+          : this.network.rateLimit,
       retries:
-        typeof opts.retries === "number" && opts.retries >= 0
-          ? Math.floor(opts.retries)
+        typeof retries === "number" &&
+        Number.isInteger(retries) &&
+        retries >= 0 &&
+        retries <= MAX_NETWORK_RETRIES
+          ? retries
           : this.network.retries,
       concurrentFragments:
-        typeof opts.concurrentFragments === "number" &&
-        opts.concurrentFragments >= 1
-          ? Math.floor(opts.concurrentFragments)
+        typeof concurrentFragments === "number" &&
+        Number.isInteger(concurrentFragments) &&
+        concurrentFragments >= 1 &&
+        concurrentFragments <= MAX_CONCURRENT_FRAGMENTS
+          ? concurrentFragments
           : this.network.concurrentFragments,
-      proxy: opts.proxy ?? this.network.proxy,
+      proxy:
+        typeof opts.proxy === "string" ? opts.proxy.trim() : this.network.proxy,
     };
   }
 
@@ -290,11 +459,67 @@ export class Manager {
     this.tick();
   }
 
+  /** Start jobs restored from the persisted queue after startup configuration is applied. */
+  start(): void {
+    this.tick();
+  }
+
   listJobs(): Job[] {
     return [...this.jobs.values()];
   }
 
   queuedIds(): string[] {
+    return [...this.queue];
+  }
+
+  /**
+   * Replace the queued order after validating it is a permutation of the
+   * currently queued jobs. The DB update is transactional, so the returned
+   * order is the same order persisted by the manager.
+   */
+  reorderQueue(ids: string[]): string[] {
+    if (!Array.isArray(ids)) throw new Error("Queue order must be an array");
+    if (ids.some((id) => typeof id !== "string")) {
+      throw new Error("Queue order must contain job ids");
+    }
+
+    const current = this.queue;
+    const currentSet = new Set(current);
+    const requestedSet = new Set(ids);
+    const isExactPermutation =
+      ids.length === current.length &&
+      requestedSet.size === ids.length &&
+      requestedSet.size === currentSet.size &&
+      ids.every((id) => currentSet.has(id));
+    if (!isExactPermutation) {
+      throw new Error("Queue order must contain exactly the currently queued jobs");
+    }
+
+    const persistedDb = this.db as
+      | (JobsDb & { setQueueOrder?: (orderedIds: string[]) => void })
+      | null;
+    if (persistedDb?.setQueueOrder) {
+      persistedDb.setQueueOrder([...ids]);
+    }
+
+    this.queue = [...ids];
+    const queued = new Set(this.queue);
+    const changed: Job[] = [];
+    for (const job of this.jobs.values()) {
+      const nextPosition = queued.has(job.id)
+        ? this.queue.indexOf(job.id)
+        : null;
+      if (job.queuePosition === nextPosition) continue;
+      job.queuePosition = nextPosition;
+      changed.push(job);
+    }
+    // Keep renderer state in sync when a future IPC caller reorders jobs.
+    for (const job of changed) this.emitState(job.id, job.state, job.error);
+    if (this.db && !persistedDb?.setQueueOrder) {
+      // Test doubles and older embedders may not provide the transactional
+      // helper. The real JobsDb always takes the atomic path above.
+      this.persistQueuePositions();
+    }
     return [...this.queue];
   }
 
@@ -325,7 +550,7 @@ export class Manager {
     this.persistQueuePositions();
     this.db?.upsert(job);
     this.emitState(job.id, "queued", null);
-    this.tick();
+    setImmediate(() => this.tick());
     return job.id;
   }
 
@@ -422,6 +647,38 @@ export class Manager {
     this.db?.delete(id);
   }
 
+  clearTerminalHistory(): number {
+    const terminalIds = [...this.jobs.values()]
+      .filter((job) => isTerminal(job.state))
+      .map((job) => job.id);
+    const historyDb = this.db as
+      | (JobsDb & { deleteTerminalJobs?: () => number })
+      | null;
+    historyDb?.deleteTerminalJobs?.();
+    for (const id of terminalIds) this.jobs.delete(id);
+    return terminalIds.length;
+  }
+
+  pruneTerminalHistory(cutoffMs: number): number {
+    if (!Number.isFinite(cutoffMs)) {
+      throw new Error("cutoffMs must be a finite number");
+    }
+    const terminalIds = [...this.jobs.values()]
+      .filter(
+        (job) =>
+          isTerminal(job.state) &&
+          job.finishedAt !== null &&
+          job.finishedAt < cutoffMs,
+      )
+      .map((job) => job.id);
+    const historyDb = this.db as
+      | (JobsDb & { deleteTerminalJobsBefore?: (cutoff: number) => number })
+      | null;
+    historyDb?.deleteTerminalJobsBefore?.(cutoffMs);
+    for (const id of terminalIds) this.jobs.delete(id);
+    return terminalIds.length;
+  }
+
   retry(id: string): string {
     const job = this.jobs.get(id);
     if (!job) throw new Error("Job not found");
@@ -479,18 +736,21 @@ export class Manager {
     };
     this.running.set(id, rj);
     this.setJobState(id, "running", null);
-    const retryLimit = automaticRetryAttempts(this.network.retries);
+    // Resolve once per job so a settings change cannot alter a retry already
+    // in progress. Legacy specs without networkOptions use current globals.
+    const jobNetwork = this.networkForSpec(job.spec);
+    const retryLimit = automaticRetryAttempts(jobNetwork.retries);
 
     let finalState: JobState = "failed";
     let err: string | null = "yt-dlp exited with non-zero status";
+    let lastFailureLine: string | null = null;
+    let recentFailureLines: string[] = [];
+    let lastExitCode: number | null = 1;
     try {
       for (let attempt = 0; ; attempt++) {
         rj.attempt = attempt + 1;
-        const { exitCode, lastStderrLine } = await this.runAttempt(
-          id,
-          binPath,
-          rj,
-        );
+        const { exitCode, lastStderrLine, recentStderrLines } =
+          await this.runAttempt(id, binPath, rj, jobNetwork);
         if (rj.cancelRequested) {
           finalState = "cancelled";
           err = null;
@@ -506,7 +766,9 @@ export class Manager {
           err = null;
           break;
         }
-        err = lastStderrLine ?? "yt-dlp exited with non-zero status";
+        lastFailureLine = lastStderrLine;
+        recentFailureLines = recentStderrLines;
+        lastExitCode = exitCode;
         const retryReason =
           attempt < retryLimit
             ? retryableFailureReason(exitCode, lastStderrLine, job.logTail)
@@ -529,10 +791,20 @@ export class Manager {
     } finally {
       this.running.delete(id);
     }
+    if (finalState === "failed") {
+      err = classifyDownloadFailure(
+        lastFailureLine,
+        recentFailureLines,
+        lastExitCode,
+      );
+    }
     this.setJobState(id, finalState, err);
   }
 
-  private buildArgs(spec: JobSpec): string[] {
+  private buildArgs(
+    spec: JobSpec,
+    network: NetworkOptions = this.networkForSpec(spec),
+  ): string[] {
     const args: string[] = [
       "--newline",
       "--no-colors",
@@ -552,16 +824,16 @@ export class Manager {
     if (this.useDownloadArchive && this.downloadArchivePath) {
       args.push("--download-archive", this.downloadArchivePath);
     }
-    if (this.network.rateLimit.trim()) {
-      args.push("--limit-rate", this.network.rateLimit.trim());
+    if (network.rateLimit.trim()) {
+      args.push("--limit-rate", network.rateLimit.trim());
     }
-    if (this.network.proxy.trim()) {
-      args.push("--proxy", this.network.proxy.trim());
+    if (network.proxy.trim()) {
+      args.push("--proxy", network.proxy.trim());
     }
-    args.push("--retries", String(this.network.retries));
-    args.push("--fragment-retries", String(this.network.retries));
-    if (this.network.concurrentFragments > 1) {
-      args.push("-N", String(this.network.concurrentFragments));
+    args.push("--retries", String(network.retries));
+    args.push("--fragment-retries", String(network.retries));
+    if (network.concurrentFragments > 1) {
+      args.push("-N", String(network.concurrentFragments));
     }
     for (const a of spec.extraArgs) args.push(a);
     args.push(spec.url);
@@ -572,10 +844,17 @@ export class Manager {
     id: string,
     binPath: string,
     rj: RunningJob,
+    network: NetworkOptions = this.network,
   ): Promise<AttemptResult> {
     const job = this.jobs.get(id);
-    if (!job) return { exitCode: null, lastStderrLine: "Job not found" };
-    const proc = spawn(binPath, this.buildArgs(job.spec), {
+    if (!job) {
+      return {
+        exitCode: null,
+        lastStderrLine: "Job not found",
+        recentStderrLines: ["Job not found"],
+      };
+    }
+    const proc = spawn(binPath, this.buildArgs(job.spec, network), {
       stdio: ["ignore", "pipe", "pipe"],
     });
     rj.proc = proc;
@@ -583,6 +862,16 @@ export class Manager {
     let stdoutBuf = "";
     let stderrBuf = "";
     let lastStderrLine: string | null = null;
+    const recentStderrLines: string[] = [];
+    const rememberStderr = (line: string): void => {
+      recentStderrLines.push(line);
+      if (recentStderrLines.length > RECENT_STDERR_MAX_LINES) {
+        recentStderrLines.splice(
+          0,
+          recentStderrLines.length - RECENT_STDERR_MAX_LINES,
+        );
+      }
+    };
     proc.stdout!.on("data", (chunk: Buffer) => {
       stdoutBuf += chunk.toString();
       const lines = stdoutBuf.split("\n");
@@ -597,6 +886,7 @@ export class Manager {
         const normalized = this.handleLine(id, line);
         if (normalized && !parseProgressLine(normalized)) {
           lastStderrLine = normalized;
+          rememberStderr(normalized);
         }
       }
     });
@@ -611,9 +901,10 @@ export class Manager {
       const normalized = this.handleLine(id, stderrBuf);
       if (normalized && !parseProgressLine(normalized)) {
         lastStderrLine = normalized;
+        rememberStderr(normalized);
       }
     }
-    return { exitCode, lastStderrLine };
+    return { exitCode, lastStderrLine, recentStderrLines };
   }
 
   private waitForRetryDelay(rj: RunningJob, delayMs: number): Promise<boolean> {
@@ -681,8 +972,39 @@ export class Manager {
     this.emitState(id, state, error);
   }
 
+  private networkForSpec(spec: JobSpec): NetworkOptions {
+    const overrides = spec.networkOptions;
+    const retries = overrides?.retries;
+    const concurrentFragments = overrides?.concurrentFragments;
+    return {
+      rateLimit:
+        typeof overrides?.rateLimit === "string"
+          ? overrides.rateLimit.trim()
+          : this.network.rateLimit,
+      retries:
+        typeof retries === "number" &&
+        Number.isInteger(retries) &&
+        retries >= 0 &&
+        retries <= MAX_NETWORK_RETRIES
+          ? retries
+          : this.network.retries,
+      concurrentFragments:
+        typeof concurrentFragments === "number" &&
+        Number.isInteger(concurrentFragments) &&
+        concurrentFragments >= 1 &&
+        concurrentFragments <= MAX_CONCURRENT_FRAGMENTS
+          ? concurrentFragments
+          : this.network.concurrentFragments,
+      proxy:
+        typeof overrides?.proxy === "string"
+          ? overrides.proxy.trim()
+          : this.network.proxy,
+    };
+  }
+
   private persistQueuePositions(): void {
     const queued = new Set(this.queue);
+    const changed: Job[] = [];
     for (const job of this.jobs.values()) {
       const nextPosition = queued.has(job.id)
         ? this.queue.indexOf(job.id)
@@ -690,7 +1012,9 @@ export class Manager {
       if (job.queuePosition === nextPosition) continue;
       job.queuePosition = nextPosition;
       this.db?.upsert(job);
+      changed.push(job);
     }
+    for (const job of changed) this.emitState(job.id, job.state, job.error);
   }
 
   private emitState(id: string, state: JobState, error: string | null): void {
@@ -700,6 +1024,8 @@ export class Manager {
       state,
       error,
       outputFile: job?.outputFile ?? null,
+      queuePosition: job?.queuePosition ?? null,
+      finishedAt: job?.finishedAt ?? null,
     });
   }
 }

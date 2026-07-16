@@ -1,6 +1,14 @@
 import { useSyncExternalStore } from "react";
 import { api, events } from "./api";
-import type { Job, Preset, Settings, JobSpec, YtdlpStatus } from "./types";
+import type {
+  DependencyHealth,
+  Job,
+  Preset,
+  Settings,
+  JobSpec,
+  StorageCheck,
+  YtdlpStatus,
+} from "./types";
 
 export interface Store<T> {
   getSnapshot(): T;
@@ -49,6 +57,43 @@ export const ytdlpStatus = createStore<YtdlpStatus>({
   checkedAt: null,
 });
 
+export const ffmpegHealth = createStore<DependencyHealth>({
+  name: "ffmpeg",
+  status: "checking",
+  phase: "checking",
+  version: null,
+  path: null,
+  message: "Checking FFmpeg…",
+  installationGuidance: "",
+  error: null,
+});
+
+export async function refreshDependencyHealth(): Promise<DependencyHealth> {
+  const previous = ffmpegHealth.getSnapshot();
+  ffmpegHealth.set({
+    ...previous,
+    status: "checking",
+    phase: "checking",
+    message: "Checking FFmpeg…",
+    error: null,
+  });
+  try {
+    const next = await api.dependencyHealth();
+    ffmpegHealth.set(next);
+    return next;
+  } catch (error) {
+    const next: DependencyHealth = {
+      ...previous,
+      status: "error",
+      phase: "error",
+      message: "Fetchlane could not check FFmpeg.",
+      error: error instanceof Error ? error.message : String(error),
+    };
+    ffmpegHealth.set(next);
+    return next;
+  }
+}
+
 // ──────────── Jobs ────────────
 export const jobs = createStore<Map<string, Job>>(new Map());
 
@@ -85,20 +130,24 @@ async function initializeJobs(): Promise<void> {
     );
 
     unlisten.push(
-      await events.onState(({ id, state, error, outputFile }) => {
-        jobs.update((m) => {
-          const j = m.get(id);
-          if (!j) return m;
-          const next = new Map(m);
-          next.set(id, {
-            ...j,
-            state,
-            error,
-            outputFile: outputFile || j.outputFile,
+      await events.onState(
+        ({ id, state, error, outputFile, queuePosition, finishedAt }) => {
+          jobs.update((m) => {
+            const j = m.get(id);
+            if (!j) return m;
+            const next = new Map(m);
+            next.set(id, {
+              ...j,
+              state,
+              error,
+              outputFile: outputFile || j.outputFile,
+              queuePosition,
+              finishedAt,
+            });
+            return next;
           });
-          return next;
-        });
-      }),
+        },
+      ),
     );
 
     unlisten.push(
@@ -159,13 +208,103 @@ export async function removeJob(id: string) {
   });
 }
 
-export async function enqueueJob(spec: JobSpec) {
-  const id = await api.enqueue(spec);
-  addQueuedJob(id, spec);
+export async function reorderJobs(ids: string[]): Promise<string[]> {
+  const orderedIds = await api.reorderQueue(ids);
+  const positions = new Map(orderedIds.map((id, index) => [id, index]));
+  jobs.update((current) => {
+    const next = new Map(current);
+    for (const [id, position] of positions) {
+      const job = next.get(id);
+      if (job) next.set(id, { ...job, queuePosition: position });
+    }
+    return next;
+  });
+  return orderedIds;
+}
+
+export async function clearTerminalHistory(): Promise<number> {
+  const removed = await api.clearTerminalHistory();
+  jobs.update((current) => {
+    const next = new Map(current);
+    for (const [id, job] of next) {
+      if (["completed", "failed", "cancelled"].includes(job.state)) {
+        next.delete(id);
+      }
+    }
+    return next;
+  });
+  return removed;
+}
+
+async function applyHistoryRetention(days: 0 | 30 | 90): Promise<void> {
+  await api.setHistoryRetention(days);
+  if (days === 0) return;
+  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+  jobs.update((current) => {
+    const next = new Map(current);
+    for (const [id, job] of next) {
+      if (
+        ["completed", "failed", "cancelled"].includes(job.state) &&
+        job.finishedAt !== null &&
+        job.finishedAt < cutoff
+      ) {
+        next.delete(id);
+      }
+    }
+    return next;
+  });
+}
+
+const STORAGE_CHECK_TTL_MS = 5_000;
+const storageCheckCache = new Map<
+  string,
+  { checkedAt: number; result: StorageCheck }
+>();
+
+export async function checkJobStorage(
+  outputDir: string,
+  requiredBytes: number | null = null,
+): Promise<StorageCheck> {
+  const cacheKey = `${outputDir}\0${requiredBytes ?? "unknown"}`;
+  const cached = storageCheckCache.get(cacheKey);
+  if (cached && Date.now() - cached.checkedAt < STORAGE_CHECK_TTL_MS) {
+    return cached.result;
+  }
+  const result = await api.storageCheck(outputDir, requiredBytes);
+  if (result.status !== "error") {
+    storageCheckCache.set(cacheKey, { checkedAt: Date.now(), result });
+  } else {
+    storageCheckCache.delete(cacheKey);
+  }
+  return result;
+}
+
+export async function enqueueJob(
+  spec: JobSpec,
+  requiredBytes: number | null = null,
+) {
+  const storage = await checkJobStorage(spec.outputDir, requiredBytes);
+  if (storage.status === "error") throw new Error(storage.message);
+  const currentSettings = settings.getSnapshot();
+  const resolvedSpec: JobSpec = {
+    ...spec,
+    networkOptions: {
+      rateLimit: currentSettings.rateLimit,
+      retries: currentSettings.retries,
+      concurrentFragments: currentSettings.concurrentFragments,
+      proxy: currentSettings.proxy,
+      ...(spec.networkOptions ?? {}),
+    },
+    collection: spec.collection ?? null,
+  };
+  const id = await api.enqueue(resolvedSpec);
+  addQueuedJob(id, resolvedSpec);
   return id;
 }
 
 export async function retryJob(job: Job) {
+  const storage = await checkJobStorage(job.spec.outputDir);
+  if (storage.status === "error") throw new Error(storage.message);
   const id = await api.retry(job.id);
   addQueuedJob(id, { ...job.spec, extraArgs: [...job.spec.extraArgs] });
   return id;
@@ -174,6 +313,9 @@ export async function retryJob(job: Job) {
 function addQueuedJob(id: string, spec: JobSpec) {
   jobs.update((m) => {
     const next = new Map(m);
+    const queuePosition = [...m.values()].filter(
+      (job) => job.state === "queued" && job.queuePosition !== null,
+    ).length;
     next.set(id, {
       id,
       spec,
@@ -189,7 +331,7 @@ function addQueuedJob(id: string, spec: JobSpec) {
       error: null,
       logTail: [],
       outputFile: null,
-      queuePosition: null,
+      queuePosition,
       createdAt: Date.now(),
       finishedAt: null,
     });
@@ -315,6 +457,9 @@ export const settings = createStore<Settings>({
   retries: 10,
   concurrentFragments: 1,
   proxy: "",
+  desktopNotifications: true,
+  detectClipboardUrls: false,
+  historyRetentionDays: 0,
 });
 
 export const presets = createStore<Preset[]>(DEFAULT_PRESETS);
@@ -349,6 +494,12 @@ export async function initSettings() {
     retries: stored?.retries ?? 10,
     concurrentFragments: stored?.concurrentFragments ?? 1,
     proxy: stored?.proxy ?? "",
+    desktopNotifications: stored?.desktopNotifications ?? true,
+    detectClipboardUrls: stored?.detectClipboardUrls ?? false,
+    historyRetentionDays:
+      stored?.historyRetentionDays === 30 || stored?.historyRetentionDays === 90
+        ? stored.historyRetentionDays
+        : 0,
   });
 
   let storedPresets = await api.presetsLoad<Preset[]>();
@@ -388,6 +539,8 @@ export async function saveSettings(next: Settings) {
   await api.ytdlpSetCookiesBrowser(next.cookiesFromBrowser);
   await api.setMaxConcurrent(next.maxConcurrent);
   await api.setUseDownloadArchive(next.useDownloadArchive);
+  await api.setDesktopNotifications(next.desktopNotifications);
+  await applyHistoryRetention(next.historyRetentionDays);
   await api.setNetworkOptions({
     rateLimit: next.rateLimit,
     retries: next.retries,

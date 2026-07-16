@@ -6,10 +6,19 @@ TypeScript.
 ## Features
 
 - Probe videos and playlists before downloading.
-- Queue downloads with configurable concurrency.
+- Batch-import multiple URLs with one preset.
+- Queue downloads with configurable concurrency, drag reordering, and searchable history.
+- Validate output folders and available disk space before queueing.
 - Use presets for video, audio, subtitles, SponsorBlock, and post-processing.
+- Remember recently used presets per site and group playlists with explicit folder and indexed file templates.
+- Keep a separate, filterable History view with retention controls and “download again” options.
+- Snapshot network behavior per job so later Settings changes do not alter queued work.
 - Persist settings, window state, and terminal job history in SQLite.
+- Recover interrupted and queued downloads after an app restart.
 - Manage a verified `yt-dlp` binary automatically, or point to a custom one.
+- Detect FFmpeg availability and provide platform-specific setup guidance.
+- Turn common download failures into actionable messages with copyable diagnostics.
+- Integrate with native notifications, clipboard URL suggestions, and tray controls.
 - Pass browser cookies, proxy settings, retry settings, rate limits, download
   archives, and concurrent fragment options through to `yt-dlp`.
 
@@ -48,6 +57,11 @@ pnpm dist
 ```
 
 Build outputs are written to `dist-release/`.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for the security model and private reporting
+instructions.
 
 ## Data And Privacy
 

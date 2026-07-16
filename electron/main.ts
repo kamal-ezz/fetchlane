@@ -1,7 +1,7 @@
 import {
   app,
   BrowserWindow,
-  ipcMain,
+  ipcMain as unsafeIpcMain,
   dialog,
   Menu,
   nativeImage,
@@ -11,6 +11,8 @@ import {
   net,
   OpenDialogOptions,
   Tray,
+  Notification,
+  clipboard,
 } from "electron";
 
 protocol.registerSchemesAsPrivileged([
@@ -21,17 +23,30 @@ protocol.registerSchemesAsPrivileged([
 // a fatal GTK version conflict on Linux (Electron 34+, Chromium 134+).
 if (process.platform === "linux") {
   app.commandLine.appendSwitch("gtk-version", "3");
+  // Fetchlane has no GPU-heavy views. Software rendering avoids recurring
+  // Chromium vsync/GPU-process crashes seen with some Wayland and Mesa setups.
+  app.disableHardwareAcceleration();
 }
 import * as path from "path";
+import { promises as fs } from "fs";
+import { pathToFileURL } from "url";
 import { Manager } from "./manager";
 import { YtdlpBin, YtdlpStatus } from "./ytdlp";
 import { JobsDb } from "./db";
+import { checkFfmpegDependency } from "./dependencies";
+import { extractClipboardUrl, notificationForJob } from "./desktop";
+import { checkOutputStorage } from "./storage";
 import { ExtractionPipeline } from "./extract/pipeline";
 import { YtdlpProbeBackend } from "./extract/backends/ytdlp";
 import { GenericProbeBackend } from "./extract/backends/generic";
 import { AjaxEmbedProbeBackend } from "./extract/backends/ajax-embed";
 import { BrowserProbeBackend } from "./extract/backends/browser";
 import { AdapterRegistryBackend, registeredSiteAdapters } from "./extract/adapters";
+import {
+  isPathInside,
+  isTrustedRendererUrl,
+  resolveAppProtocolPath,
+} from "./security";
 import {
   asBrowser,
   asId,
@@ -43,6 +58,7 @@ import {
 } from "./validation";
 
 const isDev = process.env.NODE_ENV === "development";
+const DEV_ORIGIN = "http://localhost:1420";
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -52,6 +68,7 @@ let extractionPipeline: ExtractionPipeline;
 let db: JobsDb | null = null;
 let quitAllowed = false;
 let quitCheckInProgress = false;
+let desktopNotificationsEnabled = true;
 let ytdlpStatus: YtdlpStatus = {
   info: null,
   phase: "idle",
@@ -82,6 +99,54 @@ interface PersistedSettings {
   retries?: number;
   concurrentFragments?: number;
   proxy?: string;
+  desktopNotifications?: boolean;
+  detectClipboardUrls?: boolean;
+  historyRetentionDays?: number;
+}
+
+function isTrustedIpcSender(event: Electron.IpcMainInvokeEvent): boolean {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  if (event.sender !== mainWindow.webContents) return false;
+
+  const frame = event.senderFrame;
+  return !!frame &&
+    !frame.isDestroyed() &&
+    frame === mainWindow.webContents.mainFrame &&
+    isTrustedRendererUrl(frame.url, isDev ? DEV_ORIGIN : null);
+}
+
+const ipcMain = {
+  handle(
+    channel: string,
+    listener: Parameters<typeof unsafeIpcMain.handle>[1],
+  ): void {
+    unsafeIpcMain.handle(channel, (event, ...args) => {
+      if (!isTrustedIpcSender(event)) {
+        throw new Error("IPC request rejected: untrusted renderer");
+      }
+      return listener(event, ...args);
+    });
+  },
+};
+
+function denySessionPermissions(targetSession: Electron.Session): void {
+  targetSession.setPermissionCheckHandler(() => false);
+  targetSession.setPermissionRequestHandler((_contents, _permission, callback) => {
+    callback(false);
+  });
+  targetSession.setDevicePermissionHandler(() => false);
+}
+
+function appNotFoundResponse(): Response {
+  return new Response("Not found", {
+    status: 404,
+    headers: {
+      "cache-control": "no-store",
+      "content-security-policy": "default-src 'none'",
+      "content-type": "text/plain; charset=utf-8",
+      "x-content-type-options": "nosniff",
+    },
+  });
 }
 
 function boundsOnScreen(x: number, y: number, w: number, h: number): boolean {
@@ -124,11 +189,32 @@ function createWindow() {
     backgroundColor: "#1a1a1d",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
+      sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      webviewTag: false,
+      webSecurity: true,
     },
   });
   if (stored?.maximized) mainWindow.maximize();
+
+  const contents = mainWindow.webContents;
+  denySessionPermissions(contents.session);
+  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  contents.on("will-attach-webview", (event) => event.preventDefault());
+  contents.on("will-navigate", (event) => {
+    if (!isTrustedRendererUrl(event.url, isDev ? DEV_ORIGIN : null)) {
+      event.preventDefault();
+    }
+  });
+  contents.on("will-redirect", (event) => {
+    if (
+      event.isMainFrame &&
+      !isTrustedRendererUrl(event.url, isDev ? DEV_ORIGIN : null)
+    ) {
+      event.preventDefault();
+    }
+  });
 
   let persistTimer: NodeJS.Timeout | null = null;
   const flushBounds = () => {
@@ -163,9 +249,8 @@ function createWindow() {
   });
 
   if (isDev) {
-    const DEV_URL = "http://localhost:1420";
     let retries = 0;
-    const tryLoad = () => mainWindow?.loadURL(DEV_URL).catch(() => {});
+    const tryLoad = () => mainWindow?.loadURL(DEV_ORIGIN).catch(() => {});
     mainWindow.webContents.on("did-fail-load", (_e, code) => {
       if (code === -102 /* ERR_CONNECTION_REFUSED */ && retries++ < 30) {
         setTimeout(tryLoad, 1000);
@@ -187,6 +272,34 @@ function safeEmit(channel: string, data: unknown) {
   }
 }
 
+function emitManagerEvent(channel: string, data: unknown) {
+  safeEmit(channel, data);
+  if (channel === "job://state") updateTrayMenu();
+  if (
+    channel !== "job://state" ||
+    !desktopNotificationsEnabled ||
+    !Notification.isSupported() ||
+    !data ||
+    typeof data !== "object"
+  ) {
+    return;
+  }
+  const event = data as { id?: unknown; state?: unknown };
+  if (typeof event.id !== "string") return;
+  if (event.state !== "completed" && event.state !== "failed") return;
+  const job = manager?.listJobs().find((candidate) => candidate.id === event.id);
+  if (!job) return;
+  const content = notificationForJob(job);
+  if (!content) return;
+  const notification = new Notification({
+    title: content.title,
+    body: content.body.slice(0, 300),
+    icon: path.join(__dirname, "..", "build-resources", "icon.png"),
+  });
+  notification.on("click", showMainWindow);
+  notification.show();
+}
+
 function showMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     createWindow();
@@ -203,11 +316,49 @@ function createTray() {
     .createFromPath(path.join(__dirname, "..", "build-resources", "icon.png"))
     .resize({ width: 18, height: 18 });
   tray = new Tray(icon);
-  tray.setToolTip("Fetchlane");
   tray.on("click", showMainWindow);
+  updateTrayMenu();
+}
+
+function updateTrayMenu() {
+  if (!tray) return;
+  const currentJobs = manager?.listJobs() ?? [];
+  const pausable = currentJobs.filter((job) =>
+    job.state === "running" || job.state === "queued"
+  ).length;
+  const paused = currentJobs.filter((job) => job.state === "paused").length;
+  const status = pausable || paused
+    ? `${pausable} active · ${paused} paused`
+    : "No active downloads";
+
+  tray.setToolTip(
+    pausable > 0
+      ? `Fetchlane — ${pausable} active download${pausable === 1 ? "" : "s"}`
+      : "Fetchlane",
+  );
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: "Show Fetchlane", click: showMainWindow },
+      { label: status, enabled: false },
+      { type: "separator" },
+      {
+        label: "Pause all downloads",
+        enabled: pausable > 0,
+        click: () => manager?.pauseAll(),
+      },
+      {
+        label: "Resume paused downloads",
+        enabled: paused > 0,
+        click: () => {
+          for (const job of manager?.listJobs() ?? []) {
+            if (job.state === "paused") manager.resume(job.id);
+          }
+        },
+      },
+      {
+        label: "Open System Downloads Folder",
+        click: () => void shell.openPath(app.getPath("downloads")),
+      },
       { type: "separator" },
       { label: "Quit", click: () => void requestQuitWithDownloadCheck("app-quit") },
     ]),
@@ -373,6 +524,7 @@ app.whenReady().then(() => {
     db = null;
   }
   const persisted = db?.kvGet<PersistedSettings>("settings") ?? null;
+  desktopNotificationsEnabled = persisted?.desktopNotifications ?? true;
   const initialMax =
     typeof persisted?.maxConcurrent === "number" && persisted.maxConcurrent >= 1
       ? Math.floor(persisted.maxConcurrent)
@@ -381,7 +533,7 @@ app.whenReady().then(() => {
   if (persisted?.cookiesFromBrowser) {
     ytdlp.setCookiesFromBrowser(persisted.cookiesFromBrowser);
   }
-  manager = new Manager(ytdlp, initialMax, safeEmit, db);
+  manager = new Manager(ytdlp, initialMax, emitManagerEvent, db);
   const archivePath = path.join(appDataDir, "download-archive.txt");
   manager.setDownloadArchive(persisted?.useDownloadArchive ?? false, archivePath);
   manager.setNetworkOptions({
@@ -390,6 +542,15 @@ app.whenReady().then(() => {
     concurrentFragments: persisted?.concurrentFragments ?? 1,
     proxy: persisted?.proxy ?? "",
   });
+  if (
+    persisted?.historyRetentionDays === 30 ||
+    persisted?.historyRetentionDays === 90
+  ) {
+    manager.pruneTerminalHistory(
+      Date.now() - persisted.historyRetentionDays * 24 * 60 * 60 * 1000,
+    );
+  }
+  manager.start();
   void loadYtdlpStatus().then(() =>
     checkYtdlpStatus(persisted?.autoUpdateYtdlp ?? true),
   );
@@ -403,6 +564,20 @@ app.whenReady().then(() => {
   ipcMain.handle("retry", (_, id: unknown) => manager.retry(asId(id)));
   ipcMain.handle("pause", (_, id: unknown) => manager.pause(asId(id)));
   ipcMain.handle("pause-all", () => manager.pauseAll());
+  ipcMain.handle("reorder-queue", (_, ids: unknown) => {
+    if (!Array.isArray(ids)) throw new Error("Queue order must be an array");
+    return manager.reorderQueue(ids.map((id) => asId(id)));
+  });
+  ipcMain.handle("clear-terminal-history", () => manager.clearTerminalHistory());
+  ipcMain.handle("set-history-retention", (_, days: unknown) => {
+    if (days !== 0 && days !== 30 && days !== 90) {
+      throw new Error("History retention must be 0, 30, or 90 days");
+    }
+    if (days > 0) {
+      return manager.pruneTerminalHistory(Date.now() - days * 24 * 60 * 60 * 1000);
+    }
+    return 0;
+  });
   ipcMain.handle("resume", (_, id: unknown) => manager.resume(asId(id)));
   ipcMain.handle("cancel", (_, id: unknown) => manager.cancel(asId(id)));
   ipcMain.handle("remove", (_, id: unknown) => manager.remove(asId(id)));
@@ -410,6 +585,35 @@ app.whenReady().then(() => {
   ipcMain.handle("ytdlp-status", () => ytdlpStatus);
   ipcMain.handle("ytdlp-check", () => checkYtdlpStatus(false));
   ipcMain.handle("ytdlp-update", () => applyYtdlpUpdate(false));
+  ipcMain.handle("dependency-health", () => checkFfmpegDependency());
+  ipcMain.handle(
+    "storage-check",
+    (_, directory: unknown, requiredBytes: unknown) => {
+      const required =
+        requiredBytes === null || requiredBytes === undefined
+          ? null
+          : typeof requiredBytes === "number" &&
+              Number.isFinite(requiredBytes) &&
+              requiredBytes >= 0
+            ? requiredBytes
+            : (() => {
+                throw new Error("requiredBytes must be a non-negative number");
+              })();
+      return checkOutputStorage(asPath(directory, "outputDir"), required);
+    },
+  );
+  ipcMain.handle("clipboard-read-url", () =>
+    extractClipboardUrl(clipboard.readText("clipboard")),
+  );
+  ipcMain.handle("clipboard-write-text", (_, value: unknown) => {
+    if (typeof value !== "string" || value.length > 256 * 1024) {
+      throw new Error("Clipboard text must be a string no larger than 256 KiB");
+    }
+    clipboard.writeText(value, "clipboard");
+  });
+  ipcMain.handle("set-desktop-notifications", (_, enabled: unknown) => {
+    desktopNotificationsEnabled = enabled === true;
+  });
   ipcMain.handle("ytdlp-set-custom-path", (_, p: unknown) => {
     const customPath = p === null || p === "" ? null : asPath(p, "customYtdlpPath");
     ytdlp.setCustomPath(customPath);
@@ -468,11 +672,28 @@ app.whenReady().then(() => {
   ipcMain.handle("window-platform", () => process.platform);
 
   if (!isDev) {
-    const buildDir = path.join(__dirname, "..", "build");
-    protocol.handle("app", (request) => {
-      let { pathname } = new URL(request.url);
-      if (pathname === "/") pathname = "/index.html";
-      return net.fetch(`file://${path.join(buildDir, pathname)}`);
+    const buildDir = path.resolve(__dirname, "..", "build");
+    const realBuildDir = fs.realpath(buildDir).catch(() => null);
+    protocol.handle("app", async (request) => {
+      const assetPath = resolveAppProtocolPath(request.url, buildDir);
+      if (!assetPath) return appNotFoundResponse();
+
+      try {
+        const [root, realAssetPath] = await Promise.all([
+          realBuildDir,
+          fs.realpath(assetPath),
+        ]);
+        if (!root || !isPathInside(root, realAssetPath)) {
+          return appNotFoundResponse();
+        }
+        const asset = await fs.stat(realAssetPath);
+        if (!asset.isFile()) return appNotFoundResponse();
+
+        const response = await net.fetch(pathToFileURL(realAssetPath).toString());
+        return response.ok ? response : appNotFoundResponse();
+      } catch {
+        return appNotFoundResponse();
+      }
     });
   }
 
