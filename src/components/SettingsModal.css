@@ -44,9 +44,7 @@
   margin: 0;
 }
 
-.settings-backdrop .sidebar-copy,
 .settings-backdrop .card-head p,
-.settings-backdrop .hero-sub,
 .settings-backdrop .field small,
 .settings-backdrop .hint,
 .settings-backdrop .pp-head p {
@@ -55,8 +53,6 @@
   line-height: 1.45;
 }
 
-.settings-backdrop .status-hero,
-.settings-backdrop .fact-card,
 .settings-backdrop .section-link,
 .settings-backdrop .section-card,
 .settings-backdrop .sub-card,
@@ -66,30 +62,6 @@
   background: transparent;
 }
 
-.settings-backdrop .status-hero {
-  display: grid;
-  gap: 0.35rem;
-  padding: 0.8rem 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-
-.settings-backdrop .status-hero-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.settings-backdrop .hero-kicker {
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.settings-backdrop .hero-pill,
 .settings-backdrop .badge {
   display: inline-flex;
   align-items: center;
@@ -101,16 +73,6 @@
   background: color-mix(in srgb, var(--hover) 60%, transparent);
   color: var(--muted);
   white-space: nowrap;
-}
-
-.settings-backdrop .hero-pill.available {
-  color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 12%, transparent);
-}
-
-.settings-backdrop .hero-pill.error {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
 .settings-backdrop .badge.dependency-ready {
@@ -129,8 +91,7 @@
   background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
-.settings-backdrop .section-nav,
-.settings-backdrop .sidebar-facts {
+.settings-backdrop .section-nav {
   display: grid;
   gap: 0.2rem;
 }
@@ -164,36 +125,6 @@
 
 .settings-backdrop .section-link.active span {
   color: var(--accent);
-}
-
-.settings-backdrop .fact-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.85rem;
-}
-
-.settings-backdrop .fact-card {
-  display: grid;
-  gap: 0.3rem;
-  padding: 0.7rem 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.settings-backdrop .fact-card strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-backdrop .fact-card.compact {
-  padding: 0.7rem 0;
-}
-
-.settings-backdrop .fact-label {
-  color: var(--muted);
-  font-size: 0.76rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
 }
 
 .settings-backdrop .modal {
@@ -250,6 +181,27 @@
 .settings-backdrop .card-head {
   border-bottom: 0;
   padding-bottom: 0;
+}
+
+.settings-backdrop .dependency-row {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.settings-backdrop .dependency-row + .dependency-row {
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--border);
+}
+
+.settings-backdrop .dependency-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.settings-backdrop .dependency-row-name {
+  font-weight: 700;
 }
 
 .settings-backdrop .info-panel {
@@ -599,7 +551,6 @@
   .settings-backdrop .field-grid,
   .settings-backdrop .subsection-grid,
   .settings-backdrop .info-panel,
-  .settings-backdrop .fact-grid,
   .settings-backdrop .check-grid {
     grid-template-columns: 1fr;
   }

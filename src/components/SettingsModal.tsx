@@ -251,31 +251,6 @@ export default function SettingsModal({ onClose }: Props) {
         <div className="sidebar-head">
           <p className="eyebrow ui-eyebrow">Workspace</p>
           <h2 id="settings-title">Settings</h2>
-          <p className="sidebar-copy">
-            Keep Fetchlane pointed at the right tools, tuned for your
-            connection, and ready with reusable presets.
-          </p>
-        </div>
-
-        <div className="status-hero">
-          <div className="status-hero-top">
-            <span className="hero-kicker">yt-dlp</span>
-            <span
-              className={[
-                "hero-pill",
-                $ytdlpStatus.phase === "error" ? "error" : "",
-                $ytdlpStatus.updateAvailable ? "available" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            >
-              {$ytdlpStatus.message ?? "Status unavailable"}
-            </span>
-          </div>
-          <strong>{info?.version ?? "Detecting version..."}</strong>
-          <span className="hero-sub">
-            {info?.source ? `${info.source} binary` : "Waiting for binary info"}
-          </span>
         </div>
 
         <nav className="section-nav" aria-label="Settings sections">
@@ -292,25 +267,6 @@ export default function SettingsModal({ onClose }: Props) {
             </button>
           ))}
         </nav>
-
-        <div className="sidebar-facts">
-          <div className="fact-card">
-            <span className="fact-label">Output folder</span>
-            <strong title={local.outputDir}>
-              {local.outputDir || "Not set"}
-            </strong>
-          </div>
-          <div className="fact-grid">
-            <div className="fact-card compact">
-              <span className="fact-label">Presets</span>
-              <strong>{presetCount}</strong>
-            </div>
-            <div className="fact-card compact">
-              <span className="fact-label">Queue slots</span>
-              <strong>{local.maxConcurrent}</strong>
-            </div>
-          </div>
-        </div>
       </aside>
 
       <div className="modal">
@@ -339,178 +295,145 @@ export default function SettingsModal({ onClose }: Props) {
             <>
               <section className="section-card">
                 <div className="card-head">
-                  <div>
-                    <h4>yt-dlp</h4>
-                    <p>
-                      Check the active binary, switch to a custom path, and
-                      control update behavior.
-                    </p>
-                  </div>
-                  {info && <span className="badge">{info.source}</span>}
+                  <h4>Dependencies</h4>
                 </div>
 
-                {info && (
-                  <div className="info-panel">
-                    <div className="stat">
-                      <span>Current</span>
-                      <strong>{info.version}</strong>
-                    </div>
-                    <div className="stat">
-                      <span>Latest</span>
-                      <strong>{$ytdlpStatus.latestKnown ?? "Unknown"}</strong>
-                    </div>
-                    <div className="stat full">
-                      <span>Binary path</span>
-                      <code>{info.path}</code>
-                    </div>
+                <div className="dependency-row">
+                  <div className="dependency-row-head">
+                    <span className="dependency-row-name">yt-dlp</span>
+                    {info && <span className="badge">{info.source}</span>}
                   </div>
-                )}
 
-                {$ytdlpStatus.error && (
-                  <p className="err">{$ytdlpStatus.error}</p>
-                )}
+                  {info && (
+                    <div className="info-panel">
+                      <div className="stat">
+                        <span>Current</span>
+                        <strong>{info.version}</strong>
+                      </div>
+                      <div className="stat">
+                        <span>Latest</span>
+                        <strong>{$ytdlpStatus.latestKnown ?? "Unknown"}</strong>
+                      </div>
+                      <div className="stat full">
+                        <span>Binary path</span>
+                        <code>{info.path}</code>
+                      </div>
+                    </div>
+                  )}
 
-                <div className="button-row">
-                  <button
-                    type="button"
-                    onClick={checkUpdate}
-                    disabled={busy || $ytdlpStatus.phase === "updating"}
-                  >
-                    {checkLabel}
-                  </button>
-                  <button
-                    type="button"
-                    className="primary btn-primary"
-                    onClick={installUpdate}
-                    disabled={!canInstall}
-                  >
-                    {installLabel}
-                  </button>
-                </div>
+                  {$ytdlpStatus.error && (
+                    <p className="err">{$ytdlpStatus.error}</p>
+                  )}
 
-                {!$ytdlpStatus.updateSupported ? (
-                  <p className="hint">
-                    Custom yt-dlp binaries are visible here, but Fetchlane
-                    will not fetch updates for them.
-                  </p>
-                ) : $ytdlpStatus.updateAvailable ? (
-                  <p className="hint">
-                    An update is ready. Install it now, or let Fetchlane
-                    apply it automatically on launch.
-                  </p>
-                ) : (
-                  <p className="hint">
-                    Fetchlane checks for yt-dlp updates on launch and keeps
-                    the current version visible here.
-                  </p>
-                )}
+                  <div className="button-row">
+                    <button
+                      type="button"
+                      onClick={checkUpdate}
+                      disabled={busy || $ytdlpStatus.phase === "updating"}
+                    >
+                      {checkLabel}
+                    </button>
+                    <button
+                      type="button"
+                      className="primary btn-primary"
+                      onClick={installUpdate}
+                      disabled={!canInstall}
+                    >
+                      {installLabel}
+                    </button>
+                  </div>
 
-                <div className="field-grid">
-                  <label className="field span-2">
-                    <span>Custom binary path</span>
-                    <small>{customPathLabel}</small>
-                    <div className="path-row">
+                  <div className="field-grid">
+                    <label className="field span-2">
+                      <span>Custom binary path</span>
+                      <small>{customPathLabel}</small>
+                      <div className="path-row">
+                        <input
+                          type="text"
+                          placeholder="Leave empty to use the managed or system binary"
+                          value={local.customYtdlpPath ?? ""}
+                          onChange={(e) =>
+                            setLocal((prev) => ({
+                              ...prev,
+                              customYtdlpPath: e.currentTarget.value || null,
+                            }))
+                          }
+                        />
+                        <button type="button" onClick={pickYtdlpPath}>
+                          Browse...
+                        </button>
+                      </div>
+                    </label>
+
+                    <label className="toggle">
+                      <span>Auto-update on launch</span>
                       <input
-                        type="text"
-                        placeholder="Leave empty to use the managed or system binary"
-                        value={local.customYtdlpPath ?? ""}
+                        type="checkbox"
+                        checked={local.autoUpdateYtdlp}
                         onChange={(e) =>
                           setLocal((prev) => ({
                             ...prev,
-                            customYtdlpPath: e.currentTarget.value || null,
+                            autoUpdateYtdlp: e.currentTarget.checked,
                           }))
                         }
                       />
-                      <button type="button" onClick={pickYtdlpPath}>
-                        Browse...
-                      </button>
-                    </div>
-                  </label>
-
-                  <label className="toggle">
-                    <div>
-                      <span>Auto-update on launch</span>
-                      <small>Recommended for the managed binary.</small>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={local.autoUpdateYtdlp}
-                      onChange={(e) =>
-                        setLocal((prev) => ({
-                          ...prev,
-                          autoUpdateYtdlp: e.currentTarget.checked,
-                        }))
-                      }
-                    />
-                  </label>
-                </div>
-              </section>
-
-              <section className="section-card">
-                <div className="card-head">
-                  <div>
-                    <h4>FFmpeg</h4>
-                    <p>
-                      Required for merging separate streams, audio extraction,
-                      conversion, thumbnails, and other post-processing.
-                    </p>
+                    </label>
                   </div>
-                  <span className={`badge dependency-${$ffmpegHealth.status}`}>
-                    {$ffmpegHealth.status}
-                  </span>
                 </div>
 
-                {$ffmpegHealth.status === "ready" ? (
-                  <div className="info-panel">
-                    <div className="stat full">
-                      <span>Detected version</span>
-                      <strong>{$ffmpegHealth.version ?? "FFmpeg"}</strong>
-                    </div>
-                    {$ffmpegHealth.path && (
+                <div className="dependency-row">
+                  <div className="dependency-row-head">
+                    <span className="dependency-row-name">FFmpeg</span>
+                    <span className={`badge dependency-${$ffmpegHealth.status}`}>
+                      {$ffmpegHealth.status}
+                    </span>
+                  </div>
+
+                  {$ffmpegHealth.status === "ready" ? (
+                    <div className="info-panel">
                       <div className="stat full">
-                        <span>Binary path</span>
-                        <code>{$ffmpegHealth.path}</code>
+                        <span>Detected version</span>
+                        <strong>{$ffmpegHealth.version ?? "FFmpeg"}</strong>
                       </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="dependency-guidance" role="status">
-                    <strong>{$ffmpegHealth.message}</strong>
-                    <p>
-                      Basic downloads still work. {$ffmpegHealth.installationGuidance}
-                    </p>
-                    {$ffmpegHealth.error && $ffmpegHealth.status === "error" && (
-                      <code>{$ffmpegHealth.error}</code>
-                    )}
-                  </div>
-                )}
+                      {$ffmpegHealth.path && (
+                        <div className="stat full">
+                          <span>Binary path</span>
+                          <code>{$ffmpegHealth.path}</code>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="dependency-guidance" role="status">
+                      <strong>{$ffmpegHealth.message}</strong>
+                      {$ffmpegHealth.installationGuidance && (
+                        <p>{$ffmpegHealth.installationGuidance}</p>
+                      )}
+                      {$ffmpegHealth.error && $ffmpegHealth.status === "error" && (
+                        <code>{$ffmpegHealth.error}</code>
+                      )}
+                    </div>
+                  )}
 
-                <div className="button-row">
-                  <button
-                    type="button"
-                    onClick={() => void refreshDependencyHealth()}
-                    disabled={$ffmpegHealth.status === "checking"}
-                  >
-                    {$ffmpegHealth.status === "checking" ? "Checking..." : "Check again"}
-                  </button>
+                  <div className="button-row">
+                    <button
+                      type="button"
+                      onClick={() => void refreshDependencyHealth()}
+                      disabled={$ffmpegHealth.status === "checking"}
+                    >
+                      {$ffmpegHealth.status === "checking" ? "Checking..." : "Check again"}
+                    </button>
+                  </div>
                 </div>
               </section>
 
               <section className="section-card">
                 <div className="card-head">
-                  <div>
-                    <h4>Downloads</h4>
-                    <p>
-                      Choose where files go and how aggressively Fetchlane
-                      downloads in parallel.
-                    </p>
-                  </div>
+                  <h4>Preferences</h4>
                 </div>
 
                 <div className="field-grid">
                   <label className="field span-2">
                     <span>Default output directory</span>
-                    <small>Used unless a preset or job overrides it.</small>
                     <div className="path-row">
                       <input
                         type="text"
@@ -531,7 +454,7 @@ export default function SettingsModal({ onClose }: Props) {
                   <label className="field">
                     <span>Max concurrent downloads</span>
                     <small id="max-concurrent-help">
-                      How many jobs can run at once. Enter a whole number from 1 to 8.
+                      Enter a whole number from 1 to 8.
                     </small>
                     <input
                       type="number"
@@ -551,9 +474,6 @@ export default function SettingsModal({ onClose }: Props) {
 
                   <label className="field">
                     <span>Cookies from browser</span>
-                    <small>
-                      Useful for age-restricted or bot-protected videos.
-                    </small>
                     <select
                       value={local.cookiesFromBrowser ?? ""}
                       onChange={(e) =>
@@ -569,6 +489,25 @@ export default function SettingsModal({ onClose }: Props) {
                           {browser[0].toUpperCase() + browser.slice(1)}
                         </option>
                       ))}
+                    </select>
+                  </label>
+
+                  <label className="field">
+                    <span>Download history retention</span>
+                    <select
+                      value={local.historyRetentionDays}
+                      onChange={(event) =>
+                        setLocal((prev) => ({
+                          ...prev,
+                          historyRetentionDays: Number(
+                            event.currentTarget.value,
+                          ) as 0 | 30 | 90,
+                        }))
+                      }
+                    >
+                      <option value={0}>Keep until manually cleared</option>
+                      <option value={30}>Keep for 30 days</option>
+                      <option value={90}>Keep for 90 days</option>
                     </select>
                   </label>
                 </div>
@@ -591,26 +530,9 @@ export default function SettingsModal({ onClose }: Props) {
                     }
                   />
                 </label>
-              </section>
-
-              <section className="section-card">
-                <div className="card-head">
-                  <div>
-                    <h4>Desktop integration</h4>
-                    <p>
-                      Control native notifications and optional clipboard URL
-                      suggestions.
-                    </p>
-                  </div>
-                </div>
 
                 <label className="toggle">
-                  <div>
-                    <span>Download notifications</span>
-                    <small>
-                      Show a native notification when a download completes or fails.
-                    </small>
-                  </div>
+                  <span>Download notifications</span>
                   <input
                     type="checkbox"
                     checked={local.desktopNotifications}
@@ -627,7 +549,6 @@ export default function SettingsModal({ onClose }: Props) {
                   <div>
                     <span>Detect copied URLs</span>
                     <small>
-                      When Fetchlane gains focus, offer a copied HTTP or HTTPS URL.
                       Clipboard text is never stored or sent anywhere.
                     </small>
                   </div>
@@ -641,29 +562,6 @@ export default function SettingsModal({ onClose }: Props) {
                       }))
                     }
                   />
-                </label>
-
-                <label className="field">
-                  <span>Download history retention</span>
-                  <small>
-                    Automatically remove completed, failed, and cancelled jobs after
-                    the selected period.
-                  </small>
-                  <select
-                    value={local.historyRetentionDays}
-                    onChange={(event) =>
-                      setLocal((prev) => ({
-                        ...prev,
-                        historyRetentionDays: Number(
-                          event.currentTarget.value,
-                        ) as 0 | 30 | 90,
-                      }))
-                    }
-                  >
-                    <option value={0}>Keep until manually cleared</option>
-                    <option value={30}>Keep for 30 days</option>
-                    <option value={90}>Keep for 90 days</option>
-                  </select>
                 </label>
 
                 <div className="callout">

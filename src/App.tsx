@@ -355,7 +355,6 @@ export default function App() {
     void applyQueueOrder(next, movedId);
   }
 
-  const ytdlpLabel = status.info ? `yt-dlp ${status.info.version}` : "yt-dlp";
   const ytdlpTone =
     status.phase === "error"
       ? "error"
@@ -400,16 +399,6 @@ export default function App() {
           <span>Fetchlane</span>
         </div>
         <div className="status">
-          <button
-            className={`status-chip ${ytdlpTone}`}
-            onClick={() => setShowSettings(true)}
-            title={status.message ?? `${ytdlpLabel} — ${ytdlpHint}`}
-          >
-            <span className="status-chip-label">{ytdlpLabel}</span>
-            {ytdlpTone !== "ready" && (
-              <span className="status-chip-meta">{ytdlpHint}</span>
-            )}
-          </button>
           {appSettings.outputDir && (
             <button
               className="dir"
@@ -426,10 +415,13 @@ export default function App() {
           <button
             className="icon"
             onClick={() => setShowSettings(true)}
-            title="Settings"
+            title={ytdlpTone === "ready" ? "Settings" : `Settings — ${ytdlpHint}`}
             aria-label="Open settings"
           >
             <Icon name="settings" size={17} />
+            {ytdlpTone !== "ready" && (
+              <span className={`icon-status-dot ${ytdlpTone}`} aria-hidden="true" />
+            )}
           </button>
           {!isMac && (
             <div className="window-controls">

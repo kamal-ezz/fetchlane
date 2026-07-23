@@ -188,39 +188,8 @@
     background: var(--hover);
     color: inherit;
   }
-  .status-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 0.28rem 0.65rem;
-    background: var(--input-bg);
-    color: inherit;
-    cursor: pointer;
-    font: inherit;
-  }
-  .status-chip:hover {
-    background: var(--hover);
-  }
-  .status-chip-label {
-    color: var(--text);
-    font-weight: 600;
-  }
-  .status-chip-meta {
-    color: var(--muted);
-    font-size: 0.78rem;
-  }
-  .status-chip.available {
-    border-color: color-mix(in srgb, var(--warn) 55%, var(--border));
-  }
-  .status-chip.updating {
-    border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  }
-  .status-chip.error {
-    border-color: color-mix(in srgb, var(--danger) 60%, var(--border));
-  }
   .icon {
+    position: relative;
     background: transparent;
     border: none;
     font-size: 1.1rem;
@@ -231,6 +200,22 @@
   }
   .icon:hover {
     background: var(--hover);
+  }
+  .icon-status-dot {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--warn);
+    border: 1.5px solid var(--panel);
+  }
+  .icon-status-dot.updating {
+    background: var(--accent);
+  }
+  .icon-status-dot.error {
+    background: var(--danger);
   }
   .view-nav {
     display: flex;
