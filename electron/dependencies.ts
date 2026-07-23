@@ -1,7 +1,6 @@
 import { spawn } from "child_process";
 import type { ChildProcess, SpawnOptions } from "child_process";
-import * as fs from "fs";
-import * as path from "path";
+import { findExecutableOnPath, spawnAndCapture } from "./process-utils";
 
 /** The state of a checked external dependency. */
 export type DependencyStatus = "ready" | "missing" | "error";
@@ -146,56 +145,11 @@ export function runFfmpegVersion(options: {
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
 } = {}): Promise<FfmpegVersionCommandResult> {
-  const spawnCommand = options.spawn ?? spawn;
-  const timeoutMs = normalizedTimeout(options.timeoutMs);
-
-  return new Promise((resolve) => {
-    let stdout = "";
-    let stderr = "";
-    let timer: NodeJS.Timeout | null = null;
-    let settled = false;
-    let timedOut = false;
-
-    const finish = (result: Omit<FfmpegVersionCommandResult, "stdout" | "stderr">) => {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      resolve({ ...result, stdout, stderr });
-    };
-
-    let proc: ChildProcess;
-    try {
-      proc = spawnCommand("ffmpeg", ["-version"], {
-        env: options.env ?? process.env,
-        shell: false,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-    } catch (cause) {
-      const error = toErrnoError(cause);
-      finish({ exitCode: null, timedOut: false, error });
-      return;
-    }
-
-    proc.stdout?.on("data", (chunk: Buffer | string) => {
-      stdout = appendCaptured(stdout, chunk);
-    });
-    proc.stderr?.on("data", (chunk: Buffer | string) => {
-      stderr = appendCaptured(stderr, chunk);
-    });
-    proc.once("error", (cause) => {
-      finish({ exitCode: null, timedOut: false, error: toErrnoError(cause) });
-    });
-    proc.once("close", (exitCode) => {
-      finish({ exitCode, timedOut, error: null });
-    });
-
-    timer = setTimeout(() => {
-      timedOut = true;
-      try {
-        proc.kill("SIGTERM");
-      } catch (_) {}
-      finish({ exitCode: null, timedOut: true, error: null });
-    }, timeoutMs);
+  return spawnAndCapture("ffmpeg", ["-version"], {
+    spawn: options.spawn,
+    env: options.env,
+    timeoutMs: normalizedTimeout(options.timeoutMs),
+    maxBytes: MAX_CAPTURE_BYTES,
   });
 }
 
@@ -207,20 +161,7 @@ export function resolveExecutableOnPath(
     env: process.env,
   },
 ): string | null {
-  const pathValue = environmentValue(context.env, "PATH") ?? "";
-  const delimiter = context.platform === "win32" ? ";" : ":";
-  const extensions = executableExtensions(command, context.platform, context.env);
-
-  for (const segment of pathValue.split(delimiter)) {
-    const directory = segment.trim().replace(/^"|"$/g, "") || ".";
-    for (const extension of extensions) {
-      const candidate = path.join(directory, `${command}${extension}`);
-      try {
-        if (fs.statSync(candidate).isFile()) return candidate;
-      } catch (_) {}
-    }
-  }
-  return null;
+  return findExecutableOnPath(command, context);
 }
 
 /** Returns concise installation instructions for the given operating system. */
@@ -248,11 +189,6 @@ function firstLine(output: string): string | null {
   return line || null;
 }
 
-function appendCaptured(current: string, chunk: Buffer | string): string {
-  if (current.length >= MAX_CAPTURE_BYTES) return current;
-  return (current + chunk.toString()).slice(0, MAX_CAPTURE_BYTES);
-}
-
 function normalizedTimeout(timeoutMs: number | undefined): number {
   if (!Number.isFinite(timeoutMs) || timeoutMs === undefined) {
     return DEFAULT_FFMPEG_TIMEOUT_MS;
@@ -260,22 +196,3 @@ function normalizedTimeout(timeoutMs: number | undefined): number {
   return Math.max(1, Math.floor(timeoutMs));
 }
 
-function toErrnoError(cause: unknown): NodeJS.ErrnoException {
-  if (cause instanceof Error) return cause as NodeJS.ErrnoException;
-  return new Error(String(cause)) as NodeJS.ErrnoException;
-}
-
-function environmentValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
-  const key = Object.keys(env).find((candidate) => candidate.toLowerCase() === name.toLowerCase());
-  return key ? env[key] : undefined;
-}
-
-function executableExtensions(
-  command: string,
-  platform: NodeJS.Platform,
-  env: NodeJS.ProcessEnv,
-): string[] {
-  if (platform !== "win32" || path.extname(command)) return [""];
-  const pathExt = environmentValue(env, "PATHEXT") ?? ".COM;.EXE;.BAT;.CMD";
-  return pathExt.split(";").filter(Boolean);
-}

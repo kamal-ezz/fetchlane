@@ -22,6 +22,7 @@ import {
   useStore,
   ytdlpStatus,
 } from "./lib/stores";
+import { errorMessage } from "./lib/format";
 import type { ExtractionResult, Job, JobState, ProbeResult } from "./lib/types";
 import "./App.css";
 
@@ -127,7 +128,7 @@ export default function App() {
       unlisten = events.onMaximized(setIsMaximized);
     })().catch((error: unknown) => {
       if (!cancelled) {
-        setStartupError(error instanceof Error ? error.message : String(error));
+        setStartupError(errorMessage(error));
       }
     });
 
@@ -308,7 +309,7 @@ export default function App() {
     try {
       await clearTerminalHistory();
     } catch (error) {
-      setQueueActionError(error instanceof Error ? error.message : String(error));
+      setQueueActionError(errorMessage(error));
     }
   }
 
@@ -330,7 +331,7 @@ export default function App() {
         );
       }
     } catch (error) {
-      setQueueActionError(error instanceof Error ? error.message : String(error));
+      setQueueActionError(errorMessage(error));
     }
   }
 
@@ -433,27 +434,13 @@ export default function App() {
           {!isMac && (
             <div className="window-controls">
               <button className="wc" onClick={() => void api.windowMinimize()} title="Minimize" aria-label="Minimize">
-                <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-                  <line x1="0" y1="5" x2="10" y2="5" stroke="currentColor" strokeWidth="1" />
-                </svg>
+                <Icon name="window-minimize" size={10} />
               </button>
               <button className="wc" onClick={() => void api.windowToggleMaximize()} title={isMaximized ? "Restore" : "Maximize"} aria-label={isMaximized ? "Restore" : "Maximize"}>
-                {isMaximized ? (
-                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1">
-                    <rect x="2.5" y="0.5" width="7" height="7" />
-                    <rect x="0.5" y="2.5" width="7" height="7" fill="var(--panel)" />
-                  </svg>
-                ) : (
-                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1">
-                    <rect x="0.5" y="0.5" width="9" height="9" />
-                  </svg>
-                )}
+                <Icon name={isMaximized ? "window-restore" : "window-maximize"} size={10} />
               </button>
               <button className="wc close" onClick={() => void api.windowClose()} title="Close" aria-label="Close">
-                <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-                  <line x1="0" y1="0" x2="10" y2="10" stroke="currentColor" strokeWidth="1" />
-                  <line x1="10" y1="0" x2="0" y2="10" stroke="currentColor" strokeWidth="1" />
-                </svg>
+                <Icon name="window-close" size={10} />
               </button>
             </div>
           )}

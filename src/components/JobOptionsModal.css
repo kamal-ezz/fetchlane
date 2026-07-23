@@ -1,14 +1,3 @@
-.job-options-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  padding: 1.25rem;
-  background: rgba(9, 12, 20, 0.58);
-  backdrop-filter: blur(10px);
-}
-
 .job-options-dialog,
 .job-options-dialog *,
 .job-options-dialog *::before,
@@ -53,13 +42,10 @@
 
 .job-options-eyebrow,
 .job-options-kicker {
-  margin: 0;
-  color: var(--muted);
   font-size: 0.69rem;
   font-weight: 750;
   letter-spacing: 0.13em;
   line-height: 1.2;
-  text-transform: uppercase;
 }
 
 .job-options-header h2,
@@ -374,16 +360,6 @@
   line-height: 1.35;
 }
 
-.job-options-spinner {
-  width: 0.85rem;
-  height: 0.85rem;
-  flex: none;
-  border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: job-options-spin 700ms linear infinite;
-}
-
 .job-options-actions {
   display: flex;
   flex: none;
@@ -414,14 +390,7 @@
 
 .job-options-dialog .job-options-primary {
   min-width: 132px;
-  border-color: color-mix(in srgb, var(--accent) 56%, var(--border));
-  background: var(--accent);
-  color: var(--accent-contrast);
   font-weight: 650;
-}
-
-.job-options-dialog .job-options-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, white 12%);
 }
 
 .job-options-dialog .job-options-close {
@@ -429,17 +398,7 @@
   padding: 0;
 }
 
-@keyframes job-options-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .job-options-spinner {
-    animation: none;
-  }
-
   .job-options-dialog button {
     transition: none;
   }

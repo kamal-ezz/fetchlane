@@ -1,3 +1,5 @@
+import { isHttpUrl } from "./format";
+
 export interface ParsedBatchUrl {
   value: string;
   key: string;
@@ -20,18 +22,11 @@ export function analyzeBatchUrls(input: string): BatchUrlAnalysis {
     const value = line.trim();
     if (!value) continue;
 
-    let parsed: URL;
-    try {
-      parsed = new URL(value);
-    } catch {
+    if (!isHttpUrl(value)) {
       invalidCount += 1;
       continue;
     }
-
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      invalidCount += 1;
-      continue;
-    }
+    const parsed = new URL(value);
 
     const key = parsed.href;
     if (seen.has(key)) {

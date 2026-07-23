@@ -1,4 +1,5 @@
 import type { Job } from "./manager";
+import { isHttpOrHttpsUrl } from "./security";
 
 export interface DesktopNotificationContent {
   title: string;
@@ -10,13 +11,8 @@ const MAX_CLIPBOARD_URL_LENGTH = 8_192;
 export function extractClipboardUrl(text: string): string | null {
   const value = text.trim();
   if (!value || value.length > MAX_CLIPBOARD_URL_LENGTH) return null;
-  try {
-    const parsed = new URL(value);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-    return parsed.toString();
-  } catch {
-    return null;
-  }
+  if (!isHttpOrHttpsUrl(value)) return null;
+  return new URL(value).toString();
 }
 
 export function notificationForJob(

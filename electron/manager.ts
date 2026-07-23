@@ -2,6 +2,7 @@ import { spawn, ChildProcess } from "child_process";
 import { randomUUID } from "crypto";
 import type { YtdlpBin } from "./ytdlp";
 import { JobsDb, isTerminal } from "./db";
+import { detectRestrictionKind } from "./extract/classify";
 
 const PROGRESS_PREFIX = "PROGRESS|";
 export const PROGRESS_TEMPLATE =
@@ -33,8 +34,8 @@ const FRIENDLY_NETWORK_FAILURE_PATTERNS = [
 const FAILURE_FALLBACK_MAX_LENGTH = 180;
 const FAILURE_FALLBACK_PREFIX = "yt-dlp failed: ";
 const RECENT_STDERR_MAX_LINES = 20;
-const MAX_NETWORK_RETRIES = 100;
-const MAX_CONCURRENT_FRAGMENTS = 16;
+export const MAX_NETWORK_RETRIES = 100;
+export const MAX_CONCURRENT_FRAGMENTS = 16;
 const PROGRESS_EMIT_INTERVAL_MS = 150;
 const POSTPROCESS_LINE_RE =
   /^\[(?:Merger|ExtractAudio|VideoConvertor|VideoRemuxer|Fixup[^\]]*|EmbedThumbnail|EmbedSubtitle|Metadata|SponsorBlock|ModifyChapters|SplitChapters)\]/;
@@ -86,6 +87,13 @@ export interface NetworkOptions {
   concurrentFragments: number;
   proxy: string;
 }
+
+export const DEFAULT_NETWORK_OPTIONS: NetworkOptions = {
+  rateLimit: "",
+  retries: 10,
+  concurrentFragments: 1,
+  proxy: "",
+};
 
 export interface CollectionContext {
   sourceUrl: string;
@@ -251,21 +259,24 @@ interface AttemptResult {
   recentStderrLines: string[];
 }
 
+function stripAnsiAndControlChars(text: string): string {
+  return text
+    .replace(/\u001b\[[0-?]*[ -\/]*[@-~]/g, "")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ");
+}
+
 function normalizedFailureText(lines: readonly (string | null)[]): string {
   return lines
     .filter((line): line is string => Boolean(line?.trim()))
-    .map((line) => line.replace(/\u001b\[[0-?]*[ -\/]*[@-~]/g, ""))
+    .map((line) => stripAnsiAndControlChars(line))
     .join("\n")
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
 }
 
 function conciseFailureFallback(line: string | null): string {
-  const cleaned = (line ?? "")
-    .replace(/\u001b\[[0-?]*[ -\/]*[@-~]/g, "")
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+  const cleaned = stripAnsiAndControlChars(line ?? "")
     .replace(/^\s*(?:error\s*:\s*)+/i, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -304,10 +315,8 @@ export function classifyDownloadFailure(
   ) {
     return "FFmpeg is required to finish this download. Install FFmpeg and try again.";
   }
-  if (
-    /\b(?:drm|widevine|fairplay|playready)\b/.test(text) ||
-    /\bencrypted media\b/.test(text)
-  ) {
+  const restrictionKind = detectRestrictionKind(text);
+  if (restrictionKind === "drm") {
     return "This media uses DRM and cannot be downloaded by Fetchlane.";
   }
   if (
@@ -330,21 +339,10 @@ export function classifyDownloadFailure(
   ) {
     return "This video is private, unavailable, or deleted. Verify the URL and access permissions.";
   }
-  if (
-    /\b(?:login|log in|sign in|authentication|authenticated|cookies?)\b/.test(
-      text,
-    ) ||
-    /\b(?:members?[- ]only|age[- ]restricted|confirm your age)\b/.test(text)
-  ) {
+  if (restrictionKind === "auth") {
     return "This download needs login cookies. Sign in and configure browser cookies, then try again.";
   }
-  if (
-    /\b(?:captcha|cloudflare|forbidden|access denied|too many requests|rate[- ]?limit(?:ed)?|automated requests?|unusual traffic|bot detection)\b/.test(
-      text,
-    ) ||
-    /\bhttp(?: error)?\s*403\b/.test(text) ||
-    /\bhttp(?: error)?\s*429\b/.test(text)
-  ) {
+  if (restrictionKind === "blocked") {
     return "The site is rate-limiting or blocking automated access. Try again later or use login cookies.";
   }
   if (
@@ -462,12 +460,7 @@ export class Manager {
   private db: JobsDb | null;
   private downloadArchivePath: string | null = null;
   private useDownloadArchive = false;
-  private network: NetworkOptions = {
-    rateLimit: "",
-    retries: 10,
-    concurrentFragments: 1,
-    proxy: "",
-  };
+  private network: NetworkOptions = { ...DEFAULT_NETWORK_OPTIONS };
 
   constructor(
     ytdlp: YtdlpBin,

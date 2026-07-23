@@ -1,5 +1,6 @@
 import {
   ExtractionFailure,
+  pickBestFailure,
   type ExtractionBackendModule,
   type ExtractionContext,
   type ExtractionResult,
@@ -8,6 +9,7 @@ import {
   buildFallbackResult,
   classifyGenericFailure,
   discoverSources,
+  sanitizeCandidate,
 } from "./generic";
 import { probeFetch, readBodyCapped } from "../http";
 
@@ -141,11 +143,7 @@ export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
     }
 
     if (failures.length) {
-      const best =
-        failures.find((failure) => failure.capability.kind === "drm") ??
-        failures.find((failure) => failure.capability.kind === "auth") ??
-        failures.find((failure) => failure.capability.kind === "blocked") ??
-        failures[0];
+      const best = pickBestFailure(failures);
       throw new ExtractionFailure(
         best.message,
         { ...best.capability, backend: "ajax" },
@@ -275,7 +273,7 @@ function buildRequestBody(
 async function fetchRelevantScripts(html: string, pageUrl: string): Promise<string[]> {
   const pageOrigin = new URL(pageUrl).origin;
   const scriptUrls = [...html.matchAll(SCRIPT_SRC_RE)]
-    .map((match) => sanitizeUrl(match[1], pageUrl))
+    .map((match) => sanitizeCandidate(match[1], pageUrl))
     .filter((value): value is string => !!value)
     .filter((value) => {
       try {
@@ -311,19 +309,10 @@ function extractInlineScripts(html: string): string[] {
 function extractIframeUrls(html: string, baseUrl: string): string[] {
   const urls = new Set<string>();
   for (const match of html.matchAll(IFRAME_SRC_RE)) {
-    const resolved = sanitizeUrl(match[1], baseUrl);
+    const resolved = sanitizeCandidate(match[1], baseUrl);
     if (resolved) urls.add(resolved);
   }
   return [...urls];
-}
-
-function sanitizeUrl(raw: string | undefined, baseUrl: string): string | null {
-  if (!raw || raw.startsWith("data:") || raw.startsWith("blob:")) return null;
-  try {
-    return new URL(raw, baseUrl).toString();
-  } catch {
-    return null;
-  }
 }
 
 function parseAttributes(raw: string): Record<string, string> {

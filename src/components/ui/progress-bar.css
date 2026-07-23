@@ -1,0 +1,30 @@
+.ui-progress-bar {
+  position: relative;
+  overflow: hidden;
+}
+
+.ui-progress-bar-fill {
+  height: 100%;
+  transition: width 0.2s ease;
+}
+
+.ui-progress-bar.indeterminate .ui-progress-bar-fill {
+  width: 40% !important;
+  animation: ui-progress-bar-indeterminate 1.4s ease-in-out infinite;
+}
+
+@keyframes ui-progress-bar-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-progress-bar.indeterminate .ui-progress-bar-fill {
+    animation: none;
+    width: 100% !important;
+  }
+}

@@ -1,0 +1,13 @@
+.btn-primary {
+  border-color: color-mix(in srgb, var(--accent) 56%, var(--border));
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, white 12%);
+}
+
+.btn-ghost {
+  background: transparent;
+}

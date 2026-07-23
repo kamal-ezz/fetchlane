@@ -10,12 +10,28 @@ export type IconName =
   | "chevron-down"
   | "chevron-right"
   | "plus"
-  | "settings";
+  | "settings"
+  | "window-minimize"
+  | "window-maximize"
+  | "window-restore"
+  | "window-close";
 
 interface IconProps {
   name: IconName;
   size?: number;
 }
+
+interface IconVariant {
+  viewBox: string;
+  strokeWidth: number;
+}
+
+const variants: Partial<Record<IconName, IconVariant>> = {
+  "window-minimize": { viewBox: "0 0 10 10", strokeWidth: 1 },
+  "window-maximize": { viewBox: "0 0 10 10", strokeWidth: 1 },
+  "window-restore": { viewBox: "0 0 10 10", strokeWidth: 1 },
+  "window-close": { viewBox: "0 0 10 10", strokeWidth: 1 },
+};
 
 const paths: Record<IconName, React.ReactNode> = {
   pause: <><path d="M6 4v16M18 4v16" /></>,
@@ -30,17 +46,32 @@ const paths: Record<IconName, React.ReactNode> = {
   "chevron-right": <path d="m9 6 6 6-6 6" />,
   plus: <path d="M12 5v14M5 12h14" />,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M19 13.5v-3l-2-.7a7 7 0 0 0-.7-1.7l.9-1.9-2.1-2.1-1.9.9a7 7 0 0 0-1.7-.7L10.5 2h-3l-.7 2a7 7 0 0 0-1.7.7l-1.9-.9-2.1 2.1.9 1.9a7 7 0 0 0-.7 1.7l-2 .7v3l2 .7a7 7 0 0 0 .7 1.7l-.9 1.9 2.1 2.1 1.9-.9a7 7 0 0 0 1.7.7l.7 2h3l.7-2a7 7 0 0 0 1.7-.7l1.9.9 2.1-2.1-.9-1.9a7 7 0 0 0 .7-1.7Z" transform="translate(2.25 0) scale(.8)" /></>,
+  "window-minimize": <line x1="0" y1="5" x2="10" y2="5" />,
+  "window-maximize": <rect x="0.5" y="0.5" width="9" height="9" />,
+  "window-restore": (
+    <>
+      <rect x="2.5" y="0.5" width="7" height="7" />
+      <rect x="0.5" y="2.5" width="7" height="7" fill="var(--panel)" />
+    </>
+  ),
+  "window-close": (
+    <>
+      <line x1="0" y1="0" x2="10" y2="10" />
+      <line x1="10" y1="0" x2="0" y2="10" />
+    </>
+  ),
 };
 
 export default function Icon({ name, size = 16 }: IconProps) {
+  const variant = variants[name];
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
+      viewBox={variant?.viewBox ?? "0 0 24 24"}
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth={variant?.strokeWidth ?? 1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

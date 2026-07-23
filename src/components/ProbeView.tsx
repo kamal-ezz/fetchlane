@@ -4,7 +4,7 @@ import type {
   ProbeFormat,
   JobSpec,
 } from "../lib/types";
-import { formatBytes, formatDuration } from "../lib/format";
+import { errorMessage, formatBytes, formatDuration, hostLabel } from "../lib/format";
 import { enqueueJob, presets, settings, useStore } from "../lib/stores";
 import { presetExtraArgs } from "../lib/preset-args";
 import "./ProbeView.css";
@@ -183,14 +183,6 @@ function preferFormat(a: ProbeFormat, b: ProbeFormat): boolean {
   return (
     (a.tbr ?? a.abr ?? bestSize(a) ?? 0) > (b.tbr ?? b.abr ?? bestSize(b) ?? 0)
   );
-}
-
-function hostLabel(value: string): string {
-  try {
-    return new URL(value).hostname;
-  } catch {
-    return value;
-  }
 }
 
 function summarizeUrl(value: string): string {
@@ -680,7 +672,7 @@ export default function ProbeView({ probe, onClear }: Props) {
     try {
       await action();
     } catch (error) {
-      setEnqueueError(error instanceof Error ? error.message : String(error));
+      setEnqueueError(errorMessage(error));
     } finally {
       queueingRef.current = false;
       setQueueing(false);

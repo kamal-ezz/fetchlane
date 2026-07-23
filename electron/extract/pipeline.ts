@@ -1,5 +1,6 @@
 import {
   ExtractionFailure,
+  pickBestFailure,
   type ExtractionBackend,
   type ExtractionResult,
   type ExtractionBackendModule,
@@ -55,11 +56,7 @@ export class ExtractionPipeline {
       }
     }
     if (classifiedFailures.length) {
-      const best =
-        classifiedFailures.find((failure) => failure.capability.kind === "drm") ??
-        classifiedFailures.find((failure) => failure.capability.kind === "auth") ??
-        classifiedFailures.find((failure) => failure.capability.kind === "blocked") ??
-        classifiedFailures[0];
+      const best = pickBestFailure(classifiedFailures);
       return {
         requestedUrl: url,
         backend: best.capability.backend ?? "generic",

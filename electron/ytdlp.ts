@@ -1,7 +1,7 @@
-import { spawn } from "child_process";
 import { createHash } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
+import { findExecutableOnPath, spawnAndCapture } from "./process-utils";
 
 export interface YtdlpInfo {
   path: string;
@@ -193,7 +193,7 @@ export class YtdlpBin {
       binPath = managed;
       source = "managed";
     } else {
-      const sys = which("yt-dlp");
+      const sys = findExecutableOnPath("yt-dlp");
       if (sys) {
         binPath = sys;
         source = "system";
@@ -314,40 +314,13 @@ function parseProbe(
   };
 }
 
-function which(bin: string): string | null {
-  const pathDirs = (process.env.PATH ?? "").split(path.delimiter);
-  const exts =
-    process.platform === "win32"
-      ? (process.env.PATHEXT ?? ".EXE").split(";").filter(Boolean)
-      : [""];
-  for (const dir of pathDirs) {
-    for (const ext of exts) {
-      const candidate = path.join(dir, bin + ext.toLowerCase());
-      try {
-        if (!fs.statSync(candidate).isFile()) continue;
-        if (process.platform !== "win32") {
-          fs.accessSync(candidate, fs.constants.X_OK);
-        }
-        return candidate;
-      } catch (_) {}
-    }
+async function runCapture(bin: string, args: string[]): Promise<string> {
+  const result = await spawnAndCapture(bin, args);
+  if (result.error) throw result.error;
+  if (result.exitCode !== 0) {
+    throw new Error(`yt-dlp failed: ${result.stderr.slice(0, 500)}`);
   }
-  return null;
-}
-
-function runCapture(bin: string, args: string[]): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let stdout = "";
-    let stderr = "";
-    const proc = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
-    proc.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
-    proc.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
-    proc.on("close", (code) => {
-      if (code !== 0) reject(new Error(`yt-dlp failed: ${stderr.slice(0, 500)}`));
-      else resolve(stdout);
-    });
-    proc.on("error", reject);
-  });
+  return result.stdout;
 }
 
 async function versionOf(p: string): Promise<string> {

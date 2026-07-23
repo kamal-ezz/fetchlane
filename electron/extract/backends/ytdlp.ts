@@ -6,6 +6,7 @@ import type {
   ExtractionResult,
 } from "../types";
 import { ExtractionFailure as Failure } from "../types";
+import { detectRestrictionKind } from "../classify";
 
 export class YtdlpProbeBackend implements ExtractionBackendModule {
   readonly id = "ytdlp" as const;
@@ -52,18 +53,15 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
       backend: "ytdlp",
     });
 
-  if (/\b(?:drm|widevine|fairplay|encrypted media)\b/i.test(normalized)) {
+  const restrictionKind = detectRestrictionKind(normalized);
+  if (restrictionKind === "drm") {
     return failure(
       "drm",
       "This page appears to use DRM, so Fetchlane cannot download it.",
       "The media is DRM-protected. Fetchlane does not bypass content protection.",
     );
   }
-  if (
-    /\b(?:login|log in|sign in|authentication|cookies?|members[- ]only|private video)\b/i.test(
-      normalized,
-    )
-  ) {
+  if (restrictionKind === "auth") {
     return failure(
       "auth",
       "This page needs an authenticated session before it can be downloaded.",
@@ -77,11 +75,7 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
       "The site reported a geographic restriction.",
     );
   }
-  if (
-    /\b(?:captcha|cloudflare|forbidden|access denied|too many requests|http error 429|rate limit)\b/i.test(
-      normalized,
-    )
-  ) {
+  if (restrictionKind === "blocked") {
     return failure(
       "blocked",
       "The site is blocking or rate-limiting automated access right now.",

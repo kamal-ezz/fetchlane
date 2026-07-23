@@ -7,6 +7,7 @@ import {
   type ExtractionResult,
   type ResolvedMediaSource,
 } from "../types";
+import { detectRestrictionKind } from "../classify";
 
 const DIRECT_MEDIA_RE = /\.(mp4|webm|m4v|mov|mp3|m4a|aac|flac|wav)(?:$|\?)/i;
 const HLS_RE = /\.m3u8(?:$|\?)/i;
@@ -104,13 +105,8 @@ export function buildFallbackResult(
 
 export function classifyGenericFailure(html: string): ExtractionFailure {
   const normalized = html.toLowerCase();
-  if (
-    normalized.includes("widevine") ||
-    normalized.includes("fairplay") ||
-    normalized.includes("encrypted-media") ||
-    normalized.includes("license server") ||
-    normalized.includes("drm")
-  ) {
+  const restrictionKind = detectRestrictionKind(normalized);
+  if (restrictionKind === "drm") {
     return new ExtractionFailure(
       "This page appears to use DRM, so Fetchlane cannot download it.",
       {
@@ -120,13 +116,7 @@ export function classifyGenericFailure(html: string): ExtractionFailure {
       },
     );
   }
-  if (
-    normalized.includes("sign in") ||
-    normalized.includes("log in") ||
-    normalized.includes("login to continue") ||
-    normalized.includes("members only") ||
-    normalized.includes("subscription required")
-  ) {
+  if (restrictionKind === "auth") {
     return new ExtractionFailure(
       "This page looks like it needs login or subscription access.",
       {
@@ -136,13 +126,7 @@ export function classifyGenericFailure(html: string): ExtractionFailure {
       },
     );
   }
-  if (
-    normalized.includes("captcha") ||
-    normalized.includes("access denied") ||
-    normalized.includes("cloudflare") ||
-    normalized.includes("bot verification") ||
-    normalized.includes("too many requests")
-  ) {
+  if (restrictionKind === "blocked") {
     return new ExtractionFailure(
       "The site appears to be blocking automated access right now.",
       {
@@ -236,7 +220,7 @@ function inferExt(url: string, kind: ResolvedMediaSource["kind"]): string | null
   return null;
 }
 
-function sanitizeCandidate(raw: string, baseUrl: string): string | null {
+export function sanitizeCandidate(raw: string | undefined, baseUrl: string): string | null {
   if (!raw || raw.startsWith("data:") || raw.startsWith("blob:")) return null;
   try {
     return new URL(raw, baseUrl).toString();

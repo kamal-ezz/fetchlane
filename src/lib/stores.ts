@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { api, events } from "./api";
+import { errorMessage } from "./format";
 import type {
   DependencyHealth,
   Job,
@@ -87,7 +88,7 @@ export async function refreshDependencyHealth(): Promise<DependencyHealth> {
       status: "error",
       phase: "error",
       message: "Fetchlane could not check FFmpeg.",
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     };
     ffmpegHealth.set(next);
     return next;
@@ -109,6 +110,16 @@ export function initJobs(): Promise<void> {
   return jobsInitPromise;
 }
 
+function patchJob(id: string, patch: Partial<Job> | ((job: Job) => Job)): void {
+  jobs.update((current) => {
+    const job = current.get(id);
+    if (!job) return current;
+    const next = new Map(current);
+    next.set(id, typeof patch === "function" ? patch(job) : { ...job, ...patch });
+    return next;
+  });
+}
+
 async function initializeJobs(): Promise<void> {
   const list = await api.listJobs();
   const m = new Map<string, Job>();
@@ -119,46 +130,31 @@ async function initializeJobs(): Promise<void> {
   try {
     unlisten.push(
       await events.onProgress(({ id, progress }) => {
-        jobs.update((m) => {
-          const j = m.get(id);
-          if (!j) return m;
-          const next = new Map(m);
-          next.set(id, { ...j, progress });
-          return next;
-        });
+        patchJob(id, { progress });
       }),
     );
 
     unlisten.push(
       await events.onState(
         ({ id, state, error, outputFile, queuePosition, finishedAt }) => {
-          jobs.update((m) => {
-            const j = m.get(id);
-            if (!j) return m;
-            const next = new Map(m);
-            next.set(id, {
-              ...j,
-              state,
-              error,
-              outputFile: outputFile || j.outputFile,
-              queuePosition,
-              finishedAt,
-            });
-            return next;
-          });
+          patchJob(id, (job) => ({
+            ...job,
+            state,
+            error,
+            outputFile: outputFile || job.outputFile,
+            queuePosition,
+            finishedAt,
+          }));
         },
       ),
     );
 
     unlisten.push(
       await events.onLog(({ id, line }) => {
-        jobs.update((m) => {
-          const j = m.get(id);
-          if (!j) return m;
-          const next = new Map(m);
-          next.set(id, { ...j, logTail: [...j.logTail.slice(-199), line] });
-          return next;
-        });
+        patchJob(id, (job) => ({
+          ...job,
+          logTail: [...job.logTail.slice(-199), line],
+        }));
       }),
     );
   } catch (error) {

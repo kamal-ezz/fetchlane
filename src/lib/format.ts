@@ -1,3 +1,41 @@
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function isHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      Boolean(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function hostLabel(value: string): string {
+  try {
+    return new URL(value).hostname;
+  } catch {
+    return value;
+  }
+}
+
+export function isIntegerInRange(value: number, min: number, max: number): boolean {
+  return Number.isInteger(value) && value >= min && value <= max;
+}
+
+export function parseOptionalInteger(
+  value: string,
+  min: number,
+  max: number,
+): number | undefined {
+  if (!value.trim()) return undefined;
+  const parsed = Number(value);
+  return isIntegerInRange(parsed, min, max) ? parsed : undefined;
+}
+
 export function formatBytes(n: number | null): string {
   if (n == null || isNaN(n)) return "—";
   const units = ["B", "KB", "MB", "GB", "TB"];

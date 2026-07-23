@@ -6,6 +6,7 @@ import {
   type ClipboardEvent,
 } from "react";
 import { api } from "../lib/api";
+import ProgressBar from "./ui/ProgressBar";
 import type { ExtractionResult } from "../lib/types";
 import "./UrlBar.css";
 
@@ -109,14 +110,12 @@ export function UrlBar({ onProbe, urlRequest, onBatchImport }: UrlBarProps) {
         </button>
       </div>
       {loading && (
-        <div
-          className="progress-bar"
-          role="progressbar"
-          aria-label="Checking URL"
-          aria-valuetext="Checking the URL for downloadable media"
-        >
-          <div className="progress-fill" />
-        </div>
+        <ProgressBar
+          percent={null}
+          indeterminate
+          label="Checking URL"
+          valueText="Checking the URL for downloadable media"
+        />
       )}
       {error && (
         <p className="err" id="url-probe-error" role="alert">

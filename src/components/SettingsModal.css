@@ -1,14 +1,3 @@
-.settings-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  padding: 1.25rem;
-  background: rgba(9, 12, 20, 0.58);
-  backdrop-filter: blur(10px);
-}
-
 .settings-backdrop .modal-shell {
   width: min(1120px, 100%);
   max-height: min(92vh, 980px);
@@ -44,11 +33,8 @@
 }
 
 .settings-backdrop .eyebrow {
-  margin: 0;
-  text-transform: uppercase;
   letter-spacing: 0.12em;
   font-size: 0.72rem;
-  color: var(--muted);
 }
 
 .settings-backdrop h2,
@@ -390,20 +376,6 @@
 .settings-backdrop button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
-}
-
-.settings-backdrop .primary {
-  border-color: color-mix(in srgb, var(--accent) 56%, var(--border));
-  background: var(--accent);
-  color: var(--accent-contrast);
-}
-
-.settings-backdrop .primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, white 12%);
-}
-
-.settings-backdrop .ghost {
-  background: transparent;
 }
 
 .settings-backdrop .close,

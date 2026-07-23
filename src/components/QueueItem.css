@@ -94,16 +94,18 @@
   color: var(--accent);
 }
 
-.queue-item-root .bar {
-  position: relative;
+.queue-item-root .ui-progress-bar {
   height: 4px;
   background: var(--hover);
   border-radius: 999px;
-  overflow: hidden;
+}
+
+.queue-item-root .ui-progress-bar-fill {
+  border-radius: 999px;
 }
 
 /* ffmpeg merge/post-processing: no byte progress, so pulse the full bar. */
-.queue-item-root .bar.processing .fill {
+.queue-item-root .ui-progress-bar.processing .ui-progress-bar-fill {
   animation: queue-item-processing 1.2s ease-in-out infinite;
 }
 @keyframes queue-item-processing {
@@ -116,15 +118,7 @@
   }
 }
 
-.queue-item-root .fill {
-  height: 100%;
-  transition: width 0.2s ease;
-  border-radius: 999px;
-}
-
-.queue-item-root .bar.indeterminate .fill {
-  width: 40% !important;
-  animation: queue-item-indeterminate 1.4s ease-in-out infinite;
+.queue-item-root .ui-progress-bar.indeterminate .ui-progress-bar-fill {
   background: linear-gradient(
     90deg,
     transparent,
@@ -200,18 +194,3 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .queue-item-root .bar.indeterminate .fill {
-    animation: none;
-    width: 100% !important;
-  }
-}
-
-@keyframes queue-item-indeterminate {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(350%);
-  }
-}

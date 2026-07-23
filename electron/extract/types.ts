@@ -59,3 +59,14 @@ export class ExtractionFailure extends Error {
     super(message);
   }
 }
+
+export function pickBestFailure(
+  failures: readonly ExtractionFailure[],
+): ExtractionFailure {
+  return (
+    failures.find((failure) => failure.capability.kind === "drm") ??
+    failures.find((failure) => failure.capability.kind === "auth") ??
+    failures.find((failure) => failure.capability.kind === "blocked") ??
+    failures[0]
+  );
+}

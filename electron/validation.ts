@@ -1,5 +1,11 @@
 import * as path from "path";
-import type { JobSpec, NetworkOptions } from "./manager";
+import {
+  DEFAULT_NETWORK_OPTIONS,
+  MAX_CONCURRENT_FRAGMENTS,
+  MAX_NETWORK_RETRIES,
+  type JobSpec,
+  type NetworkOptions,
+} from "./manager";
 
 const ALLOWED_COOKIE_BROWSERS = new Set([
   "firefox",
@@ -300,21 +306,23 @@ export function validateNetworkOptions(value: unknown): NetworkOptions {
   rejectUnknownFields(raw, "networkOptions", NETWORK_OPTION_KEYS);
   return {
     rateLimit: asString(
-      raw.rateLimit === undefined ? "" : raw.rateLimit,
+      raw.rateLimit === undefined ? DEFAULT_NETWORK_OPTIONS.rateLimit : raw.rateLimit,
       "rateLimit",
     ).trim(),
     retries: asNonNegativeInt(
-      raw.retries === undefined ? 10 : raw.retries,
+      raw.retries === undefined ? DEFAULT_NETWORK_OPTIONS.retries : raw.retries,
       "retries",
-      100,
+      MAX_NETWORK_RETRIES,
     ),
     concurrentFragments: asPositiveInt(
-      raw.concurrentFragments === undefined ? 1 : raw.concurrentFragments,
+      raw.concurrentFragments === undefined
+        ? DEFAULT_NETWORK_OPTIONS.concurrentFragments
+        : raw.concurrentFragments,
       "concurrentFragments",
-      16,
+      MAX_CONCURRENT_FRAGMENTS,
     ),
     proxy: asString(
-      raw.proxy === undefined ? "" : raw.proxy,
+      raw.proxy === undefined ? DEFAULT_NETWORK_OPTIONS.proxy : raw.proxy,
       "proxy",
     ).trim(),
   };

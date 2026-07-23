@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import Icon from "./Icon";
-import { formatBytes, formatEta, formatSpeed } from "../lib/format";
+import { errorMessage, formatBytes, formatEta, formatSpeed } from "../lib/format";
 import { removeJob, retryJob } from "../lib/stores";
+import { copyText } from "../lib/clipboard";
+import ProgressBar from "./ui/ProgressBar";
 import type { Job, JobState } from "../lib/types";
 import "./QueueItem.css";
 
@@ -183,7 +185,7 @@ export function QueueItem({
     try {
       await retryJob(job);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : String(error));
+      setActionError(errorMessage(error));
     }
   }
 
@@ -210,7 +212,7 @@ export function QueueItem({
     ]
       .filter((line): line is string => line !== null)
       .join("\n");
-    await api.clipboardWriteText(details);
+    await copyText(details);
   }
 
   return (
@@ -358,25 +360,17 @@ export function QueueItem({
       </div>
 
       {showBar && (
-        <div
-          className={`bar${isIndeterminate ? " indeterminate" : ""}${isProcessing ? " processing" : ""}`}
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent ?? undefined}
-          aria-label={`Progress for ${job.spec.title ?? job.spec.url}`}
-          aria-valuetext={
+        <ProgressBar
+          percent={percent}
+          indeterminate={isIndeterminate}
+          label={`Progress for ${job.spec.title ?? job.spec.url}`}
+          valueText={
             percent == null ? "Progress unavailable" : `${percent.toFixed(1)} percent`
           }
-        >
-          <div
-            className="fill"
-            style={{
-              width: isIndeterminate ? "100%" : `${percent ?? 0}%`,
-              background: stateColor[job.state],
-            }}
-          />
-        </div>
+          showValueRange
+          className={isProcessing ? "processing" : undefined}
+          fillStyle={{ background: stateColor[job.state] }}
+        />
       )}
 
       {actionError && (

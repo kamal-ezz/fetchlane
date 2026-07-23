@@ -30,7 +30,7 @@ if (process.platform === "linux") {
 import * as path from "path";
 import { promises as fs } from "fs";
 import { pathToFileURL } from "url";
-import { Manager } from "./manager";
+import { DEFAULT_NETWORK_OPTIONS, Manager } from "./manager";
 import { YtdlpBin, YtdlpStatus } from "./ytdlp";
 import { JobsDb } from "./db";
 import { checkFfmpegDependency } from "./dependencies";
@@ -379,19 +379,28 @@ function friendlyError(error: unknown): string {
   return String(error);
 }
 
-async function loadYtdlpStatus(): Promise<YtdlpStatus> {
+async function withYtdlpErrorStatus(
+  failureMessage: string,
+  fn: () => Promise<YtdlpStatus>,
+): Promise<YtdlpStatus> {
   try {
-    const status = await ytdlp.getStatus();
-    return setYtdlpStatus(status);
+    return await fn();
   } catch (error) {
     return setYtdlpStatus((prev) => ({
       ...prev,
       phase: "error",
       error: friendlyError(error),
-      message: "Fetchlane could not read the current yt-dlp version.",
+      message: failureMessage,
       checkedAt: Date.now(),
     }));
   }
+}
+
+async function loadYtdlpStatus(): Promise<YtdlpStatus> {
+  return withYtdlpErrorStatus(
+    "Fetchlane could not read the current yt-dlp version.",
+    async () => setYtdlpStatus(await ytdlp.getStatus()),
+  );
 }
 
 async function checkYtdlpStatus(autoApply: boolean): Promise<YtdlpStatus> {
@@ -401,22 +410,17 @@ async function checkYtdlpStatus(autoApply: boolean): Promise<YtdlpStatus> {
     error: null,
     message: "Checking for yt-dlp updates…",
   }));
-  try {
-    const checked = await ytdlp.checkForUpdates();
-    setYtdlpStatus(checked);
-    if (autoApply && checked.updateAvailable && checked.updateSupported) {
-      return await applyYtdlpUpdate(true);
-    }
-    return checked;
-  } catch (error) {
-    return setYtdlpStatus((prev) => ({
-      ...prev,
-      phase: "error",
-      error: friendlyError(error),
-      message: "Fetchlane could not check for yt-dlp updates.",
-      checkedAt: Date.now(),
-    }));
-  }
+  return withYtdlpErrorStatus(
+    "Fetchlane could not check for yt-dlp updates.",
+    async () => {
+      const checked = await ytdlp.checkForUpdates();
+      setYtdlpStatus(checked);
+      if (autoApply && checked.updateAvailable && checked.updateSupported) {
+        return await applyYtdlpUpdate(true);
+      }
+      return checked;
+    },
+  );
 }
 
 async function applyYtdlpUpdate(background = false): Promise<YtdlpStatus> {
@@ -428,18 +432,10 @@ async function applyYtdlpUpdate(background = false): Promise<YtdlpStatus> {
       ? "Downloading the latest yt-dlp in the background…"
       : "Downloading the latest yt-dlp…",
   }));
-  try {
-    const updated = await ytdlp.applyUpdate();
-    return setYtdlpStatus(updated);
-  } catch (error) {
-    return setYtdlpStatus((prev) => ({
-      ...prev,
-      phase: "error",
-      error: friendlyError(error),
-      message: "Fetchlane could not install the yt-dlp update.",
-      checkedAt: Date.now(),
-    }));
-  }
+  return withYtdlpErrorStatus(
+    "Fetchlane could not install the yt-dlp update.",
+    async () => setYtdlpStatus(await ytdlp.applyUpdate()),
+  );
 }
 
 function sanitizeOpenDialogOptions(value: unknown): OpenDialogOptions {
@@ -549,10 +545,11 @@ app.whenReady().then(() => {
   const archivePath = path.join(appDataDir, "download-archive.txt");
   manager.setDownloadArchive(persisted?.useDownloadArchive ?? false, archivePath);
   manager.setNetworkOptions({
-    rateLimit: persisted?.rateLimit ?? "",
-    retries: persisted?.retries ?? 10,
-    concurrentFragments: persisted?.concurrentFragments ?? 1,
-    proxy: persisted?.proxy ?? "",
+    rateLimit: persisted?.rateLimit ?? DEFAULT_NETWORK_OPTIONS.rateLimit,
+    retries: persisted?.retries ?? DEFAULT_NETWORK_OPTIONS.retries,
+    concurrentFragments:
+      persisted?.concurrentFragments ?? DEFAULT_NETWORK_OPTIONS.concurrentFragments,
+    proxy: persisted?.proxy ?? DEFAULT_NETWORK_OPTIONS.proxy,
   });
   if (
     persisted?.historyRetentionDays === 30 ||

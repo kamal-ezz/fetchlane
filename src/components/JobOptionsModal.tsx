@@ -1,15 +1,13 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type MouseEvent,
-} from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
-import { useDialogFocus } from "../lib/use-dialog-focus";
 import { enqueueJob, presets, settings, useStore } from "../lib/stores";
 import { presetExtraArgs } from "../lib/preset-args";
+import { errorMessage, isHttpUrl, parseOptionalInteger } from "../lib/format";
+import Modal from "./ui/Modal";
+import Spinner from "./ui/Spinner";
 import type { Job, JobSpec } from "../lib/types";
+import "./ui/buttons.css";
+import "./ui/eyebrow.css";
 import "./JobOptionsModal.css";
 
 interface Props {
@@ -23,37 +21,8 @@ type FieldErrors = Partial<
   Record<"url" | "outputDir" | "retries" | "concurrentFragments", string>
 >;
 
-function isHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return (
-      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
-      Boolean(parsed.hostname)
-    );
-  } catch {
-    return false;
-  }
-}
-
 function looksAbsolute(value: string): boolean {
   return /^(?:[a-zA-Z]:[\\/]|[\\/]{1,2})/.test(value);
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function parseOptionalInteger(
-  value: string,
-  min: number,
-  max: number,
-): number | undefined {
-  if (!value.trim()) return undefined;
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
-    return undefined;
-  }
-  return parsed;
 }
 
 export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
@@ -89,19 +58,6 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const urlRef = useRef<HTMLInputElement>(null);
-  useDialogFocus(dialogRef, urlRef);
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !busy) onClose();
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [busy, onClose]);
-
-  function closeFromBackdrop(event: MouseEvent<HTMLDivElement>) {
-    if (!busy && event.target === event.currentTarget) onClose();
-  }
 
   function applyPreset(presetId: string) {
     setSelectedPresetId(presetId);
@@ -162,7 +118,7 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
         clearFieldError("outputDir");
       }
     } catch (browseError) {
-      setError(`Couldn’t open the folder picker: ${errorText(browseError)}`);
+      setError(`Couldn’t open the folder picker: ${errorMessage(browseError)}`);
     } finally {
       setBusy(null);
     }
@@ -215,7 +171,7 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
       onQueued(id);
       onClose();
     } catch (queueError) {
-      setError(`Couldn’t queue this download: ${errorText(queueError)}`);
+      setError(`Couldn’t queue this download: ${errorMessage(queueError)}`);
       setBusy(null);
     }
   }
@@ -229,335 +185,330 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
         : null;
 
   return (
-    <div
-      className="job-options-backdrop"
-      onClick={closeFromBackdrop}
-      role="presentation"
+    <Modal
+      dialogRef={dialogRef}
+      onClose={onClose}
+      busy={Boolean(busy)}
+      labelledBy="job-options-title"
+      describedBy="job-options-description"
+      ariaBusy={Boolean(busy)}
+      className="job-options-dialog"
+      backdropClassName="job-options-backdrop"
+      initialFocusRef={urlRef}
     >
-      <div
-        ref={dialogRef}
-        className="job-options-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="job-options-title"
-        aria-describedby="job-options-description"
-        aria-busy={Boolean(busy)}
-        tabIndex={-1}
-      >
-        <header className="job-options-header">
-          <div className="job-options-heading">
-            <p className="job-options-eyebrow">New queue entry</p>
-            <h2 id="job-options-title">Download again with options</h2>
-            <p id="job-options-description">
-              Start from this job’s recipe, then tune this copy without changing
-              the original.
-            </p>
-          </div>
-          <button
-            className="job-options-close"
-            type="button"
-            onClick={onClose}
-            disabled={Boolean(busy)}
-            aria-label="Close download options"
-          >
-            ✕
-          </button>
-        </header>
+      <header className="job-options-header">
+        <div className="job-options-heading">
+          <p className="job-options-eyebrow ui-eyebrow">New queue entry</p>
+          <h2 id="job-options-title">Download again with options</h2>
+          <p id="job-options-description">
+            Start from this job’s recipe, then tune this copy without changing
+            the original.
+          </p>
+        </div>
+        <button
+          className="job-options-close"
+          type="button"
+          onClick={onClose}
+          disabled={Boolean(busy)}
+          aria-label="Close download options"
+        >
+          ✕
+        </button>
+      </header>
 
-        <form onSubmit={(event) => void queueAgain(event)} noValidate>
-          <div className="job-options-scroll">
-            {collection && (
-              <aside
-                className="job-options-collection"
-                aria-label="Collection context"
-              >
-                <div className="job-options-collection-mark" aria-hidden="true">
-                  {String(collection.index).padStart(2, "0")}
-                </div>
-                <div className="job-options-collection-copy">
-                  <span>From collection</span>
-                  <strong dir="auto">{collection.title || "Untitled collection"}</strong>
-                  <span
-                    className="job-options-collection-source"
-                    title={collection.sourceUrl}
-                  >
-                    {collection.sourceUrl}
-                  </span>
-                </div>
-                <span className="job-options-collection-position">
-                  Item {collection.index} of {collection.total}
+      <form onSubmit={(event) => void queueAgain(event)} noValidate>
+        <div className="job-options-scroll">
+          {collection && (
+            <aside
+              className="job-options-collection"
+              aria-label="Collection context"
+            >
+              <div className="job-options-collection-mark" aria-hidden="true">
+                {String(collection.index).padStart(2, "0")}
+              </div>
+              <div className="job-options-collection-copy">
+                <span>From collection</span>
+                <strong dir="auto">{collection.title || "Untitled collection"}</strong>
+                <span
+                  className="job-options-collection-source"
+                  title={collection.sourceUrl}
+                >
+                  {collection.sourceUrl}
                 </span>
-              </aside>
-            )}
+              </div>
+              <span className="job-options-collection-position">
+                Item {collection.index} of {collection.total}
+              </span>
+            </aside>
+          )}
 
-            <div className="job-options-layout">
-              <section
-                className="job-options-recipe"
-                aria-labelledby="job-options-recipe-title"
-              >
-                <div className="job-options-section-heading">
-                  <div>
-                    <p className="job-options-kicker">Download recipe</p>
-                    <h3 id="job-options-recipe-title">Source and output</h3>
-                  </div>
-                  <span>Cloned from <bdi>{job.spec.title || "the original job"}</bdi></span>
+          <div className="job-options-layout">
+            <section
+              className="job-options-recipe"
+              aria-labelledby="job-options-recipe-title"
+            >
+              <div className="job-options-section-heading">
+                <div>
+                  <p className="job-options-kicker ui-eyebrow">Download recipe</p>
+                  <h3 id="job-options-recipe-title">Source and output</h3>
                 </div>
+                <span>Cloned from <bdi>{job.spec.title || "the original job"}</bdi></span>
+              </div>
 
-                <div className="job-options-fields">
-                  <label className="job-options-field job-options-span-2">
-                    <span>URL</span>
+              <div className="job-options-fields">
+                <label className="job-options-field job-options-span-2">
+                  <span>URL</span>
+                  <input
+                    ref={urlRef}
+                    type="url"
+                    value={url}
+                    onChange={(event) => {
+                      setUrl(event.currentTarget.value);
+                      clearFieldError("url");
+                    }}
+                    disabled={Boolean(busy)}
+                    required
+                    spellCheck={false}
+                    aria-invalid={Boolean(fieldErrors.url)}
+                    aria-describedby={fieldErrors.url ? "job-options-url-error" : undefined}
+                  />
+                  {fieldErrors.url && (
+                    <small id="job-options-url-error" className="job-options-field-error">
+                      {fieldErrors.url}
+                    </small>
+                  )}
+                </label>
+
+                <label className="job-options-field">
+                  <span>Preset</span>
+                  <select
+                    value={selectedPresetId}
+                    onChange={(event) => applyPreset(event.currentTarget.value)}
+                    disabled={Boolean(busy)}
+                  >
+                    <option value="">Custom recipe</option>
+                    {availablePresets.map((preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {preset.name}
+                      </option>
+                    ))}
+                  </select>
+                  <small>Applying a preset updates format, naming, and processing flags.</small>
+                </label>
+
+                <label className="job-options-field">
+                  <span>Format selector</span>
+                  <input
+                    type="text"
+                    value={format}
+                    onChange={(event) => setFormat(event.currentTarget.value)}
+                    disabled={Boolean(busy)}
+                    placeholder="Use yt-dlp’s best format"
+                    spellCheck={false}
+                  />
+                  <small>Passed to yt-dlp as the format selection.</small>
+                </label>
+
+                <label className="job-options-field">
+                  <span>Output template</span>
+                  <input
+                    type="text"
+                    value={outputTemplate}
+                    onChange={(event) =>
+                      setOutputTemplate(event.currentTarget.value)
+                    }
+                    disabled={Boolean(busy)}
+                    placeholder="%(title)s [%(id)s].%(ext)s"
+                    spellCheck={false}
+                  />
+                  <small>Leave blank to use yt-dlp’s default name.</small>
+                </label>
+
+                <label className="job-options-field job-options-span-2">
+                  <span>Output directory</span>
+                  <div className="job-options-path-row">
                     <input
-                      ref={urlRef}
-                      type="url"
-                      value={url}
+                      type="text"
+                      value={outputDir}
                       onChange={(event) => {
-                        setUrl(event.currentTarget.value);
-                        clearFieldError("url");
+                        setOutputDir(event.currentTarget.value);
+                        clearFieldError("outputDir");
                       }}
                       disabled={Boolean(busy)}
                       required
                       spellCheck={false}
-                      aria-invalid={Boolean(fieldErrors.url)}
-                      aria-describedby={fieldErrors.url ? "job-options-url-error" : undefined}
-                    />
-                    {fieldErrors.url && (
-                      <small id="job-options-url-error" className="job-options-field-error">
-                        {fieldErrors.url}
-                      </small>
-                    )}
-                  </label>
-
-                  <label className="job-options-field">
-                    <span>Preset</span>
-                    <select
-                      value={selectedPresetId}
-                      onChange={(event) => applyPreset(event.currentTarget.value)}
-                      disabled={Boolean(busy)}
-                    >
-                      <option value="">Custom recipe</option>
-                      {availablePresets.map((preset) => (
-                        <option key={preset.id} value={preset.id}>
-                          {preset.name}
-                        </option>
-                      ))}
-                    </select>
-                    <small>Applying a preset updates format, naming, and processing flags.</small>
-                  </label>
-
-                  <label className="job-options-field">
-                    <span>Format selector</span>
-                    <input
-                      type="text"
-                      value={format}
-                      onChange={(event) => setFormat(event.currentTarget.value)}
-                      disabled={Boolean(busy)}
-                      placeholder="Use yt-dlp’s best format"
-                      spellCheck={false}
-                    />
-                    <small>Passed to yt-dlp as the format selection.</small>
-                  </label>
-
-                  <label className="job-options-field">
-                    <span>Output template</span>
-                    <input
-                      type="text"
-                      value={outputTemplate}
-                      onChange={(event) =>
-                        setOutputTemplate(event.currentTarget.value)
+                      aria-invalid={Boolean(fieldErrors.outputDir)}
+                      aria-describedby={
+                        fieldErrors.outputDir
+                          ? "job-options-output-error"
+                          : "job-options-output-hint"
                       }
-                      disabled={Boolean(busy)}
-                      placeholder="%(title)s [%(id)s].%(ext)s"
-                      spellCheck={false}
                     />
-                    <small>Leave blank to use yt-dlp’s default name.</small>
-                  </label>
-
-                  <label className="job-options-field job-options-span-2">
-                    <span>Output directory</span>
-                    <div className="job-options-path-row">
-                      <input
-                        type="text"
-                        value={outputDir}
-                        onChange={(event) => {
-                          setOutputDir(event.currentTarget.value);
-                          clearFieldError("outputDir");
-                        }}
-                        disabled={Boolean(busy)}
-                        required
-                        spellCheck={false}
-                        aria-invalid={Boolean(fieldErrors.outputDir)}
-                        aria-describedby={
-                          fieldErrors.outputDir
-                            ? "job-options-output-error"
-                            : "job-options-output-hint"
-                        }
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void browseForOutputDir()}
-                        disabled={Boolean(busy)}
-                      >
-                        Browse…
-                      </button>
-                    </div>
-                    {fieldErrors.outputDir ? (
-                      <small
-                        id="job-options-output-error"
-                        className="job-options-field-error"
-                      >
-                        {fieldErrors.outputDir}
-                      </small>
-                    ) : (
-                      <small id="job-options-output-hint">
-                        Use an absolute macOS, Linux, or Windows folder path.
-                      </small>
-                    )}
-                  </label>
-
-                  <label className="job-options-field job-options-span-2">
-                    <span>Extra arguments</span>
-                    <textarea
-                      value={extraArgs}
-                      onChange={(event) => setExtraArgs(event.currentTarget.value)}
+                    <button
+                      type="button"
+                      onClick={() => void browseForOutputDir()}
                       disabled={Boolean(busy)}
-                      rows={4}
-                      placeholder={"--merge-output-format\nmp4"}
-                      spellCheck={false}
-                    />
-                    <small>
-                      One argument per line. Values containing spaces stay together.
-                    </small>
-                  </label>
-                </div>
-              </section>
-
-              <section
-                className="job-options-network"
-                aria-labelledby="job-options-network-title"
-              >
-                <div className="job-options-network-heading">
-                  <p className="job-options-kicker">Per-job controls</p>
-                  <h3 id="job-options-network-title">Network</h3>
-                  <p>These values travel with this queue entry only.</p>
-                </div>
-
-                <div className="job-options-network-fields">
-                  <label className="job-options-field">
-                    <span>Rate limit</span>
-                    <input
-                      type="text"
-                      value={rateLimit}
-                      onChange={(event) => setRateLimit(event.currentTarget.value)}
-                      disabled={Boolean(busy)}
-                      placeholder="Unlimited"
-                      spellCheck={false}
-                    />
-                    <small>For example, 5M or 750K.</small>
-                  </label>
-
-                  <label className="job-options-field">
-                    <span>Retries</span>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={100}
-                      step={1}
-                      value={retries}
-                      onChange={(event) => {
-                        setRetries(event.currentTarget.value);
-                        clearFieldError("retries");
-                      }}
-                      disabled={Boolean(busy)}
-                      aria-invalid={Boolean(fieldErrors.retries)}
-                      aria-describedby="job-options-retries-hint"
-                    />
-                    <small
-                      id="job-options-retries-hint"
-                      className={fieldErrors.retries ? "job-options-field-error" : undefined}
                     >
-                      {fieldErrors.retries || "0–100 attempts."}
-                    </small>
-                  </label>
-
-                  <label className="job-options-field">
-                    <span>Concurrent fragments</span>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={16}
-                      step={1}
-                      value={concurrentFragments}
-                      onChange={(event) => {
-                        setConcurrentFragments(event.currentTarget.value);
-                        clearFieldError("concurrentFragments");
-                      }}
-                      disabled={Boolean(busy)}
-                      aria-invalid={Boolean(fieldErrors.concurrentFragments)}
-                      aria-describedby="job-options-fragments-hint"
-                    />
+                      Browse…
+                    </button>
+                  </div>
+                  {fieldErrors.outputDir ? (
                     <small
-                      id="job-options-fragments-hint"
-                      className={
-                        fieldErrors.concurrentFragments
-                          ? "job-options-field-error"
-                          : undefined
-                      }
+                      id="job-options-output-error"
+                      className="job-options-field-error"
                     >
-                      {fieldErrors.concurrentFragments || "1–16 parallel chunks."}
+                      {fieldErrors.outputDir}
                     </small>
-                  </label>
+                  ) : (
+                    <small id="job-options-output-hint">
+                      Use an absolute macOS, Linux, or Windows folder path.
+                    </small>
+                  )}
+                </label>
 
-                  <label className="job-options-field">
-                    <span>Proxy</span>
-                    <input
-                      type="text"
-                      value={proxy}
-                      onChange={(event) => setProxy(event.currentTarget.value)}
-                      disabled={Boolean(busy)}
-                      placeholder="socks5://127.0.0.1:1080"
-                      spellCheck={false}
-                    />
-                    <small>Leave blank for a direct connection.</small>
-                  </label>
-                </div>
-              </section>
-            </div>
+                <label className="job-options-field job-options-span-2">
+                  <span>Extra arguments</span>
+                  <textarea
+                    value={extraArgs}
+                    onChange={(event) => setExtraArgs(event.currentTarget.value)}
+                    disabled={Boolean(busy)}
+                    rows={4}
+                    placeholder={"--merge-output-format\nmp4"}
+                    spellCheck={false}
+                  />
+                  <small>
+                    One argument per line. Values containing spaces stay together.
+                  </small>
+                </label>
+              </div>
+            </section>
+
+            <section
+              className="job-options-network"
+              aria-labelledby="job-options-network-title"
+            >
+              <div className="job-options-network-heading">
+                <p className="job-options-kicker ui-eyebrow">Per-job controls</p>
+                <h3 id="job-options-network-title">Network</h3>
+                <p>These values travel with this queue entry only.</p>
+              </div>
+
+              <div className="job-options-network-fields">
+                <label className="job-options-field">
+                  <span>Rate limit</span>
+                  <input
+                    type="text"
+                    value={rateLimit}
+                    onChange={(event) => setRateLimit(event.currentTarget.value)}
+                    disabled={Boolean(busy)}
+                    placeholder="Unlimited"
+                    spellCheck={false}
+                  />
+                  <small>For example, 5M or 750K.</small>
+                </label>
+
+                <label className="job-options-field">
+                  <span>Retries</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={retries}
+                    onChange={(event) => {
+                      setRetries(event.currentTarget.value);
+                      clearFieldError("retries");
+                    }}
+                    disabled={Boolean(busy)}
+                    aria-invalid={Boolean(fieldErrors.retries)}
+                    aria-describedby="job-options-retries-hint"
+                  />
+                  <small
+                    id="job-options-retries-hint"
+                    className={fieldErrors.retries ? "job-options-field-error" : undefined}
+                  >
+                    {fieldErrors.retries || "0–100 attempts."}
+                  </small>
+                </label>
+
+                <label className="job-options-field">
+                  <span>Concurrent fragments</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={16}
+                    step={1}
+                    value={concurrentFragments}
+                    onChange={(event) => {
+                      setConcurrentFragments(event.currentTarget.value);
+                      clearFieldError("concurrentFragments");
+                    }}
+                    disabled={Boolean(busy)}
+                    aria-invalid={Boolean(fieldErrors.concurrentFragments)}
+                    aria-describedby="job-options-fragments-hint"
+                  />
+                  <small
+                    id="job-options-fragments-hint"
+                    className={
+                      fieldErrors.concurrentFragments
+                        ? "job-options-field-error"
+                        : undefined
+                    }
+                  >
+                    {fieldErrors.concurrentFragments || "1–16 parallel chunks."}
+                  </small>
+                </label>
+
+                <label className="job-options-field">
+                  <span>Proxy</span>
+                  <input
+                    type="text"
+                    value={proxy}
+                    onChange={(event) => setProxy(event.currentTarget.value)}
+                    disabled={Boolean(busy)}
+                    placeholder="socks5://127.0.0.1:1080"
+                    spellCheck={false}
+                  />
+                  <small>Leave blank for a direct connection.</small>
+                </label>
+              </div>
+            </section>
           </div>
+        </div>
 
-          {error && (
-            <p className="job-options-error" role="alert">
-              {error}
-            </p>
-          )}
+        {error && (
+          <p className="job-options-error" role="alert">
+            {error}
+          </p>
+        )}
 
-          <footer className="job-options-footer">
-            <div className="job-options-status" aria-live="polite">
-              {busyLabel ? (
-                <>
-                  <span className="job-options-spinner" aria-hidden="true" />
-                  <span>{busyLabel}</span>
-                </>
-              ) : (
-                <span>The original job and its history stay unchanged.</span>
-              )}
-            </div>
-            <div className="job-options-actions">
-              <button type="button" onClick={onClose} disabled={Boolean(busy)}>
-                Cancel
-              </button>
-              <button
-                className="job-options-primary"
-                type="submit"
-                disabled={Boolean(busy)}
-              >
-                {busy === "queueing" ? "Adding to queue…" : "Download again"}
-              </button>
-            </div>
-          </footer>
-        </form>
-      </div>
-    </div>
+        <footer className="job-options-footer">
+          <div className="job-options-status" aria-live="polite">
+            {busyLabel ? (
+              <>
+                <Spinner />
+                <span>{busyLabel}</span>
+              </>
+            ) : (
+              <span>The original job and its history stay unchanged.</span>
+            )}
+          </div>
+          <div className="job-options-actions">
+            <button type="button" onClick={onClose} disabled={Boolean(busy)}>
+              Cancel
+            </button>
+            <button
+              className="job-options-primary btn-primary"
+              type="submit"
+              disabled={Boolean(busy)}
+            >
+              {busy === "queueing" ? "Adding to queue…" : "Download again"}
+            </button>
+          </div>
+        </footer>
+      </form>
+    </Modal>
   );
 }
