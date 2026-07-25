@@ -22,6 +22,16 @@ export function hostLabel(value: string): string {
   }
 }
 
+/** Accepts macOS/Linux (/path), UNC (\\server\share), and Windows (C:\path). */
+export function isAbsolutePath(value: string): boolean {
+  return /^(?:[a-zA-Z]:[\\/]|[\\/]{1,2})/.test(value.trim());
+}
+
+/** Last path segment, for compact folder chips. */
+export function folderLabel(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+}
+
 export function isIntegerInRange(value: number, min: number, max: number): boolean {
   return Number.isInteger(value) && value >= min && value <= max;
 }

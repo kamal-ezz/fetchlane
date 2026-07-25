@@ -1,8 +1,13 @@
 import { useRef, useState, type FormEvent } from "react";
-import { api } from "../lib/api";
 import { enqueueJob, presets, settings, useStore } from "../lib/stores";
 import { presetExtraArgs } from "../lib/preset-args";
-import { errorMessage, isHttpUrl, parseOptionalInteger } from "../lib/format";
+import {
+  errorMessage,
+  isAbsolutePath,
+  isHttpUrl,
+  parseOptionalInteger,
+} from "../lib/format";
+import DestinationPicker from "./DestinationPicker";
 import Modal from "./ui/Modal";
 import Spinner from "./ui/Spinner";
 import type { Job, JobSpec } from "../lib/types";
@@ -16,14 +21,10 @@ interface Props {
   onQueued: (id: string) => void;
 }
 
-type BusyState = "browsing" | "queueing" | null;
+type BusyState = "queueing" | null;
 type FieldErrors = Partial<
   Record<"url" | "outputDir" | "retries" | "concurrentFragments", string>
 >;
-
-function looksAbsolute(value: string): boolean {
-  return /^(?:[a-zA-Z]:[\\/]|[\\/]{1,2})/.test(value);
-}
 
 export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
   const defaults = settings.getSnapshot();
@@ -86,7 +87,7 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
     }
     if (!outputDir.trim()) {
       next.outputDir = "Choose an output folder.";
-    } else if (!looksAbsolute(outputDir.trim())) {
+    } else if (!isAbsolutePath(outputDir.trim())) {
       next.outputDir = "Use an absolute folder path.";
     }
     if (
@@ -102,26 +103,6 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
       next.concurrentFragments = "Use a whole number from 1 to 16.";
     }
     return next;
-  }
-
-  async function browseForOutputDir() {
-    if (busy) return;
-    setBusy("browsing");
-    setError(null);
-    try {
-      const result = (await api.showOpenDialog({
-        properties: ["openDirectory"],
-        defaultPath: outputDir.trim() || undefined,
-      })) as { canceled: boolean; filePaths: string[] };
-      if (!result.canceled && result.filePaths.length > 0) {
-        setOutputDir(result.filePaths[0]);
-        clearFieldError("outputDir");
-      }
-    } catch (browseError) {
-      setError(`Couldn’t open the folder picker: ${errorMessage(browseError)}`);
-    } finally {
-      setBusy(null);
-    }
   }
 
   async function queueAgain(event: FormEvent<HTMLFormElement>) {
@@ -177,12 +158,7 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
   }
 
   const collection = job.spec.collection;
-  const busyLabel =
-    busy === "queueing"
-      ? "Adding to queue…"
-      : busy === "browsing"
-        ? "Opening folder picker…"
-        : null;
+  const busyLabel = busy === "queueing" ? "Adding to queue…" : null;
 
   return (
     <Modal
@@ -344,13 +320,15 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
                           : "job-options-output-hint"
                       }
                     />
-                    <button
-                      type="button"
-                      onClick={() => void browseForOutputDir()}
+                    <DestinationPicker
+                      value={outputDir.trim()}
+                      onChange={(dir) => {
+                        setOutputDir(dir);
+                        clearFieldError("outputDir");
+                      }}
                       disabled={Boolean(busy)}
-                    >
-                      Browse…
-                    </button>
+                      ariaLabel="Pick a recent or new folder"
+                    />
                   </div>
                   {fieldErrors.outputDir ? (
                     <small

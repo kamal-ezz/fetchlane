@@ -444,6 +444,7 @@ function mergeDefaultPresets(stored: Preset[]): Preset[] {
 
 export const settings = createStore<Settings>({
   outputDir: "",
+  recentOutputDirs: [],
   maxConcurrent: 2,
   autoUpdateYtdlp: true,
   customYtdlpPath: null,
@@ -459,6 +460,63 @@ export const settings = createStore<Settings>({
 });
 
 export const presets = createStore<Preset[]>(DEFAULT_PRESETS);
+
+export const MAX_RECENT_OUTPUT_DIRS = 6;
+
+/** Most-recent-first list with `dir` promoted to the front and no duplicates. */
+export function withRecentOutputDir(list: string[], dir: string): string[] {
+  const trimmed = dir.trim();
+  if (!trimmed) return list;
+  return [trimmed, ...list.filter((entry) => entry !== trimmed)].slice(
+    0,
+    MAX_RECENT_OUTPUT_DIRS,
+  );
+}
+
+function sanitizeRecentOutputDirs(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const dirs: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") continue;
+    const trimmed = entry.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    dirs.push(trimmed);
+  }
+  return dirs.slice(0, MAX_RECENT_OUTPUT_DIRS);
+}
+
+/**
+ * Folder changes only touch the settings blob, so they skip the IPC fan-out
+ * that saveSettings does for yt-dlp, queue, and network options.
+ */
+async function persistSettings(next: Settings) {
+  settings.set(next);
+  await api.settingsSave(next);
+}
+
+/** Record a folder as recently used without changing the default. */
+export async function rememberOutputDir(dir: string) {
+  const current = settings.getSnapshot();
+  const recentOutputDirs = withRecentOutputDir(current.recentOutputDirs, dir);
+  if (recentOutputDirs.join("\n") === current.recentOutputDirs.join("\n")) {
+    return;
+  }
+  await persistSettings({ ...current, recentOutputDirs });
+}
+
+/** Change the folder new downloads default to. */
+export async function setDefaultOutputDir(dir: string) {
+  const trimmed = dir.trim();
+  if (!trimmed) return;
+  const current = settings.getSnapshot();
+  await persistSettings({
+    ...current,
+    outputDir: trimmed,
+    recentOutputDirs: withRecentOutputDir(current.recentOutputDirs, trimmed),
+  });
+}
 
 export async function initSettings() {
   const downloadsDir = await api.getDownloadsDir();
@@ -479,8 +537,13 @@ export async function initSettings() {
     }
   }
 
+  const initialOutputDir = stored?.outputDir || downloadsDir;
   settings.set({
-    outputDir: stored?.outputDir || downloadsDir,
+    outputDir: initialOutputDir,
+    recentOutputDirs: withRecentOutputDir(
+      sanitizeRecentOutputDirs(stored?.recentOutputDirs),
+      initialOutputDir,
+    ),
     maxConcurrent: stored?.maxConcurrent ?? 2,
     autoUpdateYtdlp: stored?.autoUpdateYtdlp ?? true,
     customYtdlpPath: stored?.customYtdlpPath ?? null,
@@ -528,7 +591,14 @@ export async function initSettings() {
   }
 }
 
-export async function saveSettings(next: Settings) {
+export async function saveSettings(incoming: Settings) {
+  const next: Settings = {
+    ...incoming,
+    recentOutputDirs: withRecentOutputDir(
+      sanitizeRecentOutputDirs(incoming.recentOutputDirs),
+      incoming.outputDir,
+    ),
+  };
   settings.set(next);
   await api.settingsSave(next);
   ytdlpStatus.set(await api.ytdlpSetCustomPath(next.customYtdlpPath));

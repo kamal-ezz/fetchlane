@@ -116,6 +116,53 @@
   background: var(--danger);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 14%, transparent);
 }
+.probe-view .destination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 0.85rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.probe-view .destination-main {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  flex: 1;
+}
+.probe-view .destination-label {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.probe-view .destination-path {
+  min-width: 0;
+  flex: 1;
+  color: var(--muted);
+  font-size: 0.78rem;
+  direction: rtl;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.probe-view .destination-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+.probe-view .playlist-controls .playlist-destination {
+  min-width: 0;
+}
+.probe-view .playlist-controls .playlist-destination select {
+  width: 100%;
+}
 .probe-view .enqueue-error {
   margin: 0.85rem 0 0;
   padding: 0.7rem 0.8rem;

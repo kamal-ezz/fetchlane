@@ -4,9 +4,23 @@ import type {
   ProbeFormat,
   JobSpec,
 } from "../lib/types";
-import { errorMessage, formatBytes, formatDuration, hostLabel } from "../lib/format";
-import { enqueueJob, presets, settings, useStore } from "../lib/stores";
+import {
+  errorMessage,
+  folderLabel,
+  formatBytes,
+  formatDuration,
+  hostLabel,
+} from "../lib/format";
+import {
+  enqueueJob,
+  presets,
+  setDefaultOutputDir,
+  settings,
+  useStore,
+} from "../lib/stores";
+import { api } from "../lib/api";
 import { presetExtraArgs } from "../lib/preset-args";
+import DestinationPicker from "./DestinationPicker";
 import "./ProbeView.css";
 
 interface Props {
@@ -33,6 +47,8 @@ interface PlaylistChoice {
   type: PlaylistType;
   presetId: string;
   customFormat: string;
+  /** Per-item folder override; "" inherits the playlist's destination. */
+  outputDir: string;
 }
 
 
@@ -142,6 +158,7 @@ function defaultPlaylistChoice(): PlaylistChoice {
     type: "mp4",
     presetId: "",
     customFormat: "",
+    outputDir: "",
   };
 }
 
@@ -220,6 +237,9 @@ export default function ProbeView({ probe, onClear }: Props) {
   const probeData = probe.probe;
 
   const [selectedFormat, setSelectedFormat] = useState<string>("");
+  // "" follows the default folder, so changing the default in Settings or the
+  // topbar still moves an untouched probe's destination.
+  const [outputDirOverride, setOutputDirOverride] = useState("");
   const [playlistChoices, setPlaylistChoices] = useState<
     Record<string, PlaylistChoice>
   >({});
@@ -264,6 +284,11 @@ export default function ProbeView({ probe, onClear }: Props) {
     );
     setPlaylistFileTemplate("{index} - %(title)s [%(id)s].%(ext)s");
   }
+
+  const outputDir = outputDirOverride || $settings.outputDir;
+  const isCustomOutputDir = Boolean(
+    outputDirOverride && outputDirOverride !== $settings.outputDir,
+  );
 
   const isNativeExtraction = probe.backend === "ytdlp";
   const hasResolvedSources = probe.sources.length > 0;
@@ -630,7 +655,7 @@ export default function ProbeView({ probe, onClear }: Props) {
           range: null as string | null,
           format: resolved.format,
           outputTemplate: playlistOutputTemplate(resolved.outputTemplate, index),
-          outputDir: $settings.outputDir,
+          outputDir: choice.outputDir || outputDir,
           presetId: resolved.presetId,
           extraArgs: resolved.extraArgs,
           collection: {
@@ -715,7 +740,7 @@ export default function ProbeView({ probe, onClear }: Props) {
         url: preferredDownloadUrl(),
         format: null,
         outputTemplate: "%(title)s [%(id)s].%(ext)s",
-        outputDir: $settings.outputDir,
+        outputDir,
         presetId: null,
         extraArgs: [],
         title: probeData.title,
@@ -750,7 +775,7 @@ export default function ProbeView({ probe, onClear }: Props) {
           url: probeData.kind === "playlist" ? t.url : selectedUrl,
           format: probe.backend === "ytdlp" ? formatString : null,
           outputTemplate: "%(title)s [%(id)s].%(ext)s",
-          outputDir: $settings.outputDir,
+          outputDir,
           presetId: null,
           extraArgs: [],
           title: t.title,
@@ -855,6 +880,41 @@ export default function ProbeView({ probe, onClear }: Props) {
               )}
             </details>
           )}
+        </section>
+      )}
+
+      {canDownload && (
+        <section className="destination" aria-label="Download location">
+          <div className="destination-main">
+            <span className="destination-label">Save to</span>
+            <DestinationPicker
+              value={outputDir}
+              onChange={setOutputDirOverride}
+              ariaLabel="Folder for this download"
+            />
+            <span className="destination-path" title={outputDir}>
+              {outputDir}
+            </span>
+          </div>
+          <div className="destination-actions">
+            {isCustomOutputDir && (
+              <button
+                type="button"
+                className="mini"
+                onClick={() => void setDefaultOutputDir(outputDir)}
+              >
+                Make default
+              </button>
+            )}
+            <button
+              type="button"
+              className="mini"
+              disabled={!outputDir}
+              onClick={() => void api.openPath(outputDir)}
+            >
+              Open
+            </button>
+          </div>
         </section>
       )}
 
@@ -1119,6 +1179,19 @@ export default function ProbeView({ probe, onClear }: Props) {
                           }
                         />
                       )}
+
+                      <DestinationPicker
+                        className="playlist-destination"
+                        value={choice.outputDir}
+                        onChange={(dir) =>
+                          updatePlaylistChoice(index, {
+                            outputDir: dir === outputDir ? "" : dir,
+                          })
+                        }
+                        inheritLabel={`Folder: ${folderLabel(outputDir)}`}
+                        inheritDir={outputDir}
+                        ariaLabel={`Download folder for item ${index + 1}`}
+                      />
                     </div>
                   </div>
                 </article>

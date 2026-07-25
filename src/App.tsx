@@ -7,6 +7,7 @@ import DependencyBanner from "./components/DependencyBanner";
 import BatchImportModal from "./components/BatchImportModal";
 import JobOptionsModal from "./components/JobOptionsModal";
 import Icon from "./components/Icon";
+import OutputDirMenu from "./components/OutputDirMenu";
 import { api, events, type UnlistenFn } from "./lib/api";
 import {
   ffmpegHealth,
@@ -399,19 +400,7 @@ export default function App() {
           <span>Fetchlane</span>
         </div>
         <div className="status">
-          {appSettings.outputDir && (
-            <button
-              className="dir"
-              title={`Open ${appSettings.outputDir}`}
-              onClick={() => void api.openPath(appSettings.outputDir)}
-            >
-              <Icon name="folder" size={14} />
-              <span>
-                {appSettings.outputDir.split(/[\\/]/).filter(Boolean).at(-1) ??
-                  appSettings.outputDir}
-              </span>
-            </button>
-          )}
+          <OutputDirMenu />
           <button
             className="icon"
             onClick={() => setShowSettings(true)}
@@ -505,7 +494,13 @@ export default function App() {
               urlRequest={urlRequest}
               onBatchImport={() => setShowBatchImport(true)}
             />
-            {probe && <ProbeView probe={probe} onClear={() => setProbe(null)} />}
+            {probe && (
+              <ProbeView
+                key={probe.requestedUrl}
+                probe={probe}
+                onClear={() => setProbe(null)}
+              />
+            )}
             {counts.active > 0 && (
               <button className="goto-queue" onClick={() => setView("queue")}>
                 {counts.active} active download{counts.active === 1 ? "" : "s"} — view queue →

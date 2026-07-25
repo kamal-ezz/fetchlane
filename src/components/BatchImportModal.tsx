@@ -5,6 +5,7 @@ import { analyzeBatchUrls } from "../lib/batch-import";
 import { errorMessage } from "../lib/format";
 import Modal from "./ui/Modal";
 import Spinner from "./ui/Spinner";
+import DestinationPicker from "./DestinationPicker";
 import type { Preset } from "../lib/types";
 import "./ui/buttons.css";
 import "./ui/eyebrow.css";
@@ -24,6 +25,8 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
   const [selectedPresetId, setSelectedPresetId] = useState(
     () => $presets[0]?.id ?? "",
   );
+  // "" follows the preset's folder, or the default when the preset has none.
+  const [outputDirOverride, setOutputDirOverride] = useState("");
   const [busy, setBusy] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [queuedCount, setQueuedCount] = useState(0);
@@ -35,6 +38,8 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
   const selectedPreset: Preset | undefined = $presets.find(
     (preset) => preset.id === selectedPresetId,
   );
+  const outputDir =
+    outputDirOverride || selectedPreset?.outputDir || $settings.outputDir;
 
   useEffect(() => {
     if ($presets.length === 0) {
@@ -69,7 +74,7 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
           url: url.value,
           format: selectedPreset.format,
           outputTemplate: selectedPreset.outputTemplate,
-          outputDir: selectedPreset.outputDir ?? $settings.outputDir,
+          outputDir,
           presetId: selectedPreset.id,
           extraArgs: presetExtraArgs(selectedPreset),
           title: url.summary,
@@ -257,10 +262,21 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
           )}
           <span id="batch-preset-detail" className="batch-import-preset-detail">
             {selectedPreset
-              ? selectedPreset.outputDir ?? $settings.outputDir
-                ? `Saving to ${selectedPreset.outputDir ?? $settings.outputDir}`
-                : "Uses the configured output folder"
+              ? "Format, naming, and extras come from this preset."
               : "Add a preset in Settings before importing."}
+          </span>
+        </div>
+        <div className="batch-import-preset-control">
+          <label htmlFor="batch-destination">Save to</label>
+          <DestinationPicker
+            id="batch-destination"
+            value={outputDir}
+            onChange={setOutputDirOverride}
+            disabled={busy}
+            ariaLabel="Folder for this batch"
+          />
+          <span className="batch-import-preset-detail" title={outputDir}>
+            {outputDir ? `Saving to ${outputDir}` : "Choose an output folder."}
           </span>
         </div>
       </section>
