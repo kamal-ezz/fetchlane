@@ -511,10 +511,15 @@ export default function ProbeView({ probe, onClear }: Props) {
   }
 
   const visibleFormats = useMemo(() => {
-    const eligible = (probeData?.formats ?? []).filter((f) => {
+    const all = probeData?.formats ?? [];
+    const eligible = all.filter((f) => {
       if (f.ext === "mhtml") return false;
-      // Fallback sources carry no codec info; keep them all.
-      return isNativeExtraction ? hasVideo(f) || hasAudio(f) : true;
+      // Codec filtering only exists to drop storyboards and other junk rows
+      // from long lists. Fallback sources and single-stream extractors report
+      // no codecs at all, so never filter those away.
+      return isNativeExtraction && all.length > 1
+        ? hasVideo(f) || hasAudio(f)
+        : true;
     });
     if (!isNativeExtraction) return eligible;
     // Audio is merged in at download time, so a video-only row and a
@@ -695,6 +700,29 @@ export default function ProbeView({ probe, onClear }: Props) {
         };
         await enqueueJob(spec);
       }
+    });
+  }
+
+  /**
+   * Some extractors report a downloadable video without any selectable
+   * format rows. Let yt-dlp pick the stream itself rather than dead-ending
+   * the user on a result with no Download button.
+   */
+  async function enqueueDefaultFormat() {
+    if (!probeData) return;
+    await runQueueAction(async () => {
+      const spec: JobSpec = {
+        url: preferredDownloadUrl(),
+        format: null,
+        outputTemplate: "%(title)s [%(id)s].%(ext)s",
+        outputDir: $settings.outputDir,
+        presetId: null,
+        extraArgs: [],
+        title: probeData.title,
+        playlistItems: null,
+        collection: null,
+      };
+      await enqueueJob(spec);
     });
   }
 
@@ -1234,6 +1262,28 @@ export default function ProbeView({ probe, onClear }: Props) {
                 className="primary"
                 onClick={enqueueWithFormat}
                 disabled={!activeFormat || queueing}
+              >
+                {queueing ? "Checking output…" : "Download"}
+              </button>
+            </div>
+          </section>
+        )}
+
+      {probeData?.kind === "video" &&
+        visibleFormats.length === 0 &&
+        canDownload && (
+          <section className="formats">
+            <div className="formats-header">
+              <h3>Single stream</h3>
+            </div>
+            <div className="format-footer">
+              <span className="format-choice">
+                This site offers one stream — yt-dlp picks the best available.
+              </span>
+              <button
+                className="primary"
+                onClick={enqueueDefaultFormat}
+                disabled={queueing}
               >
                 {queueing ? "Checking output…" : "Download"}
               </button>
