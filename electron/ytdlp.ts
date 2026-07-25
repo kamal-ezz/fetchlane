@@ -257,7 +257,30 @@ export class YtdlpBin {
   }
 }
 
-function parseProbe(
+/** Read one entry of the yt-dlp "formats" array, or a single-format info dict. */
+function parseFormat(fmt: Record<string, unknown>): ProbeFormat | null {
+  const formatId = fmt["format_id"] as string | undefined;
+  if (!formatId) return null;
+  const width = fmt["width"] as number | undefined;
+  const height = fmt["height"] as number | undefined;
+  return {
+    formatId,
+    ext: (fmt["ext"] as string | undefined) ?? null,
+    resolution:
+      (fmt["resolution"] as string | undefined) ??
+      (width && height ? `${width}x${height}` : null),
+    fps: (fmt["fps"] as number | undefined) ?? null,
+    vcodec: (fmt["vcodec"] as string | undefined) ?? null,
+    acodec: (fmt["acodec"] as string | undefined) ?? null,
+    filesize: (fmt["filesize"] as number | undefined) ?? null,
+    filesizeApprox: (fmt["filesize_approx"] as number | undefined) ?? null,
+    tbr: (fmt["tbr"] as number | undefined) ?? null,
+    abr: (fmt["abr"] as number | undefined) ?? null,
+    note: (fmt["format_note"] as string | undefined) ?? null,
+  };
+}
+
+export function parseProbe(
   v: Record<string, unknown>,
   originalUrl: string
 ): ProbeResult {
@@ -267,22 +290,17 @@ function parseProbe(
   const rawFormats = (v["formats"] as unknown[]) ?? [];
   const formats: ProbeFormat[] = [];
   for (const f of rawFormats) {
-    const fmt = f as Record<string, unknown>;
-    const formatId = fmt["format_id"] as string | undefined;
-    if (!formatId) continue;
-    formats.push({
-      formatId,
-      ext: (fmt["ext"] as string | undefined) ?? null,
-      resolution: (fmt["resolution"] as string | undefined) ?? null,
-      fps: (fmt["fps"] as number | undefined) ?? null,
-      vcodec: (fmt["vcodec"] as string | undefined) ?? null,
-      acodec: (fmt["acodec"] as string | undefined) ?? null,
-      filesize: (fmt["filesize"] as number | undefined) ?? null,
-      filesizeApprox: (fmt["filesize_approx"] as number | undefined) ?? null,
-      tbr: (fmt["tbr"] as number | undefined) ?? null,
-      abr: (fmt["abr"] as number | undefined) ?? null,
-      note: (fmt["format_note"] as string | undefined) ?? null,
-    });
+    const parsed = parseFormat(f as Record<string, unknown>);
+    if (parsed) formats.push(parsed);
+  }
+
+  // Extractors that expose a single stream (many non-YouTube sites, direct
+  // media links, embeds) omit "formats" entirely and put the format fields on
+  // the info dict itself. Without this the format list comes back empty and
+  // the UI has nothing to offer.
+  if (!isPlaylist && !formats.length && typeof v["url"] === "string") {
+    const single = parseFormat({ format_id: "0", ...v });
+    if (single) formats.push(single);
   }
 
   const rawEntries = (v["entries"] as unknown[]) ?? [];
@@ -339,11 +357,52 @@ async function fetchLatestVersion(): Promise<string> {
   return data.tag_name;
 }
 
+/**
+ * Pick the release asset for this machine.
+ *
+ * The standalone builds bundle curl_cffi, which yt-dlp needs to impersonate a
+ * browser on sites that fingerprint TLS. The small dependency-free "yt-dlp"
+ * zip loses that ability (and needs a system Python), so it is only a
+ * last resort for architectures with no standalone build.
+ */
+export function releaseAssetName(
+  platform: NodeJS.Platform,
+  arch: string,
+  musl: boolean,
+): string {
+  if (platform === "win32") {
+    if (arch === "arm64") return "yt-dlp_arm64.exe";
+    if (arch === "ia32") return "yt-dlp_x86.exe";
+    return "yt-dlp.exe";
+  }
+  if (platform === "darwin") return "yt-dlp_macos";
+  if (platform === "linux") {
+    if (arch === "x64") return musl ? "yt-dlp_musllinux" : "yt-dlp_linux";
+    if (arch === "arm64") {
+      return musl ? "yt-dlp_musllinux_aarch64" : "yt-dlp_linux_aarch64";
+    }
+  }
+  return "yt-dlp";
+}
+
+let muslCache: boolean | null = null;
+
+/** musl builds report no glibc runtime version in the diagnostic report. */
+function isMuslLibc(): boolean {
+  if (muslCache !== null) return muslCache;
+  try {
+    const report = process.report?.getReport?.() as
+      | { header?: { glibcVersionRuntime?: string } }
+      | undefined;
+    muslCache = !report?.header?.glibcVersionRuntime;
+  } catch {
+    muslCache = false;
+  }
+  return muslCache;
+}
+
 async function downloadBinary(dest: string, tag: string): Promise<void> {
-  let asset: string;
-  if (process.platform === "win32") asset = "yt-dlp.exe";
-  else if (process.platform === "darwin") asset = "yt-dlp_macos";
-  else asset = "yt-dlp";
+  const asset = releaseAssetName(process.platform, process.arch, isMuslLibc());
 
   const base = `https://github.com/yt-dlp/yt-dlp/releases/download/${tag}`;
   const expectedHash = await fetchExpectedSha256(base, asset);
