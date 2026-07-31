@@ -230,6 +230,8 @@ export interface Preset {
 
 export interface Settings {
   outputDir: string;
+  /** Recently used download folders, most recent first. Includes outputDir. */
+  recentOutputDirs: string[];
   maxConcurrent: number;
   autoUpdateYtdlp: boolean;
   customYtdlpPath: string | null;

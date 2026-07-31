@@ -1,0 +1,25 @@
+.destination-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.destination-picker select {
+  min-height: 34px;
+  max-width: 100%;
+  padding: 0.35rem 0.55rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+}
+.destination-picker select:disabled {
+  opacity: 0.6;
+}
+.destination-picker-error {
+  color: var(--danger);
+  font-size: 0.78rem;
+}
