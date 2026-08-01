@@ -1,28 +1,15 @@
-import {
-  Component,
-  createRef,
-  type ErrorInfo,
-  type ReactNode,
-} from "react";
+import { Component, createRef, type ErrorInfo, type ReactNode } from "react";
 import { copyText } from "../lib/clipboard";
 import { cn } from "../lib/cn";
+import Details from "./ui/Details";
+import Button from "./ui/Button";
 
-const BUTTON =
-  "min-h-10 cursor-pointer rounded-[7px] border border-border bg-panel px-[0.9rem] py-[0.55rem] text-[0.86rem] font-[650] text-text " +
-  "enabled:hover:border-[color-mix(in_srgb,var(--accent)_52%,var(--border))] enabled:hover:bg-[color-mix(in_srgb,var(--accent)_8%,var(--panel))] " +
-  "disabled:cursor-wait disabled:opacity-65 max-[420px]:w-full";
-/** Diagnostics dump: a <dl> of labelled fields plus a scrollable stack trace. */
-const DETAILS =
-  "mt-[1.15rem] border-t border-border " +
-  "[&>summary]:cursor-pointer [&>summary]:pt-[0.9rem] [&>summary]:text-[0.84rem] [&>summary]:font-[650] [&>summary]:text-muted " +
-  "open:[&>summary]:text-text " +
-  "[&_dl]:m-0 [&_dl]:mb-[0.85rem] [&_dl]:grid [&_dl]:gap-[0.55rem] " +
-  "[&_dl>div]:grid [&_dl>div]:grid-cols-[5.5rem_minmax(0,1fr)] [&_dl>div]:gap-[0.65rem] " +
-  "[&_dt]:text-[0.75rem] [&_dt]:font-[650] [&_dt]:text-muted " +
-  "[&_dd]:m-0 [&_dd]:min-w-0 [&_dd]:font-mono [&_dd]:text-[0.76rem] [&_dd]:leading-[1.45] [&_dd]:[overflow-wrap:anywhere] " +
-  "[&_pre]:m-0 [&_pre]:max-h-60 [&_pre]:overflow-auto [&_pre]:rounded-[7px] [&_pre]:border [&_pre]:border-border " +
-  "[&_pre]:bg-input [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-[0.72rem] [&_pre]:leading-normal [&_pre]:whitespace-pre-wrap " +
-  "[&_pre]:text-muted [&_pre]:[overflow-wrap:anywhere]";
+const BUTTON = cn(
+  "min-h-10 rounded-[7px] border border-border bg-panel px-[0.9rem] py-[0.55rem] text-[0.86rem] font-[650] text-text",
+  "enabled:hover:border-[color-mix(in_srgb,var(--accent)_52%,var(--border))] enabled:hover:bg-[color-mix(in_srgb,var(--accent)_8%,var(--panel))]",
+  "disabled:cursor-wait disabled:opacity-65",
+  "max-[420px]:w-full",
+);
 
 export interface AppErrorBoundaryProps {
   children?: ReactNode;
@@ -53,7 +40,9 @@ export default class AppErrorBoundary extends Component<
 
   private readonly headingRef = createRef<HTMLHeadingElement>();
 
-  static getDerivedStateFromError(error: Error): Partial<AppErrorBoundaryState> {
+  static getDerivedStateFromError(
+    error: Error,
+  ): Partial<AppErrorBoundaryState> {
     return { error };
   }
 
@@ -160,7 +149,7 @@ export default class AppErrorBoundary extends Component<
           </p>
 
           <div className="mt-[1.6rem] flex flex-wrap gap-[0.55rem] max-[420px]:grid max-[420px]:grid-cols-1">
-            <button
+            <Button
               className={cn(
                 BUTTON,
                 "border-[color-mix(in_srgb,var(--danger)_65%,var(--border))] bg-danger text-panel",
@@ -170,15 +159,15 @@ export default class AppErrorBoundary extends Component<
               onClick={this.reloadApp}
             >
               Reload app
-            </button>
-            <button
+            </Button>
+            <Button
               className={BUTTON}
               type="button"
               onClick={this.copyDiagnostics}
               disabled={copyStatus === "copying"}
             >
               {copyStatus === "copying" ? "Copying…" : "Copy diagnostics"}
-            </button>
+            </Button>
           </div>
           <p
             className="mt-[0.55rem] min-h-5 text-[0.78rem] leading-[1.4] text-muted"
@@ -188,27 +177,12 @@ export default class AppErrorBoundary extends Component<
             {copyMessage}
           </p>
 
-          <details className={DETAILS}>
-            <summary>Technical details</summary>
-            <div className="mt-[0.85rem]">
-              <dl>
-                <div>
-                  <dt>Error</dt>
-                  <dd>{errorName}</dd>
-                </div>
-                <div>
-                  <dt>Message</dt>
-                  <dd>{errorMessage}</dd>
-                </div>
-              </dl>
-              <pre>{this.getDiagnostics()}</pre>
-              {componentStack && (
-                <span className="mt-[0.55rem] block text-[0.72rem] text-muted">
-                  Component stack included above.
-                </span>
-              )}
-            </div>
-          </details>
+          <Details
+            errorName={errorName}
+            errorMessage={errorMessage}
+            componentStack={componentStack}
+            getDiagnostics={this.getDiagnostics}
+          />
         </section>
       </main>
     );

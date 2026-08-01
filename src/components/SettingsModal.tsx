@@ -14,6 +14,7 @@ import {
 import { api } from "../lib/api";
 import { isIntegerInRange } from "../lib/format";
 import Modal from "./ui/Modal";
+import Button from "./ui/Button";
 import type { Preset, SponsorBlockCategory } from "../lib/types";
 import { SPONSORBLOCK_CATEGORIES } from "../lib/types";
 import { cn } from "../lib/cn";
@@ -22,7 +23,7 @@ import { BTN_GHOST, BTN_PRIMARY, EYEBROW } from "./ui/styles";
 const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]";
 const BUTTON = cn(
-  "cursor-pointer rounded-lg border border-border bg-transparent px-[0.95rem] py-[0.72rem] text-inherit",
+  "rounded-lg border border-border bg-transparent px-[0.95rem] py-[0.72rem] text-inherit",
   "transition-[background-color,border-color,transform] duration-120 ease-out motion-reduce:transition-none",
   "enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-55",
   FOCUS_RING,
@@ -77,7 +78,8 @@ const S = {
   statFull: "col-span-full",
   row: "flex items-center gap-3 max-[720px]:flex-col max-[720px]:items-stretch",
   fieldGrid: "grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1",
-  field: "grid gap-[0.35rem] [&>span]:font-semibold [&>small]:m-0 [&>small]:leading-[1.45] [&>small]:text-muted",
+  field:
+    "grid gap-[0.35rem] [&>span]:font-semibold [&>small]:m-0 [&>small]:leading-[1.45] [&>small]:text-muted",
   span2: "col-span-full",
   toggle:
     "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border py-[0.9rem] [&>span]:font-semibold",
@@ -183,7 +185,8 @@ export default function SettingsModal({ onClose }: Props) {
   const $ytdlpStatus = useStore(ytdlpStatus);
   const $ffmpegHealth = useStore(ffmpegHealth);
 
-  const [activeSection, setActiveSection] = useState<SettingsSection>("general");
+  const [activeSection, setActiveSection] =
+    useState<SettingsSection>("general");
   const [local, setLocal] = useState(() => ({ ...$settings }));
   const [localPresets, setLocalPresets] = useState<Preset[]>(() =>
     JSON.parse(JSON.stringify($presets)),
@@ -204,9 +207,7 @@ export default function SettingsModal({ onClose }: Props) {
   }
 
   function updatePreset(i: number, patch: (p: Preset) => Preset) {
-    setLocalPresets((prev) =>
-      prev.map((p, idx) => (idx === i ? patch(p) : p)),
-    );
+    setLocalPresets((prev) => prev.map((p, idx) => (idx === i ? patch(p) : p)));
   }
 
   function updateNumericSetting(
@@ -348,7 +349,9 @@ export default function SettingsModal({ onClose }: Props) {
       <aside className={S.sidebar}>
         <div className={S.sidebarHead}>
           <p className={S.eyebrow}>Workspace</p>
-          <h2 id="settings-title" className={S.h2}>Settings</h2>
+          <h2 id="settings-title" className={S.h2}>
+            Settings
+          </h2>
         </div>
 
         <nav className={S.sectionNav} aria-label="Settings sections">
@@ -356,7 +359,10 @@ export default function SettingsModal({ onClose }: Props) {
             <button
               key={section.id}
               type="button"
-              className={cn(S.sectionLink, activeSection === section.id && S.sectionLinkActive)}
+              className={cn(
+                S.sectionLink,
+                activeSection === section.id && S.sectionLinkActive,
+              )}
               aria-current={activeSection === section.id ? "page" : undefined}
               onClick={() => setActiveSection(section.id)}
             >
@@ -378,14 +384,14 @@ export default function SettingsModal({ onClose }: Props) {
               }
             </h3>
           </div>
-          <button
+          <Button
             className={cn(BUTTON, S.iconButton, "rounded-full")}
             type="button"
             onClick={onClose}
             aria-label="Close settings"
           >
             ✕
-          </button>
+          </Button>
         </header>
 
         <div className={S.content}>
@@ -424,22 +430,22 @@ export default function SettingsModal({ onClose }: Props) {
                   )}
 
                   <div className={S.row}>
-                    <button
+                    <Button
                       className={BUTTON}
                       type="button"
                       onClick={checkUpdate}
                       disabled={busy || $ytdlpStatus.phase === "updating"}
                     >
                       {checkLabel}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
                       className={cn(BUTTON, BTN_PRIMARY)}
                       onClick={installUpdate}
                       disabled={!canInstall}
                     >
                       {installLabel}
-                    </button>
+                    </Button>
                   </div>
 
                   <div className={S.fieldGrid}>
@@ -485,7 +491,12 @@ export default function SettingsModal({ onClose }: Props) {
                 <div className={S.dependencyRow}>
                   <div className={S.dependencyRowHead}>
                     <span className={S.dependencyRowName}>FFmpeg</span>
-                    <span className={cn(S.badge, DEPENDENCY_BADGE[$ffmpegHealth.status])}>
+                    <span
+                      className={cn(
+                        S.badge,
+                        DEPENDENCY_BADGE[$ffmpegHealth.status],
+                      )}
+                    >
                       {$ffmpegHealth.status}
                     </span>
                   </div>
@@ -509,21 +520,24 @@ export default function SettingsModal({ onClose }: Props) {
                       {$ffmpegHealth.installationGuidance && (
                         <p>{$ffmpegHealth.installationGuidance}</p>
                       )}
-                      {$ffmpegHealth.error && $ffmpegHealth.status === "error" && (
-                        <code className={S.code}>{$ffmpegHealth.error}</code>
-                      )}
+                      {$ffmpegHealth.error &&
+                        $ffmpegHealth.status === "error" && (
+                          <code className={S.code}>{$ffmpegHealth.error}</code>
+                        )}
                     </div>
                   )}
 
                   <div className={S.row}>
-                    <button
+                    <Button
                       className={BUTTON}
                       type="button"
                       onClick={() => void refreshDependencyHealth()}
                       disabled={$ffmpegHealth.status === "checking"}
                     >
-                      {$ffmpegHealth.status === "checking" ? "Checking..." : "Check again"}
-                    </button>
+                      {$ffmpegHealth.status === "checking"
+                        ? "Checking..."
+                        : "Check again"}
+                    </Button>
                   </div>
                 </div>
               </section>
@@ -566,7 +580,9 @@ export default function SettingsModal({ onClose }: Props) {
                       min={1}
                       max={8}
                       value={local.maxConcurrent}
-                      aria-invalid={!isIntegerInRange(local.maxConcurrent, 1, 8)}
+                      aria-invalid={
+                        !isIntegerInRange(local.maxConcurrent, 1, 8)
+                      }
                       onChange={(e) =>
                         updateNumericSetting(
                           "maxConcurrent",
@@ -618,12 +634,10 @@ export default function SettingsModal({ onClose }: Props) {
                   </label>
                 </div>
 
-                <label className={cn(S.toggle, 'mt-[0.1rem]')}>
+                <label className={cn(S.toggle, "mt-[0.1rem]")}>
                   <div>
                     <span>Download archive</span>
-                    <small>
-                      Skip videos that were already fetched before.
-                    </small>
+                    <small>Skip videos that were already fetched before.</small>
                   </div>
                   <input
                     className={CHECKBOX}
@@ -674,8 +688,8 @@ export default function SettingsModal({ onClose }: Props) {
                 </label>
 
                 <div className={S.callout}>
-                  Active downloads already keep running in the system tray when the
-                  main window is closed.
+                  Active downloads already keep running in the system tray when
+                  the main window is closed.
                 </div>
               </section>
             </>
@@ -687,8 +701,7 @@ export default function SettingsModal({ onClose }: Props) {
                 <div>
                   <h4 className={S.h4}>Network behavior</h4>
                   <p>
-                    Tune yt-dlp for slower links, flaky sites, or proxy
-                    routing.
+                    Tune yt-dlp for slower links, flaky sites, or proxy routing.
                   </p>
                 </div>
               </div>
@@ -725,7 +738,10 @@ export default function SettingsModal({ onClose }: Props) {
                     value={local.retries}
                     aria-invalid={!isIntegerInRange(local.retries, 0, 100)}
                     onChange={(e) =>
-                      updateNumericSetting("retries", e.currentTarget.valueAsNumber)
+                      updateNumericSetting(
+                        "retries",
+                        e.currentTarget.valueAsNumber,
+                      )
                     }
                   />
                 </label>
@@ -733,7 +749,8 @@ export default function SettingsModal({ onClose }: Props) {
                 <label className={S.field}>
                   <span>Concurrent fragments</span>
                   <small id="fragments-help">
-                    Parallel chunks inside one job. Enter a whole number from 1 to 16.
+                    Parallel chunks inside one job. Enter a whole number from 1
+                    to 16.
                   </small>
                   <input
                     className={CONTROL}
@@ -742,7 +759,9 @@ export default function SettingsModal({ onClose }: Props) {
                     min={1}
                     max={16}
                     value={local.concurrentFragments}
-                    aria-invalid={!isIntegerInRange(local.concurrentFragments, 1, 16)}
+                    aria-invalid={
+                      !isIntegerInRange(local.concurrentFragments, 1, 16)
+                    }
                     onChange={(e) =>
                       updateNumericSetting(
                         "concurrentFragments",
@@ -789,9 +808,13 @@ export default function SettingsModal({ onClose }: Props) {
                     post-processing combinations.
                   </p>
                 </div>
-                <button type="button" className={cn(BUTTON, BTN_PRIMARY)} onClick={addPreset}>
+                <Button
+                  type="button"
+                  className={cn(BUTTON, BTN_PRIMARY)}
+                  onClick={addPreset}
+                >
                   Add preset
-                </button>
+                </Button>
               </div>
 
               <div className={cn(S.row, "flex-wrap")}>
@@ -810,21 +833,23 @@ export default function SettingsModal({ onClose }: Props) {
                   return (
                     <article
                       key={p.id}
-                      className={cn(S.presetCard, isOpen && "border-[color-mix(in_srgb,var(--accent)_36%,var(--border))]")}
+                      className={cn(
+                        S.presetCard,
+                        isOpen &&
+                          "border-[color-mix(in_srgb,var(--accent)_36%,var(--border))]",
+                      )}
                     >
                       <div className={S.presetHead}>
-                        <button
+                        <Button
                           type="button"
                           className={cn(BUTTON, S.iconButton)}
                           onClick={() => togglePreset(p.id)}
                           aria-expanded={isOpen}
-                          aria-label={
-                            `${isOpen ? "Collapse" : "Expand"} preset: ${p.name}`
-                          }
+                          aria-label={`${isOpen ? "Collapse" : "Expand"} preset: ${p.name}`}
                           aria-controls={`preset-${p.id}-body`}
                         >
                           {isOpen ? "▾" : "▸"}
-                        </button>
+                        </Button>
                         <div className={S.presetHeading}>
                           <input
                             className={S.presetName}
@@ -842,18 +867,21 @@ export default function SettingsModal({ onClose }: Props) {
                             {presetSummary(p)}
                           </span>
                         </div>
-                        <button
+                        <Button
                           className={cn(BUTTON, S.iconButton, S.del)}
                           type="button"
                           onClick={() => removePreset(i)}
                           aria-label={`Delete preset: ${p.name}`}
                         >
                           ✕
-                        </button>
+                        </Button>
                       </div>
 
                       {isOpen && (
-                        <div className={S.presetBody} id={`preset-${p.id}-body`}>
+                        <div
+                          className={S.presetBody}
+                          id={`preset-${p.id}-body`}
+                        >
                           <div className={S.fieldGrid}>
                             <label className={S.field}>
                               <span>Format selector</span>
@@ -892,8 +920,8 @@ export default function SettingsModal({ onClose }: Props) {
                             <label className={cn(S.field, S.span2)}>
                               <span>Extra arguments</span>
                               <small>
-                                Whitespace-separated yt-dlp flags for
-                                advanced cases.
+                                Whitespace-separated yt-dlp flags for advanced
+                                cases.
                               </small>
                               <input
                                 className={CONTROL}
@@ -995,19 +1023,22 @@ export default function SettingsModal({ onClose }: Props) {
                               {p.sponsorblock.action !== "none" && (
                                 <div className={S.chips}>
                                   {SPONSORBLOCK_CATEGORIES.map((c) => (
-                                    <button
+                                    <Button
                                       key={c}
                                       type="button"
                                       className={cn(
                                         BUTTON,
                                         S.chip,
-                                        p.sponsorblock.categories.includes(c) && S.chipOn,
+                                        p.sponsorblock.categories.includes(c) &&
+                                          S.chipOn,
                                       )}
-                                      aria-pressed={p.sponsorblock.categories.includes(c)}
+                                      aria-pressed={p.sponsorblock.categories.includes(
+                                        c,
+                                      )}
                                       onClick={() => toggleSbCategory(i, c)}
                                     >
                                       {c}
-                                    </button>
+                                    </Button>
                                   ))}
                                 </div>
                               )}
@@ -1023,7 +1054,7 @@ export default function SettingsModal({ onClose }: Props) {
                                   preset should produce.
                                 </p>
                               </div>
-                              <label className={cn(S.field, 'max-w-[220px]')}>
+                              <label className={cn(S.field, "max-w-[220px]")}>
                                 <span>Recode video</span>
                                 <select
                                   className={CONTROL}
@@ -1066,8 +1097,7 @@ export default function SettingsModal({ onClose }: Props) {
                                     type="checkbox"
                                     checked={p.postprocessing[key]}
                                     onChange={(e) => {
-                                      const checked =
-                                        e.currentTarget.checked;
+                                      const checked = e.currentTarget.checked;
                                       updatePreset(i, (prev) => ({
                                         ...prev,
                                         postprocessing: {
@@ -1095,7 +1125,9 @@ export default function SettingsModal({ onClose }: Props) {
         <footer className={S.footer}>
           <div className="min-w-0">
             {!settingsValid ? (
-              <span className={S.err}>Check the highlighted numeric limits.</span>
+              <span className={S.err}>
+                Check the highlighted numeric limits.
+              </span>
             ) : hasChanges ? (
               <span className={S.dirty}>Unsaved changes</span>
             ) : (
@@ -1103,17 +1135,21 @@ export default function SettingsModal({ onClose }: Props) {
             )}
           </div>
           <div className={S.row}>
-            <button type="button" className={cn(BUTTON, BTN_GHOST)} onClick={onClose}>
+            <Button
+              type="button"
+              className={cn(BUTTON, BTN_GHOST)}
+              onClick={onClose}
+            >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               className={cn(BUTTON, BTN_PRIMARY)}
               onClick={save}
               disabled={!hasChanges || !settingsValid}
             >
               Save changes
-            </button>
+            </Button>
           </div>
         </footer>
       </div>

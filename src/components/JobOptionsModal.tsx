@@ -13,8 +13,12 @@ import Spinner from "./ui/Spinner";
 import { cn } from "../lib/cn";
 import { BTN_PRIMARY, EYEBROW } from "./ui/styles";
 import type { Job, JobSpec } from "../lib/types";
+import Button from "./ui/Button";
 
-const KICKER = cn(EYEBROW, "text-[0.69rem] font-[750] leading-tight tracking-[0.13em]");
+const KICKER = cn(
+  EYEBROW,
+  "text-[0.69rem] font-[750] leading-tight tracking-[0.13em]",
+);
 /** Every text control in the dialog shares one look. */
 const CONTROL =
   "w-full min-w-0 rounded-lg border border-border bg-input text-inherit " +
@@ -27,7 +31,7 @@ const TEXTAREA = cn(
   "min-h-[102px] resize-y px-[0.78rem] py-[0.72rem] font-mono text-[0.78rem] leading-[1.55]",
 );
 const BUTTON =
-  "min-h-10 cursor-pointer rounded-lg border border-border bg-transparent px-[0.9rem] py-[0.67rem] text-inherit " +
+  "min-h-10 rounded-lg border border-border bg-transparent px-[0.9rem] py-[0.67rem] text-inherit " +
   "transition-[background-color,border-color] duration-120 ease-out motion-reduce:transition-none " +
   "enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-55 " +
   "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)] " +
@@ -77,13 +81,9 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
     String(initialNetwork?.retries ?? defaults.retries),
   );
   const [concurrentFragments, setConcurrentFragments] = useState(
-    String(
-      initialNetwork?.concurrentFragments ?? defaults.concurrentFragments,
-    ),
+    String(initialNetwork?.concurrentFragments ?? defaults.concurrentFragments),
   );
-  const [proxy, setProxy] = useState(
-    initialNetwork?.proxy ?? defaults.proxy,
-  );
+  const [proxy, setProxy] = useState(initialNetwork?.proxy ?? defaults.proxy);
   const [busy, setBusy] = useState<BusyState>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +92,9 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
 
   function applyPreset(presetId: string) {
     setSelectedPresetId(presetId);
-    const preset = availablePresets.find((candidate) => candidate.id === presetId);
+    const preset = availablePresets.find(
+      (candidate) => candidate.id === presetId,
+    );
     if (!preset) return;
     setFormat(preset.format);
     setOutputTemplate(preset.outputTemplate ?? "");
@@ -120,10 +122,7 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
     } else if (!isAbsolutePath(outputDir.trim())) {
       next.outputDir = "Use an absolute folder path.";
     }
-    if (
-      retries.trim() &&
-      parseOptionalInteger(retries, 0, 100) === undefined
-    ) {
+    if (retries.trim() && parseOptionalInteger(retries, 0, 100) === undefined) {
       next.retries = "Use a whole number from 0 to 100.";
     }
     if (
@@ -229,7 +228,7 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
             the original.
           </p>
         </div>
-        <button
+        <Button
           className={cn(
             BUTTON,
             "inline-grid size-10 flex-none place-items-center self-start rounded-full border-transparent p-0 text-[0.95rem] text-muted",
@@ -240,7 +239,7 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
           aria-label="Close download options"
         >
           ✕
-        </button>
+        </Button>
       </header>
 
       <form
@@ -248,7 +247,12 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
         onSubmit={(event) => void queueAgain(event)}
         noValidate
       >
-        <div className={cn("min-h-0 overflow-auto pt-5 pb-[1.4rem]", HORIZONTAL_PAD)}>
+        <div
+          className={cn(
+            "min-h-0 overflow-auto pt-5 pb-[1.4rem]",
+            HORIZONTAL_PAD,
+          )}
+        >
           {collection && (
             <aside
               className={cn(
@@ -292,11 +296,17 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
           )}
 
           <div className="grid grid-cols-[minmax(0,1.65fr)_minmax(250px,0.78fr)] gap-6 max-[760px]:grid-cols-1 max-[760px]:gap-[1.4rem]">
-            <section className="min-w-0" aria-labelledby="job-options-recipe-title">
+            <section
+              className="min-w-0"
+              aria-labelledby="job-options-recipe-title"
+            >
               <div className="mb-4 flex items-start justify-between gap-4">
                 <div>
                   <p className={KICKER}>Download recipe</p>
-                  <h3 id="job-options-recipe-title" className="mt-[0.24rem] mb-0 text-base">
+                  <h3
+                    id="job-options-recipe-title"
+                    className="mt-[0.24rem] mb-0 text-base"
+                  >
                     Source and output
                   </h3>
                 </div>
@@ -321,7 +331,9 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
                     required
                     spellCheck={false}
                     aria-invalid={Boolean(fieldErrors.url)}
-                    aria-describedby={fieldErrors.url ? "job-options-url-error" : undefined}
+                    aria-describedby={
+                      fieldErrors.url ? "job-options-url-error" : undefined
+                    }
                   />
                   {fieldErrors.url && (
                     <small id="job-options-url-error" className={FIELD_ERROR}>
@@ -345,7 +357,10 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
                       </option>
                     ))}
                   </select>
-                  <small>Applying a preset updates format, naming, and processing flags.</small>
+                  <small>
+                    Applying a preset updates format, naming, and processing
+                    flags.
+                  </small>
                 </label>
 
                 <label className={FIELD}>
@@ -429,14 +444,17 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
                   <textarea
                     className={TEXTAREA}
                     value={extraArgs}
-                    onChange={(event) => setExtraArgs(event.currentTarget.value)}
+                    onChange={(event) =>
+                      setExtraArgs(event.currentTarget.value)
+                    }
                     disabled={Boolean(busy)}
                     rows={4}
                     placeholder={"--merge-output-format\nmp4"}
                     spellCheck={false}
                   />
                   <small>
-                    One argument per line. Values containing spaces stay together.
+                    One argument per line. Values containing spaces stay
+                    together.
                   </small>
                 </label>
               </div>
@@ -448,7 +466,10 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
             >
               <div className="mb-4 grid gap-[0.24rem]">
                 <p className={KICKER}>Per-job controls</p>
-                <h3 id="job-options-network-title" className="mt-[0.24rem] mb-0 text-base">
+                <h3
+                  id="job-options-network-title"
+                  className="mt-[0.24rem] mb-0 text-base"
+                >
                   Network
                 </h3>
                 <p className="mt-[0.12rem] mb-0 text-[0.73rem] leading-[1.4] text-muted">
@@ -463,7 +484,9 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
                     className={INPUT}
                     type="text"
                     value={rateLimit}
-                    onChange={(event) => setRateLimit(event.currentTarget.value)}
+                    onChange={(event) =>
+                      setRateLimit(event.currentTarget.value)
+                    }
                     disabled={Boolean(busy)}
                     placeholder="Unlimited"
                     spellCheck={false}
@@ -518,9 +541,7 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
                   <small
                     id="job-options-fragments-hint"
                     className={
-                      fieldErrors.concurrentFragments
-                        ? FIELD_ERROR
-                        : undefined
+                      fieldErrors.concurrentFragments ? FIELD_ERROR : undefined
                     }
                   >
                     {fieldErrors.concurrentFragments || "1–16 parallel chunks."}
@@ -579,21 +600,21 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
             )}
           </div>
           <div className="flex flex-none gap-[0.55rem] max-[520px]:grid max-[520px]:grid-cols-[1fr_1.35fr]">
-            <button
+            <Button
               className={BUTTON}
               type="button"
               onClick={onClose}
               disabled={Boolean(busy)}
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               className={cn(BUTTON, BTN_PRIMARY, "min-w-[132px] font-[650]")}
               type="submit"
               disabled={Boolean(busy)}
             >
               {busy === "queueing" ? "Adding to queue…" : "Download again"}
-            </button>
+            </Button>
           </div>
         </footer>
       </form>

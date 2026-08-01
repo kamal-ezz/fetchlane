@@ -9,8 +9,12 @@ import DestinationPicker from "./DestinationPicker";
 import { cn } from "../lib/cn";
 import { BTN_PRIMARY, EYEBROW } from "./ui/styles";
 import type { Preset } from "../lib/types";
+import Button from "./ui/Button";
 
-const KICKER = cn(EYEBROW, "text-[0.7rem] font-bold leading-tight tracking-[0.12em]");
+const KICKER = cn(
+  EYEBROW,
+  "text-[0.7rem] font-bold leading-tight tracking-[0.12em]",
+);
 const FOCUS =
   "focus:border-accent focus:outline-2 focus:outline-offset-1 focus:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]";
 const SELECT = cn(
@@ -18,16 +22,18 @@ const SELECT = cn(
   FOCUS,
 );
 const BUTTON =
-  "cursor-pointer rounded-lg border border-border bg-transparent px-[0.95rem] py-[0.72rem] text-inherit " +
+  "rounded-lg border border-border bg-transparent px-[0.95rem] py-[0.72rem] text-inherit " +
   "transition-[background-color,border-color] duration-120 ease-out motion-reduce:transition-none " +
   "enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-55 " +
   "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]";
 const HORIZONTAL_PAD = "px-[1.45rem] max-[700px]:px-4";
-const SECTION_HEADING = "mb-[0.9rem] flex items-start justify-between gap-[0.8rem]";
+const SECTION_HEADING =
+  "mb-[0.9rem] flex items-start justify-between gap-[0.8rem]";
 const H3 = "mt-1 mb-0 text-base";
 const ASIDE_NOTE = "flex-none pt-[0.1rem] text-[0.76rem] text-muted";
 const CONTROL_LABEL = "mb-[0.4rem] block text-[0.82rem] font-[650]";
-const PRESET_DETAIL = "mt-[0.42rem] block truncate text-[0.72rem] leading-[1.35] text-muted";
+const PRESET_DETAIL =
+  "mt-[0.42rem] block truncate text-[0.72rem] leading-[1.35] text-muted";
 /** Valid / duplicate / invalid tallies; only the number's colour differs. */
 const COUNT =
   "grid gap-[0.15rem] rounded-[9px] border border-border px-3 py-[0.7rem] " +
@@ -173,7 +179,7 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
             probing first.
           </p>
         </div>
-        <button
+        <Button
           className={cn(
             BUTTON,
             "inline-grid size-10 flex-none place-items-center self-start rounded-full border-transparent p-0 text-[0.95rem] text-muted enabled:hover:text-inherit",
@@ -184,7 +190,7 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
           aria-label="Close batch import"
         >
           ✕
-        </button>
+        </Button>
       </header>
 
       <div
@@ -194,11 +200,16 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
           "max-[700px]:grid-cols-1 max-[700px]:gap-6 max-[480px]:py-4",
         )}
       >
-        <section className="flex min-w-0 flex-col" aria-labelledby="batch-links-label">
+        <section
+          className="flex min-w-0 flex-col"
+          aria-labelledby="batch-links-label"
+        >
           <div className={SECTION_HEADING}>
             <div>
               <p className={KICKER}>01 / Links</p>
-              <h3 id="batch-links-label" className={H3}>Paste your URLs</h3>
+              <h3 id="batch-links-label" className={H3}>
+                Paste your URLs
+              </h3>
             </div>
             <span className={ASIDE_NOTE}>One per line</span>
           </div>
@@ -219,7 +230,9 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
               setInput(event.currentTarget.value);
               setError(null);
             }}
-            placeholder={"https://example.com/video-one\nhttps://example.com/video-two"}
+            placeholder={
+              "https://example.com/video-one\nhttps://example.com/video-two"
+            }
             spellCheck={false}
             rows={10}
             aria-describedby="batch-url-hint batch-url-counts"
@@ -230,7 +243,8 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
             className="mt-2 mb-0 text-[0.78rem] leading-[1.45] text-muted"
           >
             HTTP and HTTPS links only. Blank lines are ignored; repeated links
-            are kept out of the queue. Each batch supports up to {MAX_BATCH_URLS} unique links.
+            are kept out of the queue. Each batch supports up to{" "}
+            {MAX_BATCH_URLS} unique links.
           </p>
 
           <div
@@ -261,7 +275,9 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
           <div className={SECTION_HEADING}>
             <div>
               <p className={KICKER}>02 / Preview</p>
-              <h3 id="batch-preview-title" className={H3}>Ready to queue</h3>
+              <h3 id="batch-preview-title" className={H3}>
+                Ready to queue
+              </h3>
             </div>
             <span className={ASIDE_NOTE}>
               {analysis.valid.length === 0
@@ -327,7 +343,9 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
       >
         <div className="grid gap-1">
           <p className={KICKER}>03 / Recipe</p>
-          <h3 id="batch-options-title" className={H3}>Choose a preset</h3>
+          <h3 id="batch-options-title" className={H3}>
+            Choose a preset
+          </h3>
           <p className="mt-[0.15rem] mb-0 text-[0.79rem] leading-[1.4] text-muted">
             Every link gets the same format, output folder, and extras.
           </p>
@@ -341,7 +359,9 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
               className={SELECT}
               id="batch-preset"
               value={selectedPreset.id}
-              onChange={(event) => setSelectedPresetId(event.currentTarget.value)}
+              onChange={(event) =>
+                setSelectedPresetId(event.currentTarget.value)
+              }
               disabled={busy}
               aria-describedby="batch-preset-detail"
             >
@@ -409,16 +429,24 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
               <span>Adding links sequentially…</span>
             </>
           ) : queuedCount > 0 ? (
-            <span>{queuedCount} URL{queuedCount === 1 ? "" : "s"} added before the error.</span>
+            <span>
+              {queuedCount} URL{queuedCount === 1 ? "" : "s"} added before the
+              error.
+            </span>
           ) : (
             <span>No URLs are added until you queue this batch.</span>
           )}
         </div>
         <div className="flex flex-none gap-[0.55rem] max-[480px]:grid max-[480px]:grid-cols-[1fr_1.4fr] max-[480px]:[&>button]:min-h-11">
-          <button className={BUTTON} type="button" onClick={onClose} disabled={busy}>
+          <Button
+            className={BUTTON}
+            type="button"
+            onClick={onClose}
+            disabled={busy}
+          >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             className={cn(BUTTON, BTN_PRIMARY, "font-[650]")}
             type="button"
             onClick={() => void queueUrls()}
@@ -430,7 +458,7 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
             }
           >
             {queueLabel}
-          </button>
+          </Button>
         </div>
       </footer>
     </Modal>
