@@ -92,7 +92,7 @@ export interface ProbeResult {
   originalUrl: string;
 }
 
-export type ExtractionBackend = "ytdlp" | "generic" | "ajax" | "browser" | "adapter";
+export type ExtractionBackend = "ytdlp" | "generic" | "ajax" | "browser";
 
 export type CapabilityKind =
   | "supported"

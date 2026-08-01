@@ -31,6 +31,7 @@
         "electron": "^36.0.0",
         "electron-builder": "^25.0.0",
         "electronmon": "^2.0.4",
+        "esbuild": "^0.25.12",
         "jsdom": "^26.1.0",
         "tailwindcss": "^4.3.3",
         "typescript": "~7.0.2",
@@ -42,8 +43,8 @@
   },
   "trustedDependencies": [
     "electron",
-    "better-sqlite3",
     "esbuild",
+    "better-sqlite3",
   ],
   "packages": {
     "7zip-bin": ["7zip-bin@5.2.0", "", {}, "sha512-ukTPVhqG4jNzMro2qA9HSCSSVJN3aN7tlb+hfqYCt3ER0yWroeA2VR38MNrOHLQ/cVj+DaIMad0kFCtWWowh/A=="],

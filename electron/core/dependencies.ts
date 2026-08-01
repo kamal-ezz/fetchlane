@@ -1,51 +1,22 @@
 import { spawn } from "child_process";
-import type { ChildProcess, SpawnOptions } from "child_process";
 import { findExecutableOnPath, spawnAndCapture } from "./process-utils";
+import type {
+  DependencyHealth,
+  FfmpegCheckOptions,
+  FfmpegPathResolverContext,
+  FfmpegSpawner,
+  FfmpegVersionCommandResult,
+} from "./dependencies.types";
 
-export type DependencyStatus = "ready" | "missing" | "error";
-
-export interface DependencyHealth {
-  name: "ffmpeg";
-  status: DependencyStatus;
-  phase: DependencyStatus;
-  version: string | null;
-  path: string | null;
-  message: string;
-  installationGuidance: string;
-  error: string | null;
-}
-
-export interface FfmpegPathResolverContext {
-  platform: NodeJS.Platform;
-  env: NodeJS.ProcessEnv;
-}
-
-export type FfmpegPathResolver = (
-  command: string,
-  context: FfmpegPathResolverContext,
-) => string | null | Promise<string | null>;
-
-export type FfmpegSpawner = (
-  command: string,
-  args: string[],
-  options: SpawnOptions,
-) => ChildProcess;
-
-export interface FfmpegCheckOptions {
-  timeoutMs?: number;
-  platform?: NodeJS.Platform;
-  env?: NodeJS.ProcessEnv;
-  spawn?: FfmpegSpawner;
-  resolvePath?: FfmpegPathResolver;
-}
-
-export interface FfmpegVersionCommandResult {
-  stdout: string;
-  stderr: string;
-  exitCode: number | null;
-  timedOut: boolean;
-  error: NodeJS.ErrnoException | null;
-}
+export type {
+  DependencyHealth,
+  DependencyStatus,
+  FfmpegCheckOptions,
+  FfmpegPathResolver,
+  FfmpegPathResolverContext,
+  FfmpegSpawner,
+  FfmpegVersionCommandResult,
+} from "./dependencies.types";
 
 export const DEFAULT_FFMPEG_TIMEOUT_MS = 5_000;
 const MAX_CAPTURE_BYTES = 64 * 1024;
@@ -178,4 +149,3 @@ function normalizedTimeout(timeoutMs: number | undefined): number {
   }
   return Math.max(1, Math.floor(timeoutMs));
 }
-

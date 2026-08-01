@@ -7,7 +7,11 @@ import {
 } from "./types";
 
 export class ExtractionPipeline {
-  constructor(private readonly backends: ExtractionBackendModule[]) {}
+  constructor(private readonly backends: readonly ExtractionBackendModule[]) {}
+
+  get backendOrder(): readonly ExtractionBackend[] {
+    return this.backends.map((backend) => backend.id);
+  }
 
   async probe(url: string): Promise<ExtractionResult> {
     return this.probeWithContext(url, 0, new Set<ExtractionBackend>());

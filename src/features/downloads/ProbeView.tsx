@@ -25,6 +25,21 @@ import { cn } from "@/lib/cn";
 import { SimpleSelect } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  bestSize,
+  dimensions,
+  displaySourceLabel,
+  hasAudio,
+  hasVideo,
+  isCompatible,
+  preferFormat,
+  qualityLabel,
+  resolutionHeight as resHeight,
+  summarizeUrl,
+  typeLabel,
+  vcodecShort,
+  acodecShort,
+} from "@/features/downloads/probe-format";
 
 const SMALL_CONTROL =
   "min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit";
@@ -221,65 +236,6 @@ const FORMAT_FILTERS: { key: FormatFilter; label: string }[] = [
   { key: "audio", label: "Audio" },
 ];
 
-function bestSize(f: { filesize: number | null; filesizeApprox: number | null }) {
-  return f.filesize ?? f.filesizeApprox;
-}
-
-function resHeight(res: string | null): number {
-  if (!res) return 0;
-  const m = res.match(/\d+x(\d+)/);
-  return m ? parseInt(m[1]) : 0;
-}
-
-function hasVideo(f: ProbeFormat) {
-  return !!(f.vcodec && f.vcodec !== "none");
-}
-function hasAudio(f: ProbeFormat) {
-  return !!(f.acodec && f.acodec !== "none");
-}
-
-function vcodecShort(f: ProbeFormat): string | null {
-  if (!hasVideo(f)) return null;
-  const v = f.vcodec!.split(".")[0].toLowerCase();
-  if (v.startsWith("avc") || v === "h264") return "H264";
-  if (v.startsWith("hev") || v === "h265") return "H265";
-  if (v.startsWith("av0") || v === "av1") return "AV1";
-  if (v.startsWith("vp9")) return "VP9";
-  if (v.startsWith("vp8")) return "VP8";
-  return v.toUpperCase();
-}
-function acodecShort(f: ProbeFormat): string | null {
-  if (!hasAudio(f)) return null;
-  const a = f.acodec!.split(".")[0].toLowerCase();
-  if (a.startsWith("mp4a")) return "AAC";
-  if (a.startsWith("opus")) return "Opus";
-  if (a.startsWith("vorbis")) return "Vorbis";
-  if (a.startsWith("mp3")) return "MP3";
-  if (a.startsWith("flac")) return "FLAC";
-  return a.toUpperCase();
-}
-
-function typeLabel(f: ProbeFormat): { container: string; codecs: string } {
-  const container = (f.ext ?? "—").toUpperCase();
-  const v = vcodecShort(f);
-  const a = acodecShort(f);
-  let codecs = "";
-  if (v && a) codecs = `${v} + ${a}`;
-  else codecs = v ?? a ?? "";
-  return { container, codecs };
-}
-
-function qualityLabel(f: ProbeFormat): string {
-  if (!hasVideo(f)) return hasAudio(f) ? "Audio" : (f.resolution ?? "—");
-  const h = resHeight(f.resolution);
-  if (h > 0) return `${h}p`;
-  return f.resolution ?? "—";
-}
-
-function dimensions(f: ProbeFormat): string | null {
-  if (!hasVideo(f) || !f.resolution) return null;
-  return f.resolution.includes("x") ? f.resolution : null;
-}
 
 function playlistKey(index: number): string {
   return String(index);
@@ -315,49 +271,6 @@ function normalizePlaylistRule(choice: PlaylistChoice): PlaylistChoice {
     return { ...choice, quality: "1080" };
   }
   return choice;
-}
-
-function isCompatible(f: ProbeFormat): boolean {
-  const v = vcodecShort(f);
-  const a = acodecShort(f);
-  return f.ext === "mp4" && v === "H264" && (a === null || a === "AAC");
-}
-
-function preferFormat(a: ProbeFormat, b: ProbeFormat): boolean {
-  const aCombined = hasVideo(a) && hasAudio(a);
-  const bCombined = hasVideo(b) && hasAudio(b);
-  if (aCombined !== bCombined) return aCombined;
-  return (
-    (a.tbr ?? a.abr ?? bestSize(a) ?? 0) > (b.tbr ?? b.abr ?? bestSize(b) ?? 0)
-  );
-}
-
-function summarizeUrl(value: string): string {
-  try {
-    const parsed = new URL(value);
-    const parts = decodeURIComponent(parsed.pathname)
-      .replace(/\/+$/, "")
-      .split("/")
-      .filter(Boolean);
-    let path = parts.at(-1) ?? null;
-    if (path && ["watch", "play", "video", "embed"].includes(path.toLowerCase())) {
-      path = parts.at(-2) ?? path;
-    }
-    if (path && path.length <= 90) return path.replace(/[-_]+/g, " ");
-    return parsed.hostname;
-  } catch {
-    return value;
-  }
-}
-
-function displaySourceLabel(url: string): string {
-  try {
-    const parsed = new URL(url);
-    const path = parsed.pathname.split("/").filter(Boolean).slice(-2).join("/");
-    return path ? `${parsed.hostname}/${path}` : parsed.hostname;
-  } catch {
-    return url;
-  }
 }
 
 export default function ProbeView({ probe, onClear }: Props) {
@@ -437,7 +350,6 @@ export default function ProbeView({ probe, onClear }: Props) {
     if (probe.backend === "browser") return "browser assist";
     if (probe.backend === "ajax") return "player handoff";
     if (probe.backend === "generic") return "page source";
-    if (probe.backend === "adapter") return "site adapter";
     return "yt-dlp";
   }
 

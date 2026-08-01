@@ -110,6 +110,10 @@ describe("checkFfmpegDependency", () => {
   it("terminates a version command that exceeds the timeout", async () => {
     vi.useFakeTimers();
     const child = childProcess();
+    child.kill = vi.fn(() => {
+      queueMicrotask(() => child.emit("close", null, "SIGTERM"));
+      return true;
+    });
     const spawn = vi.fn<FfmpegSpawner>(() => child);
     const checking = checkFfmpegDependency({
       timeoutMs: 20,

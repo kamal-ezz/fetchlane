@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import QueueItem from "@/features/queue/QueueItem";
 import SettingsModal from "@/features/settings/SettingsModal";
 import BatchImportModal from "@/features/downloads/BatchImportModal";
@@ -13,21 +13,18 @@ import Icon from "@/components/Icon";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
-import { api, events, type UnlistenFn } from "@/lib/api";
+import { api } from "@/lib/api";
 import {
   jobs,
-  initJobs,
-  initSettings,
-  initYtdlpStatus,
   clearTerminalHistory,
   reorderJobs,
-  platform as platformStore,
   useStore,
   ytdlpStatus,
 } from "@/lib/stores";
 import { errorMessage } from "@/lib/format";
 import type { Job, JobState } from "@/lib/types";
 import { cn } from "@/lib/cn";
+import { useDesktopWindow } from "@/app/use-desktop-window";
 
 const CENTERED = "mx-auto w-full max-w-[900px]";
 const A = {
@@ -98,8 +95,7 @@ function historyDayLabel(job: Job): string {
 export default function App() {
   const jobMap = useStore(jobs);
   const status = useStore(ytdlpStatus);
-  const [isMaximized, setIsMaximized] = useState(false);
-  const [platform, setPlatform] = useState<NodeJS.Platform>("linux");
+  const { isMaximized, platform, startupError } = useDesktopWindow();
   const [showSettings, setShowSettings] = useState(false);
   const [showBatchImport, setShowBatchImport] = useState(false);
   const [optionsJob, setOptionsJob] = useState<Job | null>(null);
@@ -109,46 +105,12 @@ export default function App() {
   const [draggingJobId, setDraggingJobId] = useState<string | null>(null);
   const [queueActionError, setQueueActionError] = useState<string | null>(null);
   const [reorderAnnouncement, setReorderAnnouncement] = useState("");
-  const [startupError, setStartupError] = useState<string | null>(null);
-  const [view, setViewState] = useState<View>("download");
-
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: UnlistenFn | undefined;
-
-    void (async () => {
-      await initSettings();
-      await initJobs();
-      await initYtdlpStatus();
-      if (cancelled) return;
-
-      const storedView = localStorage.getItem(VIEW_KEY);
-      if (
-        storedView === "download" ||
-        storedView === "queue" ||
-        storedView === "history"
-      ) {
-        setViewState(storedView);
-      }
-
-      const nextPlatform = await api.windowPlatform();
-      if (cancelled) return;
-      setPlatform(nextPlatform);
-      platformStore.set(nextPlatform);
-      setIsMaximized(await api.windowIsMaximized());
-      if (cancelled) return;
-      unlisten = events.onMaximized(setIsMaximized);
-    })().catch((error: unknown) => {
-      if (!cancelled) {
-        setStartupError(errorMessage(error));
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, []);
+  const [view, setViewState] = useState<View>(() => {
+    const storedView = localStorage.getItem(VIEW_KEY);
+    return storedView === "download" || storedView === "queue" || storedView === "history"
+      ? storedView
+      : "download";
+  });
 
   function setView(next: View) {
     setViewState(next);

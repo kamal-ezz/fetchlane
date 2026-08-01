@@ -60,6 +60,7 @@ export type ProcessSpawner = (
 
 export interface SpawnAndCaptureOptions {
   timeoutMs?: number;
+  terminationGraceMs?: number;
   maxBytes?: number;
   env?: NodeJS.ProcessEnv;
   spawn?: ProcessSpawner;
@@ -69,9 +70,14 @@ export interface SpawnAndCaptureResult {
   stdout: string;
   stderr: string;
   exitCode: number | null;
+  signal: NodeJS.Signals | null;
   timedOut: boolean;
+  truncated: boolean;
   error: NodeJS.ErrnoException | null;
 }
+
+const DEFAULT_TERMINATION_GRACE_MS = 1_000;
+const FORCE_KILL_WAIT_MS = 250;
 
 function toErrnoError(cause: unknown): NodeJS.ErrnoException {
   if (cause instanceof Error) return cause as NodeJS.ErrnoException;
@@ -84,25 +90,41 @@ export function spawnAndCapture(
   options: SpawnAndCaptureOptions = {},
 ): Promise<SpawnAndCaptureResult> {
   const spawnCommand = options.spawn ?? spawn;
-  const maxBytes = options.maxBytes ?? Infinity;
+  const maxBytes = normalizedMaxBytes(options.maxBytes);
+  const timeoutMs = normalizedTimeout(options.timeoutMs);
+  const terminationGraceMs = normalizedGracePeriod(options.terminationGraceMs);
 
   return new Promise((resolve) => {
-    let stdout = "";
-    let stderr = "";
-    let timer: NodeJS.Timeout | null = null;
+    const stdout: Buffer[] = [];
+    const stderr: Buffer[] = [];
+    let remainingBytes = maxBytes;
+    let timeoutTimer: NodeJS.Timeout | null = null;
+    let forceKillTimer: NodeJS.Timeout | null = null;
+    let forceKillWaitTimer: NodeJS.Timeout | null = null;
     let settled = false;
     let timedOut = false;
+    let truncated = false;
 
-    const append = (current: string, chunk: Buffer | string): string => {
-      if (current.length >= maxBytes) return current;
-      return (current + chunk.toString()).slice(0, maxBytes);
+    const capture = (target: Buffer[], chunk: Buffer | string) => {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      const capturedBytes = Math.min(bytes.byteLength, remainingBytes);
+      if (capturedBytes > 0) target.push(bytes.subarray(0, capturedBytes));
+      if (capturedBytes < bytes.byteLength) truncated = true;
+      remainingBytes -= capturedBytes;
     };
 
-    const finish = (result: Omit<SpawnAndCaptureResult, "stdout" | "stderr">) => {
+    const finish = (result: Omit<SpawnAndCaptureResult, "stdout" | "stderr" | "truncated">) => {
       if (settled) return;
       settled = true;
-      if (timer) clearTimeout(timer);
-      resolve({ ...result, stdout, stderr });
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      if (forceKillTimer) clearTimeout(forceKillTimer);
+      if (forceKillWaitTimer) clearTimeout(forceKillWaitTimer);
+      resolve({
+        ...result,
+        stdout: decodeCapturedOutput(stdout),
+        stderr: decodeCapturedOutput(stderr),
+        truncated,
+      });
     };
 
     let proc: ChildProcess;
@@ -113,32 +135,75 @@ export function spawnAndCapture(
         stdio: ["ignore", "pipe", "pipe"],
       });
     } catch (cause) {
-      finish({ exitCode: null, timedOut: false, error: toErrnoError(cause) });
+      finish({
+        exitCode: null,
+        signal: null,
+        timedOut: false,
+        error: toErrnoError(cause),
+      });
       return;
     }
 
     proc.stdout?.on("data", (chunk: Buffer | string) => {
-      stdout = append(stdout, chunk);
+      capture(stdout, chunk);
     });
     proc.stderr?.on("data", (chunk: Buffer | string) => {
-      stderr = append(stderr, chunk);
+      capture(stderr, chunk);
     });
     proc.once("error", (cause) => {
-      finish({ exitCode: null, timedOut: false, error: toErrnoError(cause) });
+      finish({
+        exitCode: null,
+        signal: null,
+        timedOut,
+        error: toErrnoError(cause),
+      });
     });
-    proc.once("close", (exitCode) => {
-      finish({ exitCode, timedOut, error: null });
+    proc.once("close", (exitCode, signal) => {
+      finish({ exitCode, signal, timedOut, error: null });
     });
 
-    if (options.timeoutMs !== undefined) {
-      timer = setTimeout(() => {
+    if (timeoutMs !== null) {
+      timeoutTimer = setTimeout(() => {
         timedOut = true;
-        try {
-          proc.kill("SIGTERM");
-        } catch (_) {
-        }
-        finish({ exitCode: null, timedOut: true, error: null });
-      }, options.timeoutMs);
+        terminate(proc, "SIGTERM");
+        if (settled) return;
+        forceKillTimer = setTimeout(() => {
+          terminate(proc, "SIGKILL");
+          if (settled) return;
+          forceKillWaitTimer = setTimeout(() => {
+            finish({ exitCode: null, signal: null, timedOut: true, error: null });
+          }, FORCE_KILL_WAIT_MS);
+        }, terminationGraceMs);
+      }, timeoutMs);
     }
   });
+}
+
+function terminate(proc: ChildProcess, signal: NodeJS.Signals): void {
+  try {
+    proc.kill(signal);
+  } catch (_) {
+  }
+}
+
+function decodeCapturedOutput(chunks: Buffer[]): string {
+  return Buffer.concat(chunks).toString("utf8").replace(/\uFFFD$/, "");
+}
+
+function normalizedMaxBytes(value: number | undefined): number {
+  if (value === undefined) return Infinity;
+  if (!Number.isFinite(value) || value < 0) return Infinity;
+  return Math.floor(value);
+}
+
+function normalizedTimeout(value: number | undefined): number | null {
+  if (!Number.isFinite(value) || value === undefined || value <= 0) return null;
+  return Math.floor(value);
+}
+
+function normalizedGracePeriod(value: number | undefined): number {
+  if (!Number.isFinite(value) || value === undefined || value < 0) {
+    return DEFAULT_TERMINATION_GRACE_MS;
+  }
+  return Math.floor(value);
 }

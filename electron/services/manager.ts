@@ -238,6 +238,21 @@ interface AttemptResult {
   recentStderrLines: string[];
 }
 
+interface JobRunPreparation {
+  binPath: string;
+  runningJob: RunningJob;
+  network: NetworkOptions;
+  retryLimit: number;
+}
+
+interface JobRunOutcome {
+  state: JobState;
+  error: string | null;
+  lastFailureLine: string | null;
+  recentFailureLines: string[];
+  lastExitCode: number | null;
+}
+
 function stripAnsiAndControlChars(text: string): string {
   return text
     .replace(/\u001b\[[0-?]*[ -\/]*[@-~]/g, "")
@@ -697,26 +712,27 @@ export class Manager {
   }
 
   private async runJob(id: string): Promise<void> {
+    const preparation = await this.prepareJobRun(id);
+    if (!preparation) return;
+    const outcome = await this.runWithRetries(id, preparation);
+    this.finalizeJobRun(id, outcome);
+  }
+
+  private async prepareJobRun(id: string): Promise<JobRunPreparation | null> {
     const job = this.jobs.get(id);
-    if (!job) return;
+    if (!job || job.state === "cancelled" || job.state === "pausing" || job.state === "paused") {
+      return null;
+    }
 
     let binPath: string;
     try {
-      const info = await this.ytdlp.ensure();
-      binPath = info.path;
-    } catch (e) {
-      this.setJobState(id, "failed", `yt-dlp not available: ${e}`);
-      return;
-    }
-    if (
-      job.state === "cancelled" ||
-      job.state === "pausing" ||
-      job.state === "paused"
-    ) {
-      return;
+      binPath = (await this.ytdlp.ensure()).path;
+    } catch (error) {
+      this.setJobState(id, "failed", `yt-dlp not available: ${error}`);
+      return null;
     }
 
-    const rj: RunningJob = {
+    const runningJob: RunningJob = {
       proc: null,
       pauseRequested: false,
       cancelRequested: false,
@@ -725,45 +741,56 @@ export class Manager {
       attempt: 0,
       tracker: newStreamTracker(),
     };
-    this.running.set(id, rj);
+    this.running.set(id, runningJob);
     this.setJobState(id, "running", null);
-    const jobNetwork = this.networkForSpec(job.spec);
-    const retryLimit = automaticRetryAttempts(jobNetwork.retries);
+    const network = this.networkForSpec(job.spec);
+    return {
+      binPath,
+      runningJob,
+      network,
+      retryLimit: automaticRetryAttempts(network.retries),
+    };
+  }
 
-    let finalState: JobState = "failed";
-    let err: string | null = "yt-dlp exited with non-zero status";
+  private async runWithRetries(
+    id: string,
+    { binPath, runningJob, network, retryLimit }: JobRunPreparation,
+  ): Promise<JobRunOutcome> {
+    let state: JobState = "failed";
+    let error: string | null = "yt-dlp exited with non-zero status";
     let lastFailureLine: string | null = null;
     let recentFailureLines: string[] = [];
     let lastExitCode: number | null = 1;
     try {
       for (let attempt = 0; ; attempt++) {
-        rj.attempt = attempt + 1;
+        runningJob.attempt = attempt + 1;
         const { exitCode, lastStderrLine, recentStderrLines } =
-          await this.runAttempt(id, binPath, rj, jobNetwork);
-        if (rj.cancelRequested) {
-          finalState = "cancelled";
-          err = null;
+          await this.runAttempt(id, binPath, runningJob, network);
+        if (runningJob.cancelRequested) {
+          state = "cancelled";
+          error = null;
           break;
         }
-        if (rj.pauseRequested) {
-          finalState = "paused";
-          err = null;
+        if (runningJob.pauseRequested) {
+          state = "paused";
+          error = null;
           break;
         }
         if (exitCode === 0) {
-          finalState = "completed";
-          err = null;
+          state = "completed";
+          error = null;
           break;
         }
         lastFailureLine = lastStderrLine;
         recentFailureLines = recentStderrLines;
         lastExitCode = exitCode;
+        const job = this.jobs.get(id);
         const retryReason =
           attempt < retryLimit
-            ? retryableFailureReason(exitCode, lastStderrLine, job.logTail)
+            ? retryableFailureReason(exitCode, lastStderrLine, job?.logTail ?? [])
             : null;
         if (!retryReason) {
-          finalState = "failed";
+          state = "failed";
           break;
         }
         const delay = retryDelayMs(attempt + 1);
@@ -771,23 +798,28 @@ export class Manager {
           id,
           `[fetchlane] ${retryReason}; retrying in ${Math.round(delay / 1000)}s (attempt ${attempt + 2}/${retryLimit + 1})`,
         );
-        if (!(await this.waitForRetryDelay(rj, delay))) {
-          finalState = rj.pauseRequested ? "paused" : "cancelled";
-          err = null;
+        if (!(await this.waitForRetryDelay(runningJob, delay))) {
+          state = runningJob.pauseRequested ? "paused" : "cancelled";
+          error = null;
           break;
         }
       }
     } finally {
       this.running.delete(id);
     }
-    if (finalState === "failed") {
-      err = classifyDownloadFailure(
-        lastFailureLine,
-        recentFailureLines,
-        lastExitCode,
-      );
-    }
-    this.setJobState(id, finalState, err);
+    return { state, error, lastFailureLine, recentFailureLines, lastExitCode };
+  }
+
+  private finalizeJobRun(id: string, outcome: JobRunOutcome): void {
+    const error =
+      outcome.state === "failed"
+        ? classifyDownloadFailure(
+            outcome.lastFailureLine,
+            outcome.recentFailureLines,
+            outcome.lastExitCode,
+          )
+        : outcome.error;
+    this.setJobState(id, outcome.state, error);
   }
 
   private buildArgs(

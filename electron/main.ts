@@ -17,6 +17,9 @@ import {
 
 app.setName("Fetchlane");
 
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) app.quit();
+
 protocol.registerSchemesAsPrivileged([
   {
     scheme: "app",
@@ -37,15 +40,8 @@ import { JobsDb } from "./services/db";
 import { checkFfmpegDependency } from "./core/dependencies";
 import { notificationForJob } from "./core/desktop";
 import { checkOutputStorage } from "./services/storage";
-import { ExtractionPipeline } from "./extract/pipeline";
-import { YtdlpProbeBackend } from "./extract/backends/ytdlp";
-import { GenericProbeBackend } from "./extract/backends/generic";
-import { AjaxEmbedProbeBackend } from "./extract/backends/ajax-embed";
-import { BrowserProbeBackend } from "./extract/backends/browser";
-import {
-  AdapterRegistryBackend,
-  registeredSiteAdapters,
-} from "./extract/adapters";
+import { createProbePipeline } from "./extract/create-pipeline";
+import type { ExtractionPipeline } from "./extract/pipeline";
 import {
   isPathInside,
   isTrustedRendererUrl,
@@ -514,20 +510,25 @@ async function requestQuitWithDownloadCheck(): Promise<void> {
   }
 }
 
-app.whenReady().then(async () => {
+async function startApplication(): Promise<void> {
+  if (!(await initializeRuntime())) return;
+  registerIpcHandlers();
+  registerAppProtocol();
+  createWindow();
+  createTray();
+  registerApplicationActivation();
+}
+
+async function initializeRuntime(): Promise<boolean> {
   const appDataDir = app.getPath("userData");
   ytdlp = new YtdlpBin();
   if (!(await verifyRequiredDependencies())) {
     app.quit();
-    return;
+    return false;
   }
-  extractionPipeline = new ExtractionPipeline([
-    new AdapterRegistryBackend(registeredSiteAdapters()),
-    new YtdlpProbeBackend(ytdlp),
-    new GenericProbeBackend(),
-    new AjaxEmbedProbeBackend(),
-    new BrowserProbeBackend(),
-  ]);
+  extractionPipeline = createProbePipeline({
+    ytdlp,
+  });
   try {
     db = new JobsDb(appDataDir);
   } catch (e) {
@@ -571,7 +572,10 @@ app.whenReady().then(async () => {
   }
   manager.start();
   void loadYtdlpStatus();
+  return true;
+}
 
+function registerIpcHandlers(): void {
   ipcMain.handle("probe-url", (_, url: unknown) =>
     extractionPipeline.probe(asUrl(url)),
   );
@@ -678,7 +682,9 @@ app.whenReady().then(async () => {
     () => mainWindow?.isMaximized() ?? false,
   );
   ipcMain.handle("window-platform", () => process.platform);
+}
 
+function registerAppProtocol(): void {
   if (!isDev) {
     const buildDir = path.resolve(__dirname, "..", "build");
     const realBuildDir = fs.realpath(buildDir).catch(() => null);
@@ -706,14 +712,21 @@ app.whenReady().then(async () => {
       }
     });
   }
+}
 
-  createWindow();
-  createTray();
-
+function registerApplicationActivation(): void {
   app.on("activate", () => {
     if (mainWindow === null) createWindow();
     else showMainWindow();
   });
+}
+
+app.whenReady().then(() => {
+  if (hasSingleInstanceLock) return startApplication();
+});
+
+app.on("second-instance", () => {
+  showMainWindow();
 });
 
 app.on("window-all-closed", () => {

@@ -12,7 +12,6 @@ strategies:
 1. Native `yt-dlp` extraction for known supported sites.
 2. Generic manifest and direct-media discovery for simpler unknown sites.
 3. Browser-assisted inspection for JS-heavy pages.
-4. Site-specific adapters for high-value unsupported sites.
 
 This is a "cover more sites well" plan, not a DRM bypass plan.
 
@@ -20,7 +19,6 @@ This is a "cover more sites well" plan, not a DRM bypass plan.
 
 - Bypassing DRM such as Widevine or FairPlay.
 - Guaranteeing support for all websites.
-- Running arbitrary third-party adapter code without review.
 
 ## Constraints
 
@@ -40,8 +38,6 @@ Add an extraction pipeline in the main process with explicit backends:
    For direct `video` tags, HLS, DASH, JSON blobs, and obvious media links.
 3. Browser-assisted extractor
    For pages where manifests appear only after runtime JS executes.
-4. Site adapters
-   Targeted modules for unsupported or unusual sites.
 
 All backends produce the same normalized output shape so the renderer does not
 need to care how a page was resolved.
@@ -55,8 +51,7 @@ Electron layer:
 export type ExtractionBackend =
   | "ytdlp"
   | "generic"
-  | "browser"
-  | "adapter";
+  | "browser";
 
 export type CapabilityKind =
   | "supported"
@@ -103,7 +98,6 @@ Recommended new modules:
 - `electron/extract/backends/ytdlp.ts`
 - `electron/extract/backends/generic.ts`
 - `electron/extract/backends/browser.ts`
-- `electron/extract/adapters/index.ts`
 
 ### Pipeline interface
 
@@ -120,8 +114,6 @@ export interface ExtractionBackendModule {
 1. Try `yt-dlp` backend.
 2. If probe fails with "unsupported URL", try generic backend.
 3. If generic backend finds only a JS shell, try browser backend.
-4. If URL matches a registered site adapter, let that adapter override earlier
-   fallbacks when it is more specific.
 
 This should be implemented as an ordered resolver, not a race between backends,
 so user-facing messages stay deterministic.
@@ -185,29 +177,6 @@ Recommended safety rules:
 
 This backend is expensive, so it should not run first.
 
-### 4. Site adapters
-
-Adapters are local first-party modules that plug into the pipeline. Fetchlane
-now includes a registry backend for them, even though no site-specific adapters
-ship yet:
-
-```ts
-export interface SiteAdapter {
-  id: string;
-  match(url: URL): boolean;
-  probe(url: string, ctx: ExtractionContext): Promise<ExtractionResult | null>;
-}
-```
-
-Use adapters when:
-
-- a site needs custom API calls
-- HTML is useless without a small site-specific token flow
-- the generic backend gets close but misses a known pattern
-
-Keep adapters first-party at the start. A third-party plugin ecosystem can wait
-until the contract is stable.
-
 ## Download Strategy
 
 Do not replace the queue manager immediately. Instead:
@@ -227,7 +196,7 @@ The renderer should show what Fetchlane learned, not just success/failure.
 
 ### Probe view additions
 
-- backend badge: `yt-dlp`, `Generic`, `Browser`, `Adapter`
+- backend badge: `yt-dlp`, `Generic`, `Browser`
 - capability badge: `Supported`, `Fallback`, `Auth required`, `DRM`, `Blocked`
 - warning list when extraction used a weaker fallback
 
@@ -256,11 +225,6 @@ Prefer clear states like:
 
 - Add Playwright-backed probing behind a feature flag.
 - Use only when `yt-dlp` and generic probing both fail.
-
-### Phase 4: Site adapters
-
-- Add a small adapter registry.
-- Implement adapters only for important unsupported targets.
 
 ## Product Risks
 

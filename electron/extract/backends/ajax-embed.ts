@@ -33,6 +33,18 @@ interface AjaxPattern {
   fieldMap: Record<string, string>;
 }
 
+interface AjaxProbePage {
+  html: string;
+  pageUrl: string;
+  items: ServerItem[];
+  pattern: AjaxPattern;
+}
+
+interface AjaxProbeState {
+  warnings: string[];
+  failures: ExtractionFailure[];
+}
+
 export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
   readonly id = "ajax" as const;
 
@@ -41,6 +53,25 @@ export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
   }
 
   async probe(url: string, ctx: ExtractionContext): Promise<ExtractionResult | null> {
+    const page = await loadAjaxProbePage(url);
+    if (!page) return null;
+    const state: AjaxProbeState = {
+      warnings: [
+        `Detected ${page.items.length} server option${page.items.length === 1 ? "" : "s"} and followed the page's AJAX player flow.`,
+      ],
+      failures: [],
+    };
+
+    for (const item of page.items) {
+      const result = await probeServerItem(url, page, item, ctx, state);
+      if (result) return result;
+    }
+
+    throwAjaxProbeFailure(state);
+  }
+}
+
+async function loadAjaxProbePage(url: string): Promise<AjaxProbePage | null> {
     const response = await probeFetch(url, {
       headers: { "User-Agent": "Fetchlane/1.0 (+ajax-probe)" },
       redirect: "follow",
@@ -57,110 +88,137 @@ export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
     const pattern = await discoverAjaxPattern(html, pageUrl);
     if (!pattern) return null;
 
-    const warnings = [
-      `Detected ${items.length} server option${items.length === 1 ? "" : "s"} and followed the page's AJAX player flow.`,
-    ];
-    const failures: ExtractionFailure[] = [];
+    return { html, pageUrl, items, pattern };
+}
 
-    for (const item of items) {
-      const requestBody = buildRequestBody(item, pattern.fieldMap);
-      if (!requestBody) continue;
-      const body = new URLSearchParams(requestBody);
-      const embedResponse = await probeFetch(pattern.endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-          "Origin": new URL(pageUrl).origin,
-          "Referer": pageUrl,
-          "User-Agent": "Fetchlane/1.0 (+ajax-probe)",
-          "X-Requested-With": "XMLHttpRequest",
-        },
-        body,
-        redirect: "follow",
-      });
-      if (!embedResponse.ok) {
-        warnings.push(
-          `Player endpoint returned HTTP ${embedResponse.status} for ${serverLabel(item)}.`,
-        );
-        continue;
-      }
-      const embedHtml = await readBodyCapped(embedResponse);
-      const embedBaseUrl = embedResponse.url || pattern.endpoint;
+async function probeServerItem(
+  requestedUrl: string,
+  page: AjaxProbePage,
+  item: ServerItem,
+  ctx: ExtractionContext,
+  state: AjaxProbeState,
+): Promise<ExtractionResult | null> {
+  const requestBody = buildRequestBody(item, page.pattern.fieldMap);
+  if (!requestBody) return null;
+  const embedResponse = await probeFetch(page.pattern.endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "Origin": new URL(page.pageUrl).origin,
+      "Referer": page.pageUrl,
+      "User-Agent": "Fetchlane/1.0 (+ajax-probe)",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    body: new URLSearchParams(requestBody),
+    redirect: "follow",
+  });
+  if (!embedResponse.ok) {
+    state.warnings.push(
+      `Player endpoint returned HTTP ${embedResponse.status} for ${serverLabel(item)}.`,
+    );
+    return null;
+  }
 
-      const directSources = discoverSources(embedHtml, embedBaseUrl);
-      if (directSources.length) {
-        const direct = buildFallbackResult(url, embedBaseUrl, directSources[0], {
-          title: null,
-          thumbnail: null,
-          extraSources: directSources.slice(1),
-        });
-        return {
-          ...direct,
-          backend: "ajax",
-          capability: {
-            kind: "fallback",
-            backend: "ajax",
-            reason: "Fetchlane followed the page's AJAX player flow and found downloadable media.",
-          },
-          warnings: [
-            ...warnings,
-            `Resolved media sources from ${serverLabel(item)} via ${pattern.endpoint}.`,
-            ...direct.warnings,
-          ],
-        };
-      }
+  const embedHtml = await readBodyCapped(embedResponse);
+  const embedBaseUrl = embedResponse.url || page.pattern.endpoint;
+  const direct = resolveDirectSource(
+    requestedUrl,
+    page.pattern.endpoint,
+    item,
+    embedHtml,
+    embedBaseUrl,
+    state.warnings,
+  );
+  if (direct) return direct;
+  return probeEmbedFrames(requestedUrl, item, embedHtml, embedBaseUrl, ctx, state);
+}
 
-      const iframeUrls = extractIframeUrls(embedHtml, embedBaseUrl);
-      for (const iframeUrl of iframeUrls) {
-        try {
-          const nested = await ctx.probeNested(iframeUrl, { skipBackends: ["ajax"] });
-          return {
-            ...nested,
-            requestedUrl: url,
-            warnings: [
-              ...warnings,
-              `Resolved ${serverLabel(item)} to embed ${iframeUrl}.`,
-              ...nested.warnings,
-            ],
-          };
-        } catch (error) {
-          if (error instanceof ExtractionFailure) {
-            failures.push(error);
-          }
-          warnings.push(
-            `Embed probe failed for ${serverLabel(item)}: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        }
-      }
+function resolveDirectSource(
+  requestedUrl: string,
+  endpoint: string,
+  item: ServerItem,
+  embedHtml: string,
+  embedBaseUrl: string,
+  warnings: string[],
+): ExtractionResult | null {
+  const sources = discoverSources(embedHtml, embedBaseUrl);
+  if (!sources.length) return null;
+  const direct = buildFallbackResult(requestedUrl, embedBaseUrl, sources[0], {
+    title: null,
+    thumbnail: null,
+    extraSources: sources.slice(1),
+  });
+  return {
+    ...direct,
+    backend: "ajax",
+    capability: {
+      kind: "fallback",
+      backend: "ajax",
+      reason: "Fetchlane followed the page's AJAX player flow and found downloadable media.",
+    },
+    warnings: [
+      ...warnings,
+      `Resolved media sources from ${serverLabel(item)} via ${endpoint}.`,
+      ...direct.warnings,
+    ],
+  };
+}
 
-      try {
-        throw classifyGenericFailure(embedHtml);
-      } catch (error) {
-        if (error instanceof ExtractionFailure) {
-          failures.push(error);
-        }
-      }
-    }
-
-    if (failures.length) {
-      const best = pickBestFailure(failures);
-      throw new ExtractionFailure(
-        best.message,
-        { ...best.capability, backend: "ajax" },
-        [...warnings, ...best.warnings],
+async function probeEmbedFrames(
+  requestedUrl: string,
+  item: ServerItem,
+  embedHtml: string,
+  embedBaseUrl: string,
+  ctx: ExtractionContext,
+  state: AjaxProbeState,
+): Promise<ExtractionResult | null> {
+  for (const iframeUrl of extractIframeUrls(embedHtml, embedBaseUrl)) {
+    try {
+      const nested = await ctx.probeNested(iframeUrl, { skipBackends: ["ajax"] });
+      return {
+        ...nested,
+        requestedUrl,
+        warnings: [
+          ...state.warnings,
+          `Resolved ${serverLabel(item)} to embed ${iframeUrl}.`,
+          ...nested.warnings,
+        ],
+      };
+    } catch (error) {
+      if (error instanceof ExtractionFailure) state.failures.push(error);
+      state.warnings.push(
+        `Embed probe failed for ${serverLabel(item)}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
 
+  try {
+    throw classifyGenericFailure(embedHtml);
+  } catch (error) {
+    if (error instanceof ExtractionFailure) state.failures.push(error);
+  }
+  return null;
+}
+
+function throwAjaxProbeFailure(state: AjaxProbeState): never {
+  if (state.failures.length) {
+    const best = pickBestFailure(state.failures);
     throw new ExtractionFailure(
-      "Fetchlane found AJAX-loaded player embeds, but none yielded a downloadable source.",
-      {
-        kind: "unsupported",
-        reason: "The page exposes server-player embeds, but none resolved to a usable media source.",
-        backend: "ajax",
-      },
-      warnings,
+      best.message,
+      { ...best.capability, backend: "ajax" },
+      [...state.warnings, ...best.warnings],
     );
   }
+
+  throw new ExtractionFailure(
+    "Fetchlane found AJAX-loaded player embeds, but none yielded a downloadable source.",
+    {
+      kind: "unsupported",
+      reason: "The page exposes server-player embeds, but none resolved to a usable media source.",
+      backend: "ajax",
+    },
+    state.warnings,
+  );
 }
 
 export function extractServerItems(html: string): ServerItem[] {

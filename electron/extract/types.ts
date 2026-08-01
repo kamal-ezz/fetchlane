@@ -1,6 +1,6 @@
 import type { ProbeResult } from "../services/ytdlp";
 
-export type ExtractionBackend = "ytdlp" | "generic" | "ajax" | "browser" | "adapter";
+export type ExtractionBackend = "ytdlp" | "generic" | "ajax" | "browser";
 
 export type CapabilityKind =
   | "supported"
@@ -41,12 +41,6 @@ export interface ExtractionContext {
 export interface ExtractionBackendModule {
   id: ExtractionBackend;
   canHandle(url: URL): Promise<boolean> | boolean;
-  probe(url: string, ctx: ExtractionContext): Promise<ExtractionResult | null>;
-}
-
-export interface SiteAdapter {
-  id: string;
-  match(url: URL): Promise<boolean> | boolean;
   probe(url: string, ctx: ExtractionContext): Promise<ExtractionResult | null>;
 }
 
