@@ -10,10 +10,11 @@ import QueueView from "@/features/queue/QueueView";
 import HistoryView from "@/features/history/HistoryView";
 import JobTable from "@/features/queue/JobTable";
 import { TableCell, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { clearTerminalHistory, jobs, reorderJobs } from "@/stores/jobs";
 import { useStore } from "@/stores/store";
-import { ytdlpStatus } from "@/stores/system";
 import { errorMessage } from "@/lib/format";
 import type { Job } from "@/lib/types";
 import { cn } from "@/lib/cn";
@@ -40,7 +41,7 @@ function FilterButton({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { active: boolean }) {
   return (
-    <button
+    <Button variant="ghost"
       className={cn(
         "cursor-pointer rounded-lg px-[0.65rem] py-[0.35rem] text-[0.9rem] text-muted",
         active && "bg-accent/12 text-accent",
@@ -54,7 +55,6 @@ function FilterButton({
 
 export default function App() {
   const jobMap = useStore(jobs);
-  const status = useStore(ytdlpStatus);
   const { isMaximized, platform, startupError } = useDesktopWindow();
   const [showSettings, setShowSettings] = useState(false);
   const [showBatchImport, setShowBatchImport] = useState(false);
@@ -171,11 +171,10 @@ export default function App() {
   const JobWorkspace = view === "queue" ? QueueView : HistoryView;
 
   return (
-    <div className={"flex h-screen flex-col overflow-hidden"}>
+    <div className="flex h-screen flex-col overflow-hidden">
       <AppHeader
         platform={platform}
         isMaximized={isMaximized}
-        ytdlpStatus={status}
         onOpenSettings={() => setShowSettings(true)}
       />
 
@@ -193,13 +192,13 @@ export default function App() {
               <strong>Fetchlane could not finish starting.</strong>
               <span className="text-[0.8rem] text-muted">{startupError}</span>
             </div>
-            <button
+            <Button variant="ghost"
               className="flex-none cursor-pointer rounded-[7px] border border-danger bg-panel px-3 py-[0.45rem] text-danger"
               type="button"
               onClick={() => window.location.reload()}
             >
               Reload app
-            </button>
+            </Button>
           </div>
         )}
         {view === "download" ? (
@@ -272,27 +271,27 @@ export default function App() {
                 {view === "queue" ? (
                   <>
                     {counts.pausable > 0 && (
-                      <button
+                      <Button variant="ghost"
                         className="min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-inherit"
                         onClick={() => void pauseAll()}
                       >
                         Pause all
-                      </button>
+                      </Button>
                     )}
                     {counts.paused > 0 && (
-                      <button className="min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-inherit" onClick={resumePaused}>
+                      <Button variant="ghost" className="min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-inherit" onClick={resumePaused}>
                         Resume paused
-                      </button>
+                      </Button>
                     )}
                   </>
                 ) : (
                   counts.done > 0 && (
-                    <button
+                    <Button variant="ghost"
                       className="min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-danger"
                       onClick={() => void clearHistory()}
                     >
                       Clear history
-                    </button>
+                    </Button>
                   )
                 )}
               </div>
@@ -301,7 +300,7 @@ export default function App() {
               0 && (
               <div className="my-3 grid min-h-10 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.55rem] rounded-lg border border-border bg-input px-[0.7rem] text-muted focus-within:border-accent">
                 <span aria-hidden="true">⌕</span>
-                <input
+                <Input
                   className="min-w-0 border-0 bg-transparent text-text outline-0"
                   type="search"
                   dir="auto"
@@ -319,14 +318,14 @@ export default function App() {
                   }
                 />
                 {queueQuery && (
-                  <button
+                  <Button variant="ghost"
                     className="cursor-pointer border-0 bg-transparent text-[0.78rem] text-muted hover:text-accent"
                     type="button"
                     onClick={() => setQueueQuery("")}
                     aria-label="Clear search"
                   >
                     Clear
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -356,12 +355,12 @@ export default function App() {
                     when resumed.
                   </span>
                 </div>
-                <button
+                <Button variant="ghost"
                   className="min-h-[34px] flex-none cursor-pointer rounded-[7px] border border-edge-warn bg-panel px-3 py-[0.4rem] text-[0.8rem] font-[650] text-inherit hover:bg-hover"
                   onClick={resumePaused}
                 >
                   Resume recovered
-                </button>
+                </Button>
               </div>
             )}
             {filtered.length === 0 ? (
@@ -375,14 +374,12 @@ export default function App() {
                 ) : activeJobs.length === 0 ? (
                   <>
                     No active downloads. Switch to{" "}
-                    <button
-                      className={
-                        "cursor-pointer border-none bg-none p-0 text-accent underline"
-                      }
+                    <Button variant="ghost"
+                      className="cursor-pointer border-none bg-none p-0 text-accent underline"
                       onClick={() => setView("download")}
                     >
                       Download
-                    </button>{" "}
+                    </Button>{" "}
                     to add one.
                   </>
                 ) : (

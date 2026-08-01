@@ -20,7 +20,9 @@
     "build": "bun run build:renderer && bun run build:electron",
     "postinstall": "electron-builder install-app-deps",
     "dist": "bun run build && electron-builder",
-    "check": "tsc --noEmit",
+    "check:renderer": "tsc --noEmit",
+    "check:electron": "tsc -p electron/tsconfig.json --noEmit && tsc -p electron/tsconfig.preload.json --noEmit",
+    "check": "bun run check:renderer && bun run check:electron",
     "test": "vitest run",
     "check:watch": "tsc --noEmit --watch --preserveWatchOutput"
   },

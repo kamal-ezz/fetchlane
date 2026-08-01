@@ -7,8 +7,6 @@ export const eventsBridge = {
     subscribe("job://state", callback),
   onJobLog: (callback: (data: unknown) => void) =>
     subscribe("job://log", callback),
-  onYtdlpStatus: (callback: (data: unknown) => void) =>
-    subscribe("ytdlp://status", callback),
   onWindowMaximized: (callback: (data: unknown) => void) =>
     subscribe("window://maximized", callback),
 };

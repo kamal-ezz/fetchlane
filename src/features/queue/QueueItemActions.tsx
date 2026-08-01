@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorMessage } from "@/lib/format";
 import type { Job } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 import { retryJob } from "@/stores/downloads";
 import { removeJob } from "@/stores/jobs";
 
@@ -21,7 +22,7 @@ interface QueueItemActionsProps {
 
 function ActionButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button
+    <Button variant="ghost"
       className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-hover hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"
       {...props}
     />

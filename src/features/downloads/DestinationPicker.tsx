@@ -4,7 +4,7 @@ import { rememberOutputDir, settings } from "@/stores/settings";
 import { useStore } from "@/stores/store";
 import { errorMessage, folderLabel } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import Button from "@/components/ui/Button";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,

@@ -1,52 +1,21 @@
 import logoUrl from "@/assets/logo.svg";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import type { YtdlpStatus } from "@/lib/types";
 import Icon from "@/components/Icon";
+import { Button } from "@/components/ui/button";
 
 interface AppHeaderProps {
   platform: NodeJS.Platform;
   isMaximized: boolean;
-  ytdlpStatus: YtdlpStatus;
   onOpenSettings: () => void;
-}
-
-function ytdlpIndicator(status: YtdlpStatus) {
-  const tone =
-    status.phase === "error"
-      ? "error"
-      : status.phase === "updating"
-        ? "updating"
-        : status.updateAvailable
-          ? "available"
-          : "ready";
-  const hint =
-    status.phase === "checking"
-      ? "Checking for updates"
-      : status.phase === "updating"
-        ? "Updating"
-        : status.error
-          ? "Update failed"
-          : status.updateAvailable && status.latestKnown
-            ? `Update ${status.latestKnown}`
-            : "Up to date";
-  return { tone, hint };
-}
-
-function statusDotColor(tone: string): string {
-  if (tone === "updating") return "bg-accent";
-  if (tone === "error") return "bg-danger";
-  return "bg-warn";
 }
 
 export default function AppHeader({
   platform,
   isMaximized,
-  ytdlpStatus,
   onOpenSettings,
 }: AppHeaderProps) {
   const isMac = platform === "darwin";
-  const { tone, hint } = ytdlpIndicator(ytdlpStatus);
 
   return (
     <header
@@ -66,34 +35,25 @@ export default function AppHeader({
         </div>
       )}
       <div className="app-no-drag flex h-full items-stretch">
-        <button
-          className="app-no-drag relative inline-grid h-full w-10 cursor-pointer place-items-center p-0 text-muted hover:bg-hover hover:text-text"
+        <Button variant="ghost"
+          className="app-no-drag inline-grid h-full w-10 cursor-pointer place-items-center p-0 text-muted hover:bg-hover hover:text-text"
           onClick={onOpenSettings}
-          title={tone === "ready" ? "Settings" : `Settings — ${hint}`}
+          title="Settings"
           aria-label="Open settings"
         >
           <Icon name="settings" size={18} />
-          {tone !== "ready" && (
-            <span
-              className={cn(
-                "absolute top-[7px] right-[7px] size-[7px] rounded-full border-[1.5px] border-panel",
-                statusDotColor(tone),
-              )}
-              aria-hidden="true"
-            />
-          )}
-        </button>
+        </Button>
         {!isMac && (
           <div className="flex h-full">
-            <button
+            <Button variant="ghost"
               className="app-no-drag inline-flex h-full w-10 cursor-pointer items-center justify-center p-0 text-muted hover:bg-hover hover:text-inherit"
               onClick={() => void api.windowMinimize()}
               title="Minimize"
               aria-label="Minimize"
             >
               <Icon name="window-minimize" size={10} />
-            </button>
-            <button
+            </Button>
+            <Button variant="ghost"
               className="app-no-drag inline-flex h-full w-10 cursor-pointer items-center justify-center p-0 text-muted hover:bg-hover hover:text-inherit"
               onClick={() => void api.windowToggleMaximize()}
               title={isMaximized ? "Restore" : "Maximize"}
@@ -103,15 +63,15 @@ export default function AppHeader({
                 name={isMaximized ? "window-restore" : "window-maximize"}
                 size={10}
               />
-            </button>
-            <button
+            </Button>
+            <Button variant="ghost"
               className="app-no-drag inline-flex h-full w-10 cursor-pointer items-center justify-center p-0 text-muted hover:bg-[#e54848] hover:text-white"
               onClick={() => void api.windowClose()}
               title="Close"
               aria-label="Close"
             >
               <Icon name="window-close" size={10} />
-            </button>
+            </Button>
           </div>
         )}
       </div>

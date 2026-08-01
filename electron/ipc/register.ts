@@ -22,7 +22,7 @@ import type { ExtractionPipeline } from "../extract/pipeline";
 import type { JobsDb } from "../services/db";
 import type { Manager } from "../services/manager";
 import { checkOutputStorage } from "../services/storage";
-import type { YtdlpBin, YtdlpStatus } from "../services/ytdlp";
+import type { YtdlpBin } from "../services/ytdlp";
 
 interface TrustedIpcMain {
   handle(
@@ -37,7 +37,6 @@ interface Dependencies {
   ytdlp: YtdlpBin;
   db: JobsDb | null;
   getWindow: () => BrowserWindow | null;
-  getYtdlpStatus: () => YtdlpStatus;
   setDesktopNotifications: (enabled: boolean) => void;
 }
 
@@ -69,7 +68,6 @@ export function registerIpcHandlers(
   ipcMain.handle("cancel", (_, id) => manager.cancel(asId(id)));
   ipcMain.handle("remove", (_, id) => manager.remove(asId(id)));
   ipcMain.handle("list-jobs", () => manager.listJobs());
-  ipcMain.handle("ytdlp-status", () => dependencies.getYtdlpStatus());
   ipcMain.handle("storage-check", (_, directory, requiredBytes) =>
     checkOutputStorage(
       asPath(directory, "outputDir"),

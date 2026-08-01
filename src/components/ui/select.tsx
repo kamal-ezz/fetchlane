@@ -99,62 +99,10 @@ function SelectItem({
   );
 }
 
-function SimpleSelect({
-  children,
-  className,
-  value,
-  onChange,
-  disabled,
-  name,
-  required,
-  ref: _ref,
-  ...triggerProps
-}: Omit<React.ComponentProps<"select">, "onChange"> & {
-  onChange?: React.ChangeEventHandler<HTMLSelectElement>;
-}) {
-  const trigger = triggerProps as unknown as Omit<
-    React.ComponentProps<typeof SelectPrimitive.Trigger>,
-    "className"
-  >;
-  const options = React.Children.toArray(children).filter(
-    (child): child is React.ReactElement<
-      React.OptionHTMLAttributes<HTMLOptionElement>
-    > => React.isValidElement(child) && child.type === "option",
-  );
-
-  return (
-    <Select
-      value={String(value ?? "")}
-      disabled={disabled}
-      name={name}
-      required={required}
-      onValueChange={(next) => {
-        onChange?.({ currentTarget: { value: String(next ?? "") } } as React.ChangeEvent<HTMLSelectElement>);
-      }}
-    >
-      <SelectTrigger className={className} {...trigger}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem
-            key={String(option.props.value ?? option.props.children)}
-            value={String(option.props.value ?? "")}
-            disabled={option.props.disabled}
-          >
-            {option.props.children}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
 export {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  SimpleSelect,
 };

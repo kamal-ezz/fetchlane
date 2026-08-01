@@ -1,5 +1,5 @@
 import { useState } from "react";
-import Button from "@/components/ui/Button";
+import { Button } from "@/components/ui/button";
 import PresetEditor from "@/features/settings/PresetEditor";
 import type { Preset } from "@/lib/types";
 

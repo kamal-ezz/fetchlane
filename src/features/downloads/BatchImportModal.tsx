@@ -11,7 +11,7 @@ import Spinner from "@/components/ui/Spinner";
 import DestinationPicker from "@/features/downloads/DestinationPicker";
 import { cn } from "@/lib/cn";
 import type { Preset } from "@/lib/types";
-import Button from "@/components/ui/Button";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -113,7 +113,7 @@ export default function BatchImportModal({
       <div className={cn("grid min-h-0 grid-cols-[minmax(0,1fr)_minmax(230px,0.8fr)] gap-5 overflow-auto py-1", "px-[1.45rem] max-[700px]:px-4", "max-[700px]:grid-cols-1 max-[700px]:gap-6 max-[480px]:py-4")}>
 
         <section className="flex min-w-0 flex-col" aria-label="URLs">
-          <Label className={"mb-[0.4rem] block text-[0.82rem] font-[650]"} htmlFor="batch-url-input">
+          <Label className="mb-[0.4rem] block text-[0.82rem] font-[650]" htmlFor="batch-url-input">
             URLs
           </Label>
           <Textarea className={cn("min-h-[270px] w-full min-w-0 resize-y rounded-[9px] border border-border bg-input px-[0.95rem] py-[0.85rem]", "font-mono text-[0.82rem] leading-[1.65] text-inherit placeholder:text-muted placeholder:opacity-72", "focus:border-accent focus:outline-2 focus:outline-offset-1 focus:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]", "max-[480px]:min-h-[180px]")} ref={textareaRef} id="batch-url-input" value={input} onChange={event => {
@@ -130,7 +130,7 @@ export default function BatchImportModal({
 
         <section className="flex min-h-0 min-w-0 flex-col max-[700px]:pt-0" aria-labelledby="batch-preview-title">
 
-          <h3 id="batch-preview-title" className={"mb-[0.4rem] block text-[0.82rem] font-[650]"}>
+          <h3 id="batch-preview-title" className="mb-[0.4rem] block text-[0.82rem] font-[650]">
             Preview
           </h3>
           {previewUrls.length > 0 ? <ol className="m-0 min-h-[270px] list-none overflow-auto rounded-[9px] border border-border px-3 py-[0.2rem]" aria-label="Valid URL preview">
@@ -159,13 +159,13 @@ export default function BatchImportModal({
       <section className={cn("grid grid-cols-2 gap-5 py-4", "px-[1.45rem] max-[700px]:px-4", "max-[700px]:grid-cols-1 max-[700px]:gap-[0.85rem]")} aria-labelledby="batch-options-title">
 
         <div className="min-w-0">
-          <Label id="batch-options-title" className={"mb-[0.4rem] block text-[0.82rem] font-[650]"} htmlFor="batch-preset">
+          <Label id="batch-options-title" className="mb-[0.4rem] block text-[0.82rem] font-[650]" htmlFor="batch-preset">
 
             Download preset
           </Label>
           {selectedPreset ? <Select value={selectedPreset.id} onValueChange={value => setSelectedPresetId(value ?? "")} disabled={busy}>
 
-              <SelectTrigger id="batch-preset" className={"w-full min-w-0 rounded-[9px] border border-border bg-input px-[0.85rem] py-[0.72rem] text-inherit focus:border-accent focus:outline-2 focus:outline-offset-1 focus:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]"}>
+              <SelectTrigger id="batch-preset" className="w-full min-w-0 rounded-[9px] border border-border bg-input px-[0.85rem] py-[0.72rem] text-inherit focus:border-accent focus:outline-2 focus:outline-offset-1 focus:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -178,7 +178,7 @@ export default function BatchImportModal({
             </div>}
         </div>
         <div className="min-w-0">
-          <Label className={"mb-[0.4rem] block text-[0.82rem] font-[650]"} htmlFor="batch-destination">
+          <Label className="mb-[0.4rem] block text-[0.82rem] font-[650]" htmlFor="batch-destination">
             Save to
           </Label>
           <DestinationPicker id="batch-destination" value={outputDir} onChange={setOutputDirOverride} disabled={busy} ariaLabel="Folder for this batch" triggerClassName="rounded-[9px] px-[0.85rem] py-[0.72rem]" />

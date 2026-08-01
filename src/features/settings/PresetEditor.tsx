@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import Button from "@/components/ui/Button";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -288,7 +289,7 @@ export default function PresetEditor({
             </div>
             <div className="grid grid-cols-3 gap-[0.6rem] max-[720px]:grid-cols-1">
               {POSTPROCESSING_OPTIONS.map(([key, label]) => (
-                <label
+                <Label
                   key={key}
                   className="flex min-h-[46px] items-center gap-[0.55rem] py-[0.65rem]"
                 >
@@ -304,7 +305,7 @@ export default function PresetEditor({
                     }
                   />
                   <span>{label}</span>
-                </label>
+                </Label>
               ))}
             </div>
           </div>

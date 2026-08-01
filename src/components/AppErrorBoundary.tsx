@@ -2,7 +2,7 @@ import { Component, createRef, type ErrorInfo, type ReactNode } from "react";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
 import Details from "@/components/ui/Details";
-import Button from "@/components/ui/Button";
+import { Button } from "@/components/ui/button";
 
 export interface AppErrorBoundaryProps {
   children?: ReactNode;

@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
 import { settingsSchema } from "@/lib/validation";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import Button from "@/components/ui/Button";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import type { Preset } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import PresetsSection from "@/features/settings/PresetsSection";
@@ -161,7 +162,8 @@ export default function SettingsModal({ onClose }: Props) {
 
         <nav className="grid gap-[0.2rem] max-[960px]:grid-cols-4 max-[720px]:grid-cols-1" aria-label="Settings sections">
           {SECTION_META.map((section) => (
-            <button
+            <Button
+              variant="ghost"
               key={section.id}
               type="button"
               className={cn(
@@ -172,7 +174,7 @@ export default function SettingsModal({ onClose }: Props) {
               onClick={() => setActiveSection(section.id)}
             >
               <span>{section.title}</span>
-            </button>
+            </Button>
           ))}
         </nav>
       </aside>
@@ -281,7 +283,7 @@ export default function SettingsModal({ onClose }: Props) {
                 </div>
 
                 <div className="grid gap-1 pt-2">
-                  <label className="grid min-h-[4.5rem] cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3 transition-colors duration-120 hover:bg-hover/35 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]">
+                  <Label className="grid min-h-[4.5rem] cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3 transition-colors duration-120 hover:bg-hover/35 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]">
                     <div className="grid gap-1">
                       <span className="font-semibold">Download notifications</span>
                     </div>
@@ -294,7 +296,7 @@ export default function SettingsModal({ onClose }: Props) {
                         }))
                       }
                     />
-                  </label>
+                  </Label>
 
                 </div>
               </section>

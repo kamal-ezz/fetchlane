@@ -10,7 +10,7 @@ TypeScript.
 - Queue downloads with configurable concurrency, drag reordering, and searchable history.
 - Validate output folders and available disk space before queueing.
 - Use presets for video, audio, subtitles, SponsorBlock, and post-processing.
-- Remember recently used presets per site and group playlists with explicit folder and indexed file templates.
+- Group playlists with explicit folders and indexed file templates.
 - Keep a separate, filterable History view with retention controls and “download again” options.
 - Snapshot network behavior per job so later Settings changes do not alter queued work.
 - Persist settings, window state, and terminal job history in SQLite.
@@ -24,9 +24,8 @@ TypeScript.
 
 ## Architecture Notes
 
-- [Extraction architecture](docs/extraction-architecture.md): roadmap for
-  extending Fetchlane beyond native `yt-dlp` support with generic manifest,
-  browser-assisted, and adapter-based extraction layers.
+- [Extraction architecture](docs/extraction-architecture.md): the ordered
+  `yt-dlp`, AJAX embed, generic manifest, and browser-assisted probe pipeline.
 
 ## Requirements
 

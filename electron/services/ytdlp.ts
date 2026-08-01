@@ -4,18 +4,6 @@ export interface YtdlpInfo {
   path: string;
   version: string;
   source: "system";
-  latestKnown: null;
-}
-
-export interface YtdlpStatus {
-  info: YtdlpInfo | null;
-  phase: "idle" | "checking" | "updating" | "ready" | "error";
-  latestKnown: null;
-  updateAvailable: false;
-  updateSupported: false;
-  message: string | null;
-  error: string | null;
-  checkedAt: number | null;
 }
 
 export interface ProbeFormat {
@@ -75,21 +63,6 @@ export class YtdlpBin {
       path: binPath,
       version: await versionOf(binPath),
       source: "system",
-      latestKnown: null,
-    };
-  }
-
-  async getStatus(): Promise<YtdlpStatus> {
-    const info = await this.ensure();
-    return {
-      info,
-      phase: "ready",
-      latestKnown: null,
-      updateAvailable: false,
-      updateSupported: false,
-      message: "Using yt-dlp from your system PATH.",
-      error: null,
-      checkedAt: Date.now(),
     };
   }
 

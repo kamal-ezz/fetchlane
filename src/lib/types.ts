@@ -76,24 +76,6 @@ export interface ExtractionResult {
   warnings: string[];
 }
 
-export interface YtdlpInfo {
-  path: string;
-  version: string;
-  source: "system";
-  latestKnown: string | null;
-}
-
-export interface YtdlpStatus {
-  info: YtdlpInfo | null;
-  phase: "idle" | "checking" | "updating" | "ready" | "error";
-  latestKnown: string | null;
-  updateAvailable: boolean;
-  updateSupported: boolean;
-  message: string | null;
-  error: string | null;
-  checkedAt: number | null;
-}
-
 export interface StorageCheck {
   status: "ready" | "warning" | "error";
   directory: string;

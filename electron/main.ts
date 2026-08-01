@@ -33,7 +33,7 @@ import * as path from "path";
 import { promises as fs } from "fs";
 import { pathToFileURL } from "url";
 import { DEFAULT_NETWORK_OPTIONS, Manager } from "./services/manager";
-import { YtdlpBin, YtdlpStatus } from "./services/ytdlp";
+import { YtdlpBin } from "./services/ytdlp";
 import { JobsDb } from "./services/db";
 import { checkFfmpegDependency } from "./core/dependencies";
 import { notificationForJob } from "./core/desktop";
@@ -70,16 +70,6 @@ let db: JobsDb | null = null;
 let quitAllowed = false;
 let quitCheckInProgress = false;
 let desktopNotificationsEnabled = true;
-let ytdlpStatus: YtdlpStatus = {
-  info: null,
-  phase: "idle",
-  latestKnown: null,
-  updateAvailable: false,
-  updateSupported: false,
-  message: "Loading yt-dlp status…",
-  error: null,
-  checkedAt: null,
-};
 
 interface WindowState {
   width: number;
@@ -379,49 +369,14 @@ function updateTrayMenu() {
   );
 }
 
-function setYtdlpStatus(
-  patch: Partial<YtdlpStatus> | ((prev: YtdlpStatus) => YtdlpStatus),
-): YtdlpStatus {
-  ytdlpStatus =
-    typeof patch === "function"
-      ? patch(ytdlpStatus)
-      : { ...ytdlpStatus, ...patch };
-  safeEmit("ytdlp://status", ytdlpStatus);
-  return ytdlpStatus;
-}
-
 function friendlyError(error: unknown): string {
   if (error instanceof Error) return error.message;
   return String(error);
 }
 
-async function withYtdlpErrorStatus(
-  failureMessage: string,
-  fn: () => Promise<YtdlpStatus>,
-): Promise<YtdlpStatus> {
-  try {
-    return await fn();
-  } catch (error) {
-    return setYtdlpStatus((prev) => ({
-      ...prev,
-      phase: "error",
-      error: friendlyError(error),
-      message: failureMessage,
-      checkedAt: Date.now(),
-    }));
-  }
-}
-
-async function loadYtdlpStatus(): Promise<YtdlpStatus> {
-  return withYtdlpErrorStatus(
-    "Fetchlane could not read the current yt-dlp version.",
-    async () => setYtdlpStatus(await ytdlp.getStatus()),
-  );
-}
-
 async function verifyRequiredDependencies(): Promise<boolean> {
   const [ytResult, ffmpeg] = await Promise.all([
-    ytdlp.getStatus().then(
+    ytdlp.ensure().then(
       () => null,
       (error: unknown) => friendlyError(error),
     ),
@@ -484,7 +439,6 @@ async function startApplication(): Promise<void> {
     ytdlp,
     db,
     getWindow: () => mainWindow,
-    getYtdlpStatus: () => ytdlpStatus,
     setDesktopNotifications: (enabled) => {
       desktopNotificationsEnabled = enabled;
     },
@@ -547,7 +501,6 @@ async function initializeRuntime(): Promise<boolean> {
     );
   }
   manager.start();
-  void loadYtdlpStatus();
   return true;
 }
 

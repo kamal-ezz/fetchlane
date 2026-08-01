@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { Button } from "@/components/ui/Button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";

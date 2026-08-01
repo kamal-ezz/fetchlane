@@ -1,4 +1,6 @@
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import {
   bestSize,
   dimensions,
@@ -63,7 +65,7 @@ export default function FormatChooser({
           aria-label="Filter formats"
         >
           {FILTERS.map((option) => (
-            <button
+            <Button variant="ghost"
               key={option.key}
               className={cn(
                 "cursor-pointer rounded-full border border-border bg-transparent px-[0.7rem] py-[0.3rem] text-[0.78rem] text-muted hover:border-accent hover:text-inherit",
@@ -75,7 +77,7 @@ export default function FormatChooser({
               onClick={() => onFilterChange(option.key)}
             >
               {option.label}
-            </button>
+            </Button>
           ))}
         </div>
       </div>
@@ -112,13 +114,13 @@ export default function FormatChooser({
             ? selectedFormatSummary(chosen, nativeExtraction)
             : "Select a format to download"}
         </span>
-        <button
+        <Button variant="ghost"
           className="cursor-pointer rounded-lg bg-accent px-[1.2rem] py-[0.6rem] font-semibold text-accent-contrast disabled:cursor-not-allowed disabled:opacity-50"
           onClick={onDownload}
           disabled={!activeFormat || busy}
         >
           {busy ? "Checking output…" : "Download"}
-        </button>
+        </Button>
       </div>
     </section>
   );
@@ -164,7 +166,7 @@ function SortButton({
   onClick: () => void;
 }) {
   return (
-    <button
+    <Button variant="ghost"
       className={cn(
         "inline-flex cursor-pointer items-center gap-[0.3em] border-none bg-transparent p-0 text-left text-inherit hover:text-accent",
         right && "justify-end text-right",
@@ -176,7 +178,7 @@ function SortButton({
       <span className="text-[0.85em] opacity-70">
         {active ? (ascending ? "↑" : "↓") : "↕"}
       </span>
-    </button>
+    </Button>
   );
 }
 
@@ -202,7 +204,7 @@ function FormatOption({
     .filter(Boolean)
     .join(" · ");
   return (
-    <label
+    <Label
       className={cn(
         "grid cursor-pointer grid-cols-[1.25rem_5.5rem_minmax(0,1fr)_auto] items-center gap-[0.85rem] border-b border-border border-l-3 border-l-transparent px-[0.85rem] py-[0.65rem] text-[0.85rem] last:border-b-0 hover:bg-hover max-sm:grid-cols-[1.25rem_1fr_auto] max-sm:rounded-[10px] max-sm:border max-sm:border-l-3 max-sm:bg-input max-sm:px-[0.85rem] max-sm:py-3 max-sm:[grid-template-areas:'radio_quality_size''radio_type_type']",
         selected && "!border-l-accent !bg-accent/16",
@@ -238,7 +240,7 @@ function FormatOption({
       <span className="text-right text-[0.85rem] tabular-nums whitespace-nowrap text-muted max-sm:[grid-area:size]">
         {formatBytes(bestSize(format))}
       </span>
-    </label>
+    </Label>
   );
 }
 

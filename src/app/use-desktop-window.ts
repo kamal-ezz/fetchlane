@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { api, events, type UnlistenFn } from "@/lib/api";
 import { initJobs } from "@/stores/jobs";
 import { initSettings } from "@/stores/settings";
-import { initYtdlpStatus, platform as platformStore } from "@/stores/system";
 import { errorMessage } from "@/lib/format";
 
 interface DesktopWindowState {
@@ -31,10 +30,8 @@ export function useDesktopWindow(): DesktopWindowState {
       const nextPlatform = await api.windowPlatform();
       if (cancelled) return;
       setPlatform(nextPlatform);
-      platformStore.set(nextPlatform);
       await initSettings();
       await initJobs();
-      await initYtdlpStatus();
       if (cancelled) return;
       setIsMaximized(await api.windowIsMaximized());
       if (cancelled) return;

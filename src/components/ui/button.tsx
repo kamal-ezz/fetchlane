@@ -1,5 +1,5 @@
-import { cva, type VariantProps } from "class-variance-authority";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
+import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 
@@ -32,9 +32,13 @@ export interface ButtonProps
   className?: string;
 }
 
-const Button = ({ className, variant, size, ...props }: ButtonProps) => (
-  <ButtonPrimitive className={cn(buttonVariants({ variant, size }), className)} {...props} />
-);
+function Button({ className, variant, size, ...props }: ButtonProps) {
+  return (
+    <ButtonPrimitive
+      className={cn(buttonVariants({ variant, size }), className)}
+      {...props}
+    />
+  );
+}
 
 export { Button, buttonVariants };
-export default Button;

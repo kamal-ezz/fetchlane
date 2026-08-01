@@ -8,8 +8,17 @@ import { useStore } from "@/stores/store";
 import { api } from "@/lib/api";
 import DestinationPicker from "@/features/downloads/DestinationPicker";
 import { cn } from "@/lib/cn";
-import { SimpleSelect } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { bestSize, displaySourceLabel, hasAudio, hasVideo, isCompatible, preferFormat, resolutionHeight as resHeight, summarizeUrl, vcodecShort, acodecShort } from "@/features/downloads/probe-format";
 import FormatChooser, {
   type FormatFilter,
@@ -21,11 +30,9 @@ import {
   isAudioPlaylistType,
   normalizePlaylistRule,
   playlistOutputTemplate,
-  PLAYLIST_QUALITIES,
   PLAYLIST_TYPES,
   qualityOptionsForType,
   resolvePlaylistRule,
-  VIDEO_PLAYLIST_QUALITIES,
   type PlaylistChoice,
   type PlaylistMode,
   type PlaylistQuality,
@@ -49,6 +56,39 @@ interface Props {
 }
 function playlistKey(index: number): string {
   return String(index);
+}
+
+function PlaylistSelect<T extends string>({
+  value,
+  options,
+  disabled,
+  className,
+  onValueChange,
+}: {
+  value: T;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  disabled?: boolean;
+  className?: string;
+  onValueChange: (value: T) => void;
+}) {
+  return (
+    <Select
+      value={value}
+      disabled={disabled}
+      onValueChange={(next) => onValueChange((next ?? "") as T)}
+    >
+      <SelectTrigger className={className}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
 }
 export default function ProbeView({
   probe,
@@ -430,11 +470,11 @@ function ProbeSession({ probe, onClear }: Props) {
       setEnqueueError(errorMessage(error));
     }
   }
-  return <div className={"mt-[1.35rem]"}>
-      <header className={"flex min-w-0 items-center gap-[0.9rem] max-[720px]:items-start"}>
-        {probeData?.thumbnail && <img className={"h-12 w-[84px] shrink-0 rounded-md border border-border object-cover"} src={probeData.thumbnail} alt="" />}
-        <div className={"min-w-0 flex-1"}>
-          <h2 className={"mt-0 mb-[0.3rem] line-clamp-2 text-[1.25rem] leading-[1.4] tracking-normal"} dir="auto">{displayTitle}</h2>
+  return <div className="mt-[1.35rem]">
+      <header className="flex min-w-0 items-center gap-[0.9rem] max-[720px]:items-start">
+        {probeData?.thumbnail && <img className="h-12 w-[84px] shrink-0 rounded-md border border-border object-cover" src={probeData.thumbnail} alt="" />}
+        <div className="min-w-0 flex-1">
+          <h2 className="mt-0 mb-[0.3rem] line-clamp-2 text-[1.25rem] leading-[1.4] tracking-normal" dir="auto">{displayTitle}</h2>
           <p className="m-0 flex flex-wrap items-center gap-[0.45rem] text-[0.9rem] text-muted">
             {displaySubline ? <bdi>{displaySubline}</bdi> : null}
             {probeData?.kind === "playlist" ? <>
@@ -442,16 +482,16 @@ function ProbeSession({ probe, onClear }: Props) {
                 <span>{probeData.entries.length} items</span>
               </> : probeData?.duration != null ? <span>{formatDuration(probeData.duration)}</span> : <span>{probe.capability.kind}</span>}
           </p>
-          {sourceChips.length > 0 && <div className={"mt-[0.65rem] flex flex-wrap gap-[0.4rem]"} aria-label="Detected stream summary">
-              {sourceChips.map(chip => <span key={chip} className={"rounded-full bg-hover/75 px-[0.55rem] py-[0.18rem] text-[0.74rem] font-[650] text-muted"}>{chip}</span>)}
+          {sourceChips.length > 0 && <div className="mt-[0.65rem] flex flex-wrap gap-[0.4rem]" aria-label="Detected stream summary">
+              {sourceChips.map(chip => <span key={chip} className="rounded-full bg-hover/75 px-[0.55rem] py-[0.18rem] text-[0.74rem] font-[650] text-muted">{chip}</span>)}
             </div>}
         </div>
-        <button className={"cursor-pointer rounded-lg border border-border bg-transparent px-[0.8rem] py-[0.4rem] text-muted"} onClick={onClear}>
+        <Button variant="ghost" className="cursor-pointer rounded-lg border border-border bg-transparent px-[0.8rem] py-[0.4rem] text-muted" onClick={onClear}>
           Cancel
-        </button>
+        </Button>
       </header>
 
-      {(!canDownload || technicalWarnings.length > 0 || hasResolvedSources) && <section className={"mt-4"} aria-label="Probe result">
+      {(!canDownload || technicalWarnings.length > 0 || hasResolvedSources) && <section className="mt-4" aria-label="Probe result">
           {!canDownload && <div className="flex items-center gap-[0.8rem] border-b border-border py-[0.95rem] max-[720px]:flex-wrap max-[720px]:items-start">
               <span className={cn("size-[0.62rem] shrink-0 rounded-full", capabilityDotColor(probe.capability.kind))} aria-hidden="true">
           </span>
@@ -468,16 +508,16 @@ function ProbeSession({ probe, onClear }: Props) {
               <summary className="cursor-pointer list-none text-[0.82rem] font-semibold text-muted hover:text-text">
                 {isNativeExtraction ? "Technical details" : "How this was found"}
               </summary>
-              {canDownload && resolvedSourceSummary && <p className={"mt-[0.55rem] mb-0 text-[0.82rem] text-muted"}>
+              {canDownload && resolvedSourceSummary && <p className="mt-[0.55rem] mb-0 text-[0.82rem] text-muted">
                   {resolvedSourceSummary} Resolved via {backendLabel()}.
                 </p>}
-              {technicalWarnings.length > 0 && <ul className={"mt-[0.55rem] mb-0 list-disc pl-[1.1rem] text-[0.82rem] text-muted"}>
+              {technicalWarnings.length > 0 && <ul className="mt-[0.55rem] mb-0 list-disc pl-[1.1rem] text-[0.82rem] text-muted">
                   {technicalWarnings.map(warning => <li key={warning}>{warning}</li>)}
                 </ul>}
-              {probe.sources.length > 0 && <div className={"mt-[0.7rem] flex flex-col gap-[0.35rem]"}>
-                  {probe.sources.map((source, index) => <div className={"flex flex-wrap items-start gap-[0.55rem]"} key={`${source.url}-${index}`}>
-                      <span className={"rounded-full border border-border px-[0.45rem] py-[0.14rem] text-[0.68rem] font-bold tracking-[0.04em] text-muted uppercase"}>{source.kind}</span>
-                      <span className={"min-w-0 flex-1 text-[0.76rem] text-muted [overflow-wrap:anywhere]"}>
+              {probe.sources.length > 0 && <div className="mt-[0.7rem] flex flex-col gap-[0.35rem]">
+                  {probe.sources.map((source, index) => <div className="flex flex-wrap items-start gap-[0.55rem]" key={`${source.url}-${index}`}>
+                      <span className="rounded-full border border-border px-[0.45rem] py-[0.14rem] text-[0.68rem] font-bold tracking-[0.04em] text-muted uppercase">{source.kind}</span>
+                      <span className="min-w-0 flex-1 text-[0.76rem] text-muted [overflow-wrap:anywhere]">
                         {displaySourceLabel(source.url)}
                       </span>
                     </div>)}
@@ -485,112 +525,118 @@ function ProbeSession({ probe, onClear }: Props) {
             </details>}
         </section>}
 
-      {canDownload && <section className={"mt-[0.85rem] flex flex-wrap items-center justify-between gap-[0.6rem] rounded-[10px] border border-border bg-panel px-3 py-[0.6rem]"} aria-label="Download location">
-          <div className={"flex min-w-0 flex-1 items-center gap-[0.55rem]"}>
-            <span className={"text-[0.75rem] font-[650] tracking-[0.04em] text-muted uppercase"}>Save to</span>
+      {canDownload && <section className="mt-[0.85rem] flex flex-wrap items-center justify-between gap-[0.6rem] rounded-[10px] border border-border bg-panel px-3 py-[0.6rem]" aria-label="Download location">
+          <div className="flex min-w-0 flex-1 items-center gap-[0.55rem]">
+            <span className="text-[0.75rem] font-[650] tracking-[0.04em] text-muted uppercase">Save to</span>
             <DestinationPicker value={outputDir} onChange={setOutputDirOverride} ariaLabel="Folder for this download" />
 
-            <span className={"min-w-0 flex-1 truncate text-left text-[0.78rem] text-muted [direction:rtl]"} title={outputDir}>
+            <span className="min-w-0 flex-1 truncate text-left text-[0.78rem] text-muted [direction:rtl]" title={outputDir}>
               {outputDir}
             </span>
           </div>
-          <div className={"flex gap-[0.4rem]"}>
-            {isCustomOutputDir && <button type="button" className={"inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"} onClick={() => void setCurrentOutputDirAsDefault()}>
+          <div className="flex gap-[0.4rem]">
+            {isCustomOutputDir && <Button variant="ghost" type="button" className="inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={() => void setCurrentOutputDirAsDefault()}>
 
                 Make default
-              </button>}
-            <button type="button" className={"inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"} disabled={!outputDir} onClick={() => void openCurrentOutputDir()}>
+              </Button>}
+            <Button variant="ghost" type="button" className="inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50" disabled={!outputDir} onClick={() => void openCurrentOutputDir()}>
 
               Open
-            </button>
+            </Button>
           </div>
         </section>}
 
-      {enqueueError && <p className={"mt-[0.85rem] mb-0 rounded-lg border border-edge-danger bg-danger/7 px-[0.8rem] py-[0.7rem] text-[0.82rem] text-danger"} role="alert">{enqueueError}</p>}
+      {enqueueError && <p className="mt-[0.85rem] mb-0 rounded-lg border border-edge-danger bg-danger/7 px-[0.8rem] py-[0.7rem] text-[0.82rem] text-danger" role="alert">{enqueueError}</p>}
 
-      {probeData?.kind === "playlist" && <section className={"mt-5"}>
+      {probeData?.kind === "playlist" && <section className="mt-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h3 className={"mt-4 mb-2 text-[0.85rem] tracking-[0.05em] text-muted uppercase"}>Playlist items</h3>
+              <h3 className="mt-4 mb-2 text-[0.85rem] tracking-[0.05em] text-muted uppercase">Playlist items</h3>
               <p className="m-0 text-[0.8rem] text-muted">
                 {selectedPlaylistCount} of {probeData.entries.length} selected
               </p>
             </div>
-            <div className={"flex flex-wrap items-center gap-[0.45rem]"}>
-              <button type="button" className={"inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"} onClick={() => setAllPlaylistSelected(true)}>
+            <div className="flex flex-wrap items-center gap-[0.45rem]">
+              <Button variant="ghost" type="button" className="inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={() => setAllPlaylistSelected(true)}>
 
                 Select all
-              </button>
-              <button type="button" className={"inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"} onClick={() => setAllPlaylistSelected(false)}>
+              </Button>
+              <Button variant="ghost" type="button" className="inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={() => setAllPlaylistSelected(false)}>
 
                 Clear
-              </button>
+              </Button>
             </div>
           </div>
 
-          <div className={"mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-lg border border-border bg-input/72 p-3 max-sm:items-stretch"}>
-            <div className={"flex flex-wrap items-end gap-[0.45rem] max-sm:items-stretch"}>
-              <label className={"text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]"}>
+          <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-lg border border-border bg-input/72 p-3 max-sm:items-stretch">
+            <div className="flex flex-wrap items-end gap-[0.45rem] max-sm:items-stretch">
+              <Label className="text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
                 Quality
-                <SimpleSelect className={"min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit"} value={bulkQuality} disabled={isAudioPlaylistType(bulkType)} onChange={event => handleBulkQuality(event.currentTarget.value as PlaylistQuality)}>
-
-                  {qualityOptionsForType(bulkType).map(option => <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>)}
-                </SimpleSelect>
-              </label>
-              <label className={"text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]"}>
+                <PlaylistSelect
+                  className="min-h-[34px]"
+                  value={bulkQuality}
+                  options={qualityOptionsForType(bulkType)}
+                  disabled={isAudioPlaylistType(bulkType)}
+                  onValueChange={handleBulkQuality}
+                />
+              </Label>
+              <Label className="text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
                 Type
-                <SimpleSelect className={"min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit"} value={bulkType} onChange={event => setBulkType(event.currentTarget.value as PlaylistType)}>
-
-                  {PLAYLIST_TYPES.map(option => <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>)}
-                </SimpleSelect>
-              </label>
-              <button type="button" className={cn("inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50", "!border-[color-mix(in_srgb,var(--accent)_45%,var(--border))] !bg-[color-mix(in_srgb,var(--accent)_12%,var(--input-bg))] !text-accent")} onClick={applyBulkPlaylistRule}>
+                <PlaylistSelect
+                  className="min-h-[34px]"
+                  value={bulkType}
+                  options={PLAYLIST_TYPES}
+                  onValueChange={setBulkType}
+                />
+              </Label>
+              <Button variant="ghost" type="button" className={cn("inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50", "!border-[color-mix(in_srgb,var(--accent)_45%,var(--border))] !bg-[color-mix(in_srgb,var(--accent)_12%,var(--input-bg))] !text-accent")} onClick={applyBulkPlaylistRule}>
 
                 Apply to selected
-              </button>
+              </Button>
             </div>
-            <div className={"flex flex-wrap items-end gap-[0.45rem] max-sm:items-stretch"}>
-              <label className={"text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]"}>
+            <div className="flex flex-wrap items-end gap-[0.45rem] max-sm:items-stretch">
+              <Label className="text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
                 Preset
-                <SimpleSelect className={"min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit"} value={bulkPresetId} onChange={event => setBulkPresetId(event.currentTarget.value)}>
-
-                  <option value="">Choose preset</option>
-                  {$presets.map(p => <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>)}
-                </SimpleSelect>
-              </label>
-              <button type="button" className={cn("inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50", "!border-[color-mix(in_srgb,var(--accent)_45%,var(--border))] !bg-[color-mix(in_srgb,var(--accent)_12%,var(--input-bg))] !text-accent")} onClick={applyBulkPlaylistPreset} disabled={!bulkPresetId}>
+                <PlaylistSelect
+                  className="min-h-[34px]"
+                  value={bulkPresetId}
+                  options={[
+                    { value: "", label: "Choose preset" },
+                    ...$presets.map((preset) => ({
+                      value: preset.id,
+                      label: preset.name,
+                    })),
+                  ]}
+                  onValueChange={setBulkPresetId}
+                />
+              </Label>
+              <Button variant="ghost" type="button" className={cn("inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50", "!border-[color-mix(in_srgb,var(--accent)_45%,var(--border))] !bg-[color-mix(in_srgb,var(--accent)_12%,var(--input-bg))] !text-accent")} onClick={applyBulkPlaylistPreset} disabled={!bulkPresetId}>
 
                 Apply preset
-              </button>
+              </Button>
             </div>
           </div>
 
-          <div className={"mt-3 grid gap-[0.7rem] rounded-lg border border-border bg-input/72 p-3"}>
-            <label className="flex cursor-pointer items-start gap-[0.55rem] text-muted">
+          <div className="mt-3 grid gap-[0.7rem] rounded-lg border border-border bg-input/72 p-3">
+            <Label className="flex cursor-pointer items-start gap-[0.55rem] text-muted">
               <Checkbox className="mt-[0.2rem]" checked={playlistSubfolder} onCheckedChange={setPlaylistSubfolder} />
 
               <span className="grid gap-[0.16rem]">
                 <strong className="text-[0.82rem] text-text">Save in a playlist subfolder</strong>
                 <small className="text-[0.74rem] text-muted">Keep this collection together inside the output directory.</small>
               </span>
-            </label>
+            </Label>
             <div className="grid grid-cols-2 gap-[0.65rem] max-sm:grid-cols-1">
-              {playlistSubfolder && <label className="grid gap-1 text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase">
+              {playlistSubfolder && <Label className="grid gap-1 text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase">
                   Folder name
-                  <input className={"min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] min-w-0 w-full normal-case tracking-normal text-text"} dir="auto" value={playlistFolderName} onChange={event => setPlaylistFolderName(event.currentTarget.value)} placeholder="Playlist title" />
+                  <Input className="min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] min-w-0 w-full normal-case tracking-normal text-text" dir="auto" value={playlistFolderName} onChange={event => setPlaylistFolderName(event.currentTarget.value)} placeholder="Playlist title" />
 
-                </label>}
-              <label className="grid gap-1 text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase">
+                </Label>}
+              <Label className="grid gap-1 text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase">
                 File template
-                <input className={"min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] min-w-0 w-full normal-case tracking-normal text-text"} value={playlistFileTemplate} onChange={event => setPlaylistFileTemplate(event.currentTarget.value)} placeholder="{index} - %(title)s [%(id)s].%(ext)s" />
+                <Input className="min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] min-w-0 w-full normal-case tracking-normal text-text" value={playlistFileTemplate} onChange={event => setPlaylistFileTemplate(event.currentTarget.value)} placeholder="{index} - %(title)s [%(id)s].%(ext)s" />
 
-              </label>
+              </Label>
             </div>
             <p className="m-0 min-w-0 truncate text-[0.74rem] text-muted">
               Preview: <code className="text-text">{playlistOutputTemplate({
@@ -604,67 +650,77 @@ function ProbeSession({ probe, onClear }: Props) {
             </p>
           </div>
 
-          <div className={"mt-3 max-h-[min(46vh,520px)] overflow-auto rounded-lg border border-border bg-input [scrollbar-gutter:stable]"} aria-label="Playlist items">
+          <div className="mt-3 max-h-[min(46vh,520px)] overflow-auto rounded-lg border border-border bg-input [scrollbar-gutter:stable]" aria-label="Playlist items">
             {probeData.entries.map((entry, index) => {
           const choice = choiceAt(index);
           return <article className={cn("grid grid-cols-[48px_minmax(0,1fr)] gap-x-3 gap-y-2 border-b border-border px-3 py-[0.65rem] last:border-b-0 [grid-template-areas:'check_main''thumb_main'] has-[.playlist-thumb]:grid-cols-[48px_84px_minmax(0,1fr)] has-[.playlist-thumb]:[grid-template-areas:'check_thumb_main'] max-sm:!grid-cols-[42px_minmax(0,1fr)] max-sm:![grid-template-areas:'check_main']", !choice.selected && "opacity-55")} key={entry.url + index}>
 
-                  <label className={"flex min-h-[34px] items-center gap-[0.45rem] text-[0.78rem] tabular-nums text-muted [grid-area:check]"}>
+                  <Label className="flex min-h-[34px] items-center gap-[0.45rem] text-[0.78rem] tabular-nums text-muted [grid-area:check]">
                     <Checkbox checked={choice.selected} onCheckedChange={checked => updatePlaylistChoice(index, {
                 selected: checked
               })} />
 
                     <span>{index + 1}</span>
-                  </label>
-                  {entry.thumbnail && <img className={"playlist-thumb h-12 w-[84px] rounded-md border border-border object-cover [grid-area:thumb] max-sm:hidden"} src={entry.thumbnail} alt="" />}
-                  <div className={"min-w-0 [grid-area:main]"}>
-                    <div className={"truncate leading-[1.35] font-[650]"} dir="auto">
+                  </Label>
+                  {entry.thumbnail && <img className="playlist-thumb h-12 w-[84px] rounded-md border border-border object-cover [grid-area:thumb] max-sm:hidden" src={entry.thumbnail} alt="" />}
+                  <div className="min-w-0 [grid-area:main]">
+                    <div className="truncate leading-[1.35] font-[650]" dir="auto">
                       {entry.title ?? summarizeUrl(entry.url)}
                     </div>
-                    <div className={"mt-[0.2rem] flex flex-wrap gap-2 text-[0.78rem] text-muted"}>
+                    <div className="mt-[0.2rem] flex flex-wrap gap-2 text-[0.78rem] text-muted">
                       {entry.duration != null && <span>{formatDuration(entry.duration)}</span>}
                       {entry.uploader && <span>{entry.uploader}</span>}
                     </div>
                     <div className="mt-2 grid max-w-[540px] grid-cols-[minmax(135px,1.2fr)_minmax(88px,0.7fr)_minmax(88px,0.7fr)] items-center gap-[0.45rem] max-sm:max-w-none max-sm:grid-cols-2">
-                      <SimpleSelect className="min-h-[34px] w-full min-w-0 rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit" value={choice.mode} onChange={event => updatePlaylistChoice(index, {
-                  mode: event.currentTarget.value as PlaylistMode
-                })}>
-
-                        <option value="rule">Quality/type</option>
-                        <option value="preset">Preset</option>
-                        <option value="custom">Custom format</option>
-                      </SimpleSelect>
+                      <PlaylistSelect
+                        className="min-h-[34px] w-full min-w-0"
+                        value={choice.mode}
+                        options={[
+                          { value: "rule", label: "Quality/type" },
+                          { value: "preset", label: "Preset" },
+                          { value: "custom", label: "Custom format" },
+                        ]}
+                        onValueChange={(mode: PlaylistMode) =>
+                          updatePlaylistChoice(index, { mode })
+                        }
+                      />
 
                       {choice.mode === "rule" ? <>
-                          <SimpleSelect className="min-h-[34px] w-full min-w-0 rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit" value={choice.quality} disabled={isAudioPlaylistType(choice.type)} onChange={event => updatePlaylistChoice(index, {
-                    quality: event.currentTarget.value as PlaylistQuality
-                  })}>
-
-                            {qualityOptionsForType(choice.type).map(option => <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>)}
-                          </SimpleSelect>
-                          <SimpleSelect className="min-h-[34px] w-full min-w-0 rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit" value={choice.type} onChange={event => updatePlaylistChoice(index, {
-                    type: event.currentTarget.value as PlaylistType
-                  })}>
-
-                            {PLAYLIST_TYPES.map(option => <option key={option.value} value={option.value}>
-                                {option.label}
-                              </option>)}
-                          </SimpleSelect>
-                        </> : choice.mode === "preset" ? <SimpleSelect className="min-h-[34px] w-full min-w-0 rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit" value={choice.presetId} onChange={event => updatePlaylistChoice(index, {
-                  presetId: event.currentTarget.value
-                })}>
-
-                          <option value="">Default preset</option>
-                          {$presets.map(p => <option key={p.id} value={p.id}>
-                              {p.name}
-                            </option>)}
-                        </SimpleSelect> : <input className={"min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit col-span-2 w-full min-w-0 max-sm:col-span-full"} value={choice.customFormat} placeholder="yt-dlp format, e.g. bv*[height<=720]+ba/b" onInput={event => updatePlaylistChoice(index, {
+                          <PlaylistSelect
+                            className="min-h-[34px] w-full min-w-0"
+                            value={choice.quality}
+                            options={qualityOptionsForType(choice.type)}
+                            disabled={isAudioPlaylistType(choice.type)}
+                            onValueChange={(quality: PlaylistQuality) =>
+                              updatePlaylistChoice(index, { quality })
+                            }
+                          />
+                          <PlaylistSelect
+                            className="min-h-[34px] w-full min-w-0"
+                            value={choice.type}
+                            options={PLAYLIST_TYPES}
+                            onValueChange={(type: PlaylistType) =>
+                              updatePlaylistChoice(index, { type })
+                            }
+                          />
+                        </> : choice.mode === "preset" ? <PlaylistSelect
+                          className="min-h-[34px] w-full min-w-0"
+                          value={choice.presetId}
+                          options={[
+                            { value: "", label: "Default preset" },
+                            ...$presets.map((preset) => ({
+                              value: preset.id,
+                              label: preset.name,
+                            })),
+                          ]}
+                          onValueChange={(presetId) =>
+                            updatePlaylistChoice(index, { presetId })
+                          }
+                        /> : <Input className="min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit col-span-2 w-full min-w-0 max-sm:col-span-full" value={choice.customFormat} placeholder="yt-dlp format, e.g. bv*[height<=720]+ba/b" onInput={event => updatePlaylistChoice(index, {
                   customFormat: event.currentTarget.value
                 })} />}
 
-                      <DestinationPicker className={"min-w-0"} value={choice.outputDir} onChange={dir => updatePlaylistChoice(index, {
+                      <DestinationPicker className="min-w-0" value={choice.outputDir} onChange={dir => updatePlaylistChoice(index, {
                   outputDir: dir === outputDir ? "" : dir
                 })} inheritLabel={`Folder: ${folderLabel(outputDir)}`} inheritDir={outputDir} ariaLabel={`Download folder for item ${index + 1}`} />
 
@@ -676,10 +732,10 @@ function ProbeSession({ probe, onClear }: Props) {
 
           <div className="sticky bottom-0 z-2 mt-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-[color-mix(in_srgb,var(--panel)_94%,transparent)] px-3 py-[0.65rem] shadow-[0_-10px_24px_color-mix(in_srgb,#000_12%,transparent)]">
             <span className="text-[0.8rem] font-[650] text-muted">{selectedPlaylistCount} selected</span>
-            <button className={cn("cursor-pointer rounded-lg bg-accent px-[1.2rem] py-[0.6rem] font-semibold text-accent-contrast disabled:cursor-not-allowed disabled:opacity-50", "self-center")} onClick={enqueueSelectedPlaylist} disabled={selectedPlaylistCount === 0 || queueing}>
+            <Button variant="ghost" className={cn("cursor-pointer rounded-lg bg-accent px-[1.2rem] py-[0.6rem] font-semibold text-accent-contrast disabled:cursor-not-allowed disabled:opacity-50", "self-center")} onClick={enqueueSelectedPlaylist} disabled={selectedPlaylistCount === 0 || queueing}>
 
               {queueing ? "Checking output…" : "Queue selected videos"}
-            </button>
+            </Button>
           </div>
         </section>}
 
@@ -701,17 +757,17 @@ function ProbeSession({ probe, onClear }: Props) {
       )}
 
       {probeData?.kind === "video" && visibleFormats.length === 0 && canDownload && <section className="mt-4">
-            <div className={"mt-2 flex flex-wrap items-center justify-between gap-3 "}>
-              <h3 className={"mt-4 mb-2 text-[0.85rem] tracking-[0.05em] text-muted uppercase"}>Single stream</h3>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-3 ">
+              <h3 className="mt-4 mb-2 text-[0.85rem] tracking-[0.05em] text-muted uppercase">Single stream</h3>
             </div>
-            <div className={"flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch"}>
-              <span className={"truncate text-[0.84rem] text-muted"}>
+            <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
+              <span className="truncate text-[0.84rem] text-muted">
                 This site offers one stream — yt-dlp picks the best available.
               </span>
-              <button className={"cursor-pointer rounded-lg bg-accent px-[1.2rem] py-[0.6rem] font-semibold text-accent-contrast disabled:cursor-not-allowed disabled:opacity-50"} onClick={enqueueDefaultFormat} disabled={queueing}>
+              <Button variant="ghost" className="cursor-pointer rounded-lg bg-accent px-[1.2rem] py-[0.6rem] font-semibold text-accent-contrast disabled:cursor-not-allowed disabled:opacity-50" onClick={enqueueDefaultFormat} disabled={queueing}>
 
                 {queueing ? "Checking output…" : "Download"}
-              </button>
+              </Button>
             </div>
           </section>}
     </div>;

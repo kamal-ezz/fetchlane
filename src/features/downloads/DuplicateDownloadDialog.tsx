@@ -3,7 +3,7 @@ import {
   useDuplicateDownloadPrompt,
 } from "@/lib/duplicate-download";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import Button from "@/components/ui/Button";
+import { Button } from "@/components/ui/button";
 
 export default function DuplicateDownloadDialog() {
   const prompt = useDuplicateDownloadPrompt();

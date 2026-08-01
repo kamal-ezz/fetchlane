@@ -9,16 +9,6 @@ if (typeof window !== "undefined") {
     getDownloadsDir: "/tmp",
     windowPlatform: "linux",
     windowIsMaximized: false,
-    ytdlpStatus: {
-      info: null,
-      phase: "ready",
-      latestKnown: null,
-      updateAvailable: false,
-      updateSupported: true,
-      message: "Ready",
-      error: null,
-      checkedAt: Date.now(),
-    },
   };
 
   const target: Record<string, unknown> = {};
