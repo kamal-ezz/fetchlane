@@ -16,7 +16,10 @@ import {
 } from "electron";
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: "app", privileges: { secure: true, standard: true, supportFetchAPI: true } },
+  {
+    scheme: "app",
+    privileges: { secure: true, standard: true, supportFetchAPI: true },
+  },
 ]);
 
 // Prevent Chromium from dlopen-ing libgtk-4 alongside libgtk-3, which causes
@@ -41,7 +44,10 @@ import { YtdlpProbeBackend } from "./extract/backends/ytdlp";
 import { GenericProbeBackend } from "./extract/backends/generic";
 import { AjaxEmbedProbeBackend } from "./extract/backends/ajax-embed";
 import { BrowserProbeBackend } from "./extract/backends/browser";
-import { AdapterRegistryBackend, registeredSiteAdapters } from "./extract/adapters";
+import {
+  AdapterRegistryBackend,
+  registeredSiteAdapters,
+} from "./extract/adapters";
 import {
   isPathInside,
   isTrustedRendererUrl,
@@ -109,10 +115,12 @@ function isTrustedIpcSender(event: Electron.IpcMainInvokeEvent): boolean {
   if (event.sender !== mainWindow.webContents) return false;
 
   const frame = event.senderFrame;
-  return !!frame &&
+  return (
+    !!frame &&
     !frame.isDestroyed() &&
     frame === mainWindow.webContents.mainFrame &&
-    isTrustedRendererUrl(frame.url, isDev ? DEV_ORIGIN : null);
+    isTrustedRendererUrl(frame.url, isDev ? DEV_ORIGIN : null)
+  );
 }
 
 const ipcMain = {
@@ -131,9 +139,11 @@ const ipcMain = {
 
 function denySessionPermissions(targetSession: Electron.Session): void {
   targetSession.setPermissionCheckHandler(() => false);
-  targetSession.setPermissionRequestHandler((_contents, _permission, callback) => {
-    callback(false);
-  });
+  targetSession.setPermissionRequestHandler(
+    (_contents, _permission, callback) => {
+      callback(false);
+    },
+  );
   targetSession.setDevicePermissionHandler(() => false);
 }
 
@@ -182,7 +192,7 @@ function createWindow() {
     x,
     y,
     title: "Fetchlane",
-    icon: path.join(__dirname, "..", "build-resources", "icon.png"),
+    icon: path.join(__dirname, "..", "build-assets", "icon.png"),
     frame: false,
     titleBarStyle: isMac ? "hiddenInset" : "hidden",
     trafficLightPosition: isMac ? { x: 14, y: 14 } : undefined,
@@ -287,14 +297,16 @@ function emitManagerEvent(channel: string, data: unknown) {
   const event = data as { id?: unknown; state?: unknown };
   if (typeof event.id !== "string") return;
   if (event.state !== "completed" && event.state !== "failed") return;
-  const job = manager?.listJobs().find((candidate) => candidate.id === event.id);
+  const job = manager
+    ?.listJobs()
+    .find((candidate) => candidate.id === event.id);
   if (!job) return;
   const content = notificationForJob(job);
   if (!content) return;
   const notification = new Notification({
     title: content.title,
     body: content.body.slice(0, 300),
-    icon: path.join(__dirname, "..", "build-resources", "icon.png"),
+    icon: path.join(__dirname, "..", "build-assets", "icon.png"),
   });
   notification.on("click", showMainWindow);
   notification.show();
@@ -313,7 +325,7 @@ function showMainWindow() {
 function createTray() {
   if (tray) return;
   const icon = nativeImage
-    .createFromPath(path.join(__dirname, "..", "build-resources", "icon.png"))
+    .createFromPath(path.join(__dirname, "..", "build-assets", "icon.png"))
     .resize({ width: 18, height: 18 });
   tray = new Tray(icon);
   tray.on("click", showMainWindow);
@@ -323,13 +335,14 @@ function createTray() {
 function updateTrayMenu() {
   if (!tray) return;
   const currentJobs = manager?.listJobs() ?? [];
-  const pausable = currentJobs.filter((job) =>
-    job.state === "running" || job.state === "queued"
+  const pausable = currentJobs.filter(
+    (job) => job.state === "running" || job.state === "queued",
   ).length;
   const paused = currentJobs.filter((job) => job.state === "paused").length;
-  const status = pausable || paused
-    ? `${pausable} active · ${paused} paused`
-    : "No active downloads";
+  const status =
+    pausable || paused
+      ? `${pausable} active · ${paused} paused`
+      : "No active downloads";
 
   tray.setToolTip(
     pausable > 0
@@ -360,7 +373,10 @@ function updateTrayMenu() {
         click: () => void shell.openPath(app.getPath("downloads")),
       },
       { type: "separator" },
-      { label: "Quit", click: () => void requestQuitWithDownloadCheck("app-quit") },
+      {
+        label: "Quit",
+        click: () => void requestQuitWithDownloadCheck("app-quit"),
+      },
     ]),
   );
 }
@@ -369,7 +385,9 @@ function setYtdlpStatus(
   patch: Partial<YtdlpStatus> | ((prev: YtdlpStatus) => YtdlpStatus),
 ): YtdlpStatus {
   ytdlpStatus =
-    typeof patch === "function" ? patch(ytdlpStatus) : { ...ytdlpStatus, ...patch };
+    typeof patch === "function"
+      ? patch(ytdlpStatus)
+      : { ...ytdlpStatus, ...patch };
   safeEmit("ytdlp://status", ytdlpStatus);
   return ytdlpStatus;
 }
@@ -443,7 +461,9 @@ function sanitizeOpenDialogOptions(value: unknown): OpenDialogOptions {
   const raw = value as Record<string, unknown>;
   const out: OpenDialogOptions = {};
   if (Array.isArray(raw.properties)) {
-    type OpenDialogProperty = NonNullable<OpenDialogOptions["properties"]>[number];
+    type OpenDialogProperty = NonNullable<
+      OpenDialogOptions["properties"]
+    >[number];
     const allowed = new Set<OpenDialogProperty>([
       "openFile",
       "openDirectory",
@@ -473,7 +493,11 @@ async function requestQuitWithDownloadCheck(
       const canKeepDownloading =
         source === "window-close" && mainWindow && !mainWindow.isDestroyed();
       const buttons = canKeepDownloading
-        ? ["Keep downloading in background", "Cancel downloads and quit", "Keep app open"]
+        ? [
+            "Keep downloading in background",
+            "Cancel downloads and quit",
+            "Keep app open",
+          ]
         : ["Keep app open", "Cancel downloads and quit"];
       const options = {
         type: "warning" as const,
@@ -543,12 +567,16 @@ app.whenReady().then(() => {
   }
   manager = new Manager(ytdlp, initialMax, emitManagerEvent, db);
   const archivePath = path.join(appDataDir, "download-archive.txt");
-  manager.setDownloadArchive(persisted?.useDownloadArchive ?? false, archivePath);
+  manager.setDownloadArchive(
+    persisted?.useDownloadArchive ?? false,
+    archivePath,
+  );
   manager.setNetworkOptions({
     rateLimit: persisted?.rateLimit ?? DEFAULT_NETWORK_OPTIONS.rateLimit,
     retries: persisted?.retries ?? DEFAULT_NETWORK_OPTIONS.retries,
     concurrentFragments:
-      persisted?.concurrentFragments ?? DEFAULT_NETWORK_OPTIONS.concurrentFragments,
+      persisted?.concurrentFragments ??
+      DEFAULT_NETWORK_OPTIONS.concurrentFragments,
     proxy: persisted?.proxy ?? DEFAULT_NETWORK_OPTIONS.proxy,
   });
   if (
@@ -577,13 +605,17 @@ app.whenReady().then(() => {
     if (!Array.isArray(ids)) throw new Error("Queue order must be an array");
     return manager.reorderQueue(ids.map((id) => asId(id)));
   });
-  ipcMain.handle("clear-terminal-history", () => manager.clearTerminalHistory());
+  ipcMain.handle("clear-terminal-history", () =>
+    manager.clearTerminalHistory(),
+  );
   ipcMain.handle("set-history-retention", (_, days: unknown) => {
     if (days !== 0 && days !== 30 && days !== 90) {
       throw new Error("History retention must be 0, 30, or 90 days");
     }
     if (days > 0) {
-      return manager.pruneTerminalHistory(Date.now() - days * 24 * 60 * 60 * 1000);
+      return manager.pruneTerminalHistory(
+        Date.now() - days * 24 * 60 * 60 * 1000,
+      );
     }
     return 0;
   });
@@ -624,7 +656,8 @@ app.whenReady().then(() => {
     desktopNotificationsEnabled = enabled === true;
   });
   ipcMain.handle("ytdlp-set-custom-path", (_, p: unknown) => {
-    const customPath = p === null || p === "" ? null : asPath(p, "customYtdlpPath");
+    const customPath =
+      p === null || p === "" ? null : asPath(p, "customYtdlpPath");
     ytdlp.setCustomPath(customPath);
     return checkYtdlpStatus(false);
   });
@@ -639,17 +672,12 @@ app.whenReady().then(() => {
   ipcMain.handle("set-use-download-archive", (_, enabled: unknown) => {
     manager.setDownloadArchive(!!enabled, archivePath);
   });
-  ipcMain.handle(
-    "set-network-options",
-    (_, opts: unknown) => {
-      manager.setNetworkOptions(validateNetworkOptions(opts));
-    },
-  );
+  ipcMain.handle("set-network-options", (_, opts: unknown) => {
+    manager.setNetworkOptions(validateNetworkOptions(opts));
+  });
   ipcMain.handle("get-downloads-dir", () => app.getPath("downloads"));
-  ipcMain.handle(
-    "show-open-dialog",
-    (_, opts: unknown) =>
-      dialog.showOpenDialog(mainWindow!, sanitizeOpenDialogOptions(opts))
+  ipcMain.handle("show-open-dialog", (_, opts: unknown) =>
+    dialog.showOpenDialog(mainWindow!, sanitizeOpenDialogOptions(opts)),
   );
   ipcMain.handle("open-path", async (_, p: unknown) => {
     const err = await shell.openPath(asPath(p, "path"));
@@ -698,7 +726,9 @@ app.whenReady().then(() => {
         const asset = await fs.stat(realAssetPath);
         if (!asset.isFile()) return appNotFoundResponse();
 
-        const response = await net.fetch(pathToFileURL(realAssetPath).toString());
+        const response = await net.fetch(
+          pathToFileURL(realAssetPath).toString(),
+        );
         return response.ok ? response : appNotFoundResponse();
       } catch {
         return appNotFoundResponse();
