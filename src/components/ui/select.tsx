@@ -48,11 +48,16 @@ function SelectContent({
 }) {
   return (
     <SelectPrimitive.Portal>
-      <SelectPrimitive.Positioner sideOffset={6} align="start">
+      <SelectPrimitive.Positioner
+        data-slot="select-positioner"
+        className="z-[60]"
+        sideOffset={6}
+        align="start"
+      >
         <SelectPrimitive.Popup
           data-slot="select-content"
           className={cn(
-            "z-[60] max-h-72 min-w-[var(--anchor-width)] overflow-auto rounded-md border border-border bg-panel p-1 text-text shadow-lg outline-none",
+            "max-h-72 min-w-[var(--anchor-width)] overflow-auto rounded-md border border-border bg-panel p-1 text-text shadow-lg outline-none",
             className,
           )}
           {...props}
