@@ -1,4 +1,4 @@
-import type { ProbeResult } from "../ytdlp";
+import type { ProbeResult } from "../services/ytdlp";
 
 export type ExtractionBackend = "ytdlp" | "generic" | "ajax" | "browser" | "adapter";
 

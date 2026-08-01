@@ -15,12 +15,12 @@ TypeScript.
 - Snapshot network behavior per job so later Settings changes do not alter queued work.
 - Persist settings, window state, and terminal job history in SQLite.
 - Recover interrupted and queued downloads after an app restart.
-- Manage a verified `yt-dlp` binary automatically, or point to a custom one.
+- Requires system-installed `yt-dlp` and `ffmpeg` available on `PATH`.
 - Detect FFmpeg availability and provide platform-specific setup guidance.
 - Turn common download failures into actionable messages with copyable diagnostics.
-- Integrate with native notifications, clipboard URL suggestions, and tray controls.
-- Pass browser cookies, proxy settings, retry settings, rate limits, download
-  archives, and concurrent fragment options through to `yt-dlp`.
+- Integrate with native notifications and tray controls.
+- Pass browser cookies, proxy settings, retry settings, rate limits, and
+  concurrent fragment options through to `yt-dlp`.
 
 ## Architecture Notes
 
@@ -31,8 +31,7 @@ TypeScript.
 ## Requirements
 
 - Node.js and pnpm for development.
-- `ffmpeg` on your PATH for formats or presets that require merging,
-  extraction, embedding thumbnails, recoding, or chapter splitting.
+- `yt-dlp` and `ffmpeg` on your PATH. Fetchlane shows a clear startup error if either is missing.
 - A local browser profile if you enable "cookies from browser".
 
 ## Develop
@@ -70,5 +69,5 @@ directory for the current platform. Browser cookies are not stored by this app;
 when enabled, the selected browser name is passed to `yt-dlp` via
 `--cookies-from-browser`.
 
-Managed `yt-dlp` downloads are fetched from the official GitHub releases and
-checked against the release `SHA2-256SUMS` file before being installed.
+Fetchlane uses the system-installed `yt-dlp`; install and update it with your
+platform's package manager.

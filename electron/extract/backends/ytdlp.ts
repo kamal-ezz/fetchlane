@@ -1,4 +1,4 @@
-import { YtdlpBin } from "../../ytdlp";
+import { YtdlpBin } from "../../services/ytdlp";
 import type {
   ExtractionBackendModule,
   ExtractionContext,

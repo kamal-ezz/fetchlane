@@ -9,7 +9,6 @@ const on = (channel: string, cb: (...args: unknown[]) => void) => {
 contextBridge.exposeInMainWorld("electronAPI", {
   probeUrl: (url: string) => ipcRenderer.invoke("probe-url", url),
   enqueue: (spec: unknown) => ipcRenderer.invoke("enqueue", spec),
-  retry: (id: string) => ipcRenderer.invoke("retry", id),
   pause: (id: string) => ipcRenderer.invoke("pause", id),
   pauseAll: () => ipcRenderer.invoke("pause-all"),
   reorderQueue: (ids: string[]) => ipcRenderer.invoke("reorder-queue", ids),
@@ -21,23 +20,15 @@ contextBridge.exposeInMainWorld("electronAPI", {
   remove: (id: string) => ipcRenderer.invoke("remove", id),
   listJobs: () => ipcRenderer.invoke("list-jobs"),
   ytdlpStatus: () => ipcRenderer.invoke("ytdlp-status"),
-  ytdlpCheck: () => ipcRenderer.invoke("ytdlp-check"),
-  ytdlpUpdate: () => ipcRenderer.invoke("ytdlp-update"),
-  ytdlpSetCustomPath: (path: string | null) =>
-    ipcRenderer.invoke("ytdlp-set-custom-path", path),
   ytdlpSetCookiesBrowser: (browser: string | null) =>
     ipcRenderer.invoke("ytdlp-set-cookies-browser", browser),
-  dependencyHealth: () => ipcRenderer.invoke("dependency-health"),
   storageCheck: (directory: string, requiredBytes: number | null) =>
     ipcRenderer.invoke("storage-check", directory, requiredBytes),
-  clipboardReadUrl: () => ipcRenderer.invoke("clipboard-read-url"),
   clipboardWriteText: (value: string) =>
     ipcRenderer.invoke("clipboard-write-text", value),
   setDesktopNotifications: (enabled: boolean) =>
     ipcRenderer.invoke("set-desktop-notifications", enabled),
   setMaxConcurrent: (n: number) => ipcRenderer.invoke("set-max-concurrent", n),
-  setUseDownloadArchive: (enabled: boolean) =>
-    ipcRenderer.invoke("set-use-download-archive", enabled),
   setNetworkOptions: (opts: unknown) =>
     ipcRenderer.invoke("set-network-options", opts),
   getDownloadsDir: () => ipcRenderer.invoke("get-downloads-dir"),

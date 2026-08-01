@@ -20,7 +20,8 @@ as untrusted input. The app:
 - serves packaged assets through a traversal-safe custom protocol;
 - launches `yt-dlp` without a shell and rejects advanced options that can load
   code, configuration, plugins, or execute commands;
-- verifies managed `yt-dlp` downloads against official SHA-256 checksums;
+- requires system-installed `yt-dlp` and FFmpeg; it does not download, bundle,
+  or update either dependency;
 - does not attempt to bypass DRM.
 
 Browser-cookie access is opt-in. Fetchlane passes the selected browser name to

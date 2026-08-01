@@ -3,7 +3,7 @@ import type {
   SubtitleConfig,
   SponsorBlockConfig,
   PostprocessingConfig,
-} from "./types";
+} from "@/lib/types";
 
 export function subtitleArgs(s: SubtitleConfig): string[] {
   if (s.mode === "none") return [];

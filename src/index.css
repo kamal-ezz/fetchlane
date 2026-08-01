@@ -46,6 +46,13 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-contrast: var(--accent-contrast);
+  /* shadcn semantic tokens, mapped to Fetchlane's existing palette. */
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-contrast);
+  --color-destructive: var(--danger);
+  --color-foreground: var(--text);
+  --color-background: var(--bg);
+  --color-muted-foreground: var(--muted);
   --color-danger: var(--danger);
   --color-warn: var(--warn);
   --color-ok: var(--ok);

@@ -1,8 +1,8 @@
 import { Component, createRef, type ErrorInfo, type ReactNode } from "react";
-import { copyText } from "../lib/clipboard";
-import { cn } from "../lib/cn";
-import Details from "./ui/Details";
-import Button from "./ui/Button";
+import { copyText } from "@/lib/clipboard";
+import { cn } from "@/lib/cn";
+import Details from "@/components/ui/Details";
+import Button from "@/components/ui/Button";
 
 const BUTTON = cn(
   "min-h-10 rounded-[7px] border border-border bg-panel px-[0.9rem] py-[0.55rem] text-[0.86rem] font-[650] text-text",
@@ -156,6 +156,7 @@ export default class AppErrorBoundary extends Component<
                 "enabled:hover:border-danger enabled:hover:bg-[color-mix(in_srgb,var(--danger)_88%,var(--text))]",
               )}
               type="button"
+              variant="outline"
               onClick={this.reloadApp}
             >
               Reload app
@@ -163,6 +164,7 @@ export default class AppErrorBoundary extends Component<
             <Button
               className={BUTTON}
               type="button"
+              variant="outline"
               onClick={this.copyDiagnostics}
               disabled={copyStatus === "copying"}
             >

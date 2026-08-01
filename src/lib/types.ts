@@ -131,7 +131,7 @@ export interface ExtractionResult {
 export interface YtdlpInfo {
   path: string;
   version: string;
-  source: "system" | "managed" | "custom";
+  source: "system";
   latestKnown: string | null;
 }
 
@@ -144,19 +144,6 @@ export interface YtdlpStatus {
   message: string | null;
   error: string | null;
   checkedAt: number | null;
-}
-
-export type DependencyStatus = "checking" | "ready" | "missing" | "error";
-
-export interface DependencyHealth {
-  name: "ffmpeg";
-  status: DependencyStatus;
-  phase: DependencyStatus;
-  version: string | null;
-  path: string | null;
-  message: string;
-  installationGuidance: string;
-  error: string | null;
 }
 
 export interface StorageCheck {
@@ -233,11 +220,7 @@ export interface Settings {
   /** Recently used download folders, most recent first. Includes outputDir. */
   recentOutputDirs: string[];
   maxConcurrent: number;
-  autoUpdateYtdlp: boolean;
-  customYtdlpPath: string | null;
   cookiesFromBrowser: string | null;
-  /** When true, pass --download-archive to skip already-fetched items. */
-  useDownloadArchive: boolean;
   /** yt-dlp --limit-rate value, e.g. "5M". Empty = unlimited. */
   rateLimit: string;
   /** yt-dlp --retries (and --fragment-retries). */
@@ -248,8 +231,6 @@ export interface Settings {
   proxy: string;
   /** Show native desktop notifications when jobs complete or fail. */
   desktopNotifications: boolean;
-  /** Offer copied web URLs when Fetchlane regains focus. */
-  detectClipboardUrls: boolean;
   /** Remove terminal history older than this many days; 0 keeps it indefinitely. */
-  historyRetentionDays: 0 | 30 | 90;
+  historyRetentionDays: 0 | 7 | 30 | 90 | 180 | 365;
 }

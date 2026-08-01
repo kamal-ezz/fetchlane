@@ -53,9 +53,13 @@
     "logLevel": "quiet"
   },
   "dependencies": {
+    "@base-ui/react": "^1.6.0",
+    "@tanstack/react-table": "^8.21.3",
     "better-sqlite3": "^12.9.0",
+    "class-variance-authority": "^0.7.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "tailwind-merge": "^3.6.0"
+    "tailwind-merge": "^3.6.0",
+    "zod": "^4.4.3"
   }
 }

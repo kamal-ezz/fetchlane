@@ -3,15 +3,7 @@ export function errorMessage(error: unknown): string {
 }
 
 export function isHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return (
-      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
-      Boolean(parsed.hostname)
-    );
-  } catch {
-    return false;
-  }
+  return httpUrlSchema.safeParse(value).success;
 }
 
 export function hostLabel(value: string): string {
@@ -23,27 +15,9 @@ export function hostLabel(value: string): string {
 }
 
 /** Accepts macOS/Linux (/path), UNC (\\server\share), and Windows (C:\path). */
-export function isAbsolutePath(value: string): boolean {
-  return /^(?:[a-zA-Z]:[\\/]|[\\/]{1,2})/.test(value.trim());
-}
-
 /** Last path segment, for compact folder chips. */
 export function folderLabel(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
-}
-
-export function isIntegerInRange(value: number, min: number, max: number): boolean {
-  return Number.isInteger(value) && value >= min && value <= max;
-}
-
-export function parseOptionalInteger(
-  value: string,
-  min: number,
-  max: number,
-): number | undefined {
-  if (!value.trim()) return undefined;
-  const parsed = Number(value);
-  return isIntegerInRange(parsed, min, max) ? parsed : undefined;
 }
 
 export function formatBytes(n: number | null): string {
@@ -82,3 +56,4 @@ export function formatDuration(s: number | null): string {
   if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
   return `${m}:${String(sec).padStart(2, "0")}`;
 }
+import { httpUrlSchema } from "@/lib/validation";

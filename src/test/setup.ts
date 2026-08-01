@@ -9,7 +9,6 @@ if (typeof window !== "undefined") {
     getDownloadsDir: "/tmp",
     windowPlatform: "linux",
     windowIsMaximized: false,
-    clipboardReadUrl: null,
     ytdlpStatus: {
       info: null,
       phase: "ready",
@@ -19,16 +18,6 @@ if (typeof window !== "undefined") {
       message: "Ready",
       error: null,
       checkedAt: Date.now(),
-    },
-    dependencyHealth: {
-      name: "ffmpeg",
-      status: "ready",
-      phase: "ready",
-      version: "ffmpeg test",
-      path: "/usr/bin/ffmpeg",
-      message: "Ready",
-      installationGuidance: "",
-      error: null,
     },
   };
 

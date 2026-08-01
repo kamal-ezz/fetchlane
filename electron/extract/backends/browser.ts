@@ -1,5 +1,5 @@
 import { BrowserWindow, session } from "electron";
-import { isHttpOrHttpsUrl } from "../../security";
+import { isHttpOrHttpsUrl } from "../../core/security";
 import type {
   ExtractionBackendModule,
   ExtractionContext,

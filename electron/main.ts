@@ -15,6 +15,8 @@ import {
   clipboard,
 } from "electron";
 
+app.setName("Fetchlane");
+
 protocol.registerSchemesAsPrivileged([
   {
     scheme: "app",
@@ -33,12 +35,12 @@ if (process.platform === "linux") {
 import * as path from "path";
 import { promises as fs } from "fs";
 import { pathToFileURL } from "url";
-import { DEFAULT_NETWORK_OPTIONS, Manager } from "./manager";
-import { YtdlpBin, YtdlpStatus } from "./ytdlp";
-import { JobsDb } from "./db";
-import { checkFfmpegDependency } from "./dependencies";
-import { extractClipboardUrl, notificationForJob } from "./desktop";
-import { checkOutputStorage } from "./storage";
+import { DEFAULT_NETWORK_OPTIONS, Manager } from "./services/manager";
+import { YtdlpBin, YtdlpStatus } from "./services/ytdlp";
+import { JobsDb } from "./services/db";
+import { checkFfmpegDependency } from "./core/dependencies";
+import { notificationForJob } from "./core/desktop";
+import { checkOutputStorage } from "./services/storage";
 import { ExtractionPipeline } from "./extract/pipeline";
 import { YtdlpProbeBackend } from "./extract/backends/ytdlp";
 import { GenericProbeBackend } from "./extract/backends/generic";
@@ -52,7 +54,7 @@ import {
   isPathInside,
   isTrustedRendererUrl,
   resolveAppProtocolPath,
-} from "./security";
+} from "./core/security";
 import {
   asBrowser,
   asId,
@@ -61,10 +63,19 @@ import {
   asUrl,
   validateJobSpec,
   validateNetworkOptions,
-} from "./validation";
+} from "./core/validation";
 
 const isDev = process.env.NODE_ENV === "development";
 const DEV_ORIGIN = "http://localhost:1420";
+const APP_ICON_PATH = path.join(__dirname, "..", "src", "assets", "icon.png");
+const TRAY_DOWNLOADING_ICON_PATH = path.join(
+  __dirname,
+  "..",
+  "src",
+  "assets",
+  "icons",
+  "download.svg",
+);
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -80,7 +91,7 @@ let ytdlpStatus: YtdlpStatus = {
   phase: "idle",
   latestKnown: null,
   updateAvailable: false,
-  updateSupported: true,
+  updateSupported: false,
   message: "Loading yt-dlp status…",
   error: null,
   checkedAt: null,
@@ -97,16 +108,12 @@ interface WindowState {
 interface PersistedSettings {
   outputDir?: string;
   maxConcurrent?: number;
-  autoUpdateYtdlp?: boolean;
-  customYtdlpPath?: string | null;
   cookiesFromBrowser?: string | null;
-  useDownloadArchive?: boolean;
   rateLimit?: string;
   retries?: number;
   concurrentFragments?: number;
   proxy?: string;
   desktopNotifications?: boolean;
-  detectClipboardUrls?: boolean;
   historyRetentionDays?: number;
 }
 
@@ -192,7 +199,7 @@ function createWindow() {
     x,
     y,
     title: "Fetchlane",
-    icon: path.join(__dirname, "..", "build-assets", "icon.png"),
+    icon: APP_ICON_PATH,
     frame: false,
     titleBarStyle: isMac ? "hiddenInset" : "hidden",
     trafficLightPosition: isMac ? { x: 14, y: 14 } : undefined,
@@ -252,9 +259,9 @@ function createWindow() {
   mainWindow.on("close", (event) => {
     if (persistTimer) clearTimeout(persistTimer);
     flushBounds();
-    if (!quitAllowed && manager?.unfinishedCount() > 0) {
+    if (!quitAllowed) {
       event.preventDefault();
-      void requestQuitWithDownloadCheck("window-close");
+      mainWindow?.hide();
     }
   });
 
@@ -306,7 +313,7 @@ function emitManagerEvent(channel: string, data: unknown) {
   const notification = new Notification({
     title: content.title,
     body: content.body.slice(0, 300),
-    icon: path.join(__dirname, "..", "build-assets", "icon.png"),
+    icon: APP_ICON_PATH,
   });
   notification.on("click", showMainWindow);
   notification.show();
@@ -324,17 +331,21 @@ function showMainWindow() {
 
 function createTray() {
   if (tray) return;
-  const icon = nativeImage
-    .createFromPath(path.join(__dirname, "..", "build-assets", "icon.png"))
-    .resize({ width: 18, height: 18 });
-  tray = new Tray(icon);
+  tray = new Tray(trayImage(APP_ICON_PATH));
   tray.on("click", showMainWindow);
   updateTrayMenu();
+}
+
+function trayImage(source: string) {
+  return nativeImage.createFromPath(source).resize({ width: 18, height: 18 });
 }
 
 function updateTrayMenu() {
   if (!tray) return;
   const currentJobs = manager?.listJobs() ?? [];
+  const downloading = currentJobs.filter(
+    (job) => job.state === "running" || job.state === "pausing",
+  ).length;
   const pausable = currentJobs.filter(
     (job) => job.state === "running" || job.state === "queued",
   ).length;
@@ -344,9 +355,12 @@ function updateTrayMenu() {
       ? `${pausable} active · ${paused} paused`
       : "No active downloads";
 
+  tray.setImage(
+    trayImage(downloading > 0 ? TRAY_DOWNLOADING_ICON_PATH : APP_ICON_PATH),
+  );
   tray.setToolTip(
-    pausable > 0
-      ? `Fetchlane — ${pausable} active download${pausable === 1 ? "" : "s"}`
+    downloading > 0
+      ? `Fetchlane — downloading ${downloading} item${downloading === 1 ? "" : "s"}`
       : "Fetchlane",
   );
   tray.setContextMenu(
@@ -375,7 +389,7 @@ function updateTrayMenu() {
       { type: "separator" },
       {
         label: "Quit",
-        click: () => void requestQuitWithDownloadCheck("app-quit"),
+        click: () => void requestQuitWithDownloadCheck(),
       },
     ]),
   );
@@ -421,39 +435,31 @@ async function loadYtdlpStatus(): Promise<YtdlpStatus> {
   );
 }
 
-async function checkYtdlpStatus(autoApply: boolean): Promise<YtdlpStatus> {
-  setYtdlpStatus((prev) => ({
-    ...prev,
-    phase: "checking",
-    error: null,
-    message: "Checking for yt-dlp updates…",
-  }));
-  return withYtdlpErrorStatus(
-    "Fetchlane could not check for yt-dlp updates.",
-    async () => {
-      const checked = await ytdlp.checkForUpdates();
-      setYtdlpStatus(checked);
-      if (autoApply && checked.updateAvailable && checked.updateSupported) {
-        return await applyYtdlpUpdate(true);
-      }
-      return checked;
-    },
-  );
-}
+async function verifyRequiredDependencies(): Promise<boolean> {
+  const [ytResult, ffmpeg] = await Promise.all([
+    ytdlp.getStatus().then(
+      () => null,
+      (error: unknown) => friendlyError(error),
+    ),
+    checkFfmpegDependency(),
+  ]);
+  const problems = [
+    ytResult,
+    ffmpeg.status === "ready"
+      ? null
+      : `${ffmpeg.message} ${ffmpeg.installationGuidance}`,
+  ].filter((problem): problem is string => Boolean(problem));
 
-async function applyYtdlpUpdate(background = false): Promise<YtdlpStatus> {
-  setYtdlpStatus((prev) => ({
-    ...prev,
-    phase: "updating",
-    error: null,
-    message: background
-      ? "Downloading the latest yt-dlp in the background…"
-      : "Downloading the latest yt-dlp…",
-  }));
-  return withYtdlpErrorStatus(
-    "Fetchlane could not install the yt-dlp update.",
-    async () => setYtdlpStatus(await ytdlp.applyUpdate()),
+  if (problems.length === 0) return true;
+  dialog.showErrorBox(
+    "Fetchlane cannot start",
+    [
+      "Fetchlane requires system-installed yt-dlp and FFmpeg on PATH.",
+      ...problems.map((problem) => `• ${problem}`),
+      "Install the missing dependency, ensure it is on PATH, then restart Fetchlane.",
+    ].join("\n\n"),
   );
+  return false;
 }
 
 function sanitizeOpenDialogOptions(value: unknown): OpenDialogOptions {
@@ -482,28 +488,17 @@ function sanitizeOpenDialogOptions(value: unknown): OpenDialogOptions {
   return out;
 }
 
-async function requestQuitWithDownloadCheck(
-  source: "window-close" | "app-quit",
-): Promise<void> {
+async function requestQuitWithDownloadCheck(): Promise<void> {
   if (quitCheckInProgress) return;
   quitCheckInProgress = true;
   try {
     const count = manager?.unfinishedCount() ?? 0;
     if (count > 0) {
-      const canKeepDownloading =
-        source === "window-close" && mainWindow && !mainWindow.isDestroyed();
-      const buttons = canKeepDownloading
-        ? [
-            "Keep downloading in background",
-            "Cancel downloads and quit",
-            "Keep app open",
-          ]
-        : ["Keep app open", "Cancel downloads and quit"];
       const options = {
         type: "warning" as const,
-        buttons,
+        buttons: ["Keep app open", "Cancel downloads and quit"],
         defaultId: 0,
-        cancelId: canKeepDownloading ? 2 : 0,
+        cancelId: 0,
         message: "Cancel active downloads and quit?",
         detail:
           `${count} download${count === 1 ? " is" : "s are"} still active or queued. ` +
@@ -513,10 +508,6 @@ async function requestQuitWithDownloadCheck(
         mainWindow && !mainWindow.isDestroyed()
           ? await dialog.showMessageBox(mainWindow, options)
           : await dialog.showMessageBox(options);
-      if (canKeepDownloading && result.response === 0) {
-        mainWindow?.hide();
-        return;
-      }
       if (result.response !== 1) return;
       await manager.cancelUnfinishedAndWait();
     }
@@ -527,9 +518,13 @@ async function requestQuitWithDownloadCheck(
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   const appDataDir = app.getPath("userData");
-  ytdlp = new YtdlpBin(appDataDir);
+  ytdlp = new YtdlpBin();
+  if (!(await verifyRequiredDependencies())) {
+    app.quit();
+    return;
+  }
   extractionPipeline = new ExtractionPipeline([
     new AdapterRegistryBackend(registeredSiteAdapters()),
     new YtdlpProbeBackend(ytdlp),
@@ -546,18 +541,11 @@ app.whenReady().then(() => {
   const persisted = db?.kvGet<PersistedSettings>("settings") ?? null;
   desktopNotificationsEnabled = persisted?.desktopNotifications ?? true;
   const initialMax =
-    typeof persisted?.maxConcurrent === "number" && persisted.maxConcurrent >= 1
+    typeof persisted?.maxConcurrent === "number" &&
+    persisted.maxConcurrent >= 1 &&
+    persisted.maxConcurrent <= 16
       ? Math.floor(persisted.maxConcurrent)
       : 2;
-  // Persisted settings are stored as an opaque blob, so re-validate the
-  // fields that reach a process spawn, exactly like their IPC setters do.
-  if (persisted?.customYtdlpPath) {
-    try {
-      ytdlp.setCustomPath(asPath(persisted.customYtdlpPath, "customYtdlpPath"));
-    } catch (error) {
-      console.error("Ignoring invalid persisted customYtdlpPath:", error);
-    }
-  }
   if (persisted?.cookiesFromBrowser) {
     try {
       ytdlp.setCookiesFromBrowser(asBrowser(persisted.cookiesFromBrowser));
@@ -566,11 +554,6 @@ app.whenReady().then(() => {
     }
   }
   manager = new Manager(ytdlp, initialMax, emitManagerEvent, db);
-  const archivePath = path.join(appDataDir, "download-archive.txt");
-  manager.setDownloadArchive(
-    persisted?.useDownloadArchive ?? false,
-    archivePath,
-  );
   manager.setNetworkOptions({
     rateLimit: persisted?.rateLimit ?? DEFAULT_NETWORK_OPTIONS.rateLimit,
     retries: persisted?.retries ?? DEFAULT_NETWORK_OPTIONS.retries,
@@ -580,17 +563,18 @@ app.whenReady().then(() => {
     proxy: persisted?.proxy ?? DEFAULT_NETWORK_OPTIONS.proxy,
   });
   if (
+    persisted?.historyRetentionDays === 7 ||
     persisted?.historyRetentionDays === 30 ||
-    persisted?.historyRetentionDays === 90
+    persisted?.historyRetentionDays === 90 ||
+    persisted?.historyRetentionDays === 180 ||
+    persisted?.historyRetentionDays === 365
   ) {
     manager.pruneTerminalHistory(
       Date.now() - persisted.historyRetentionDays * 24 * 60 * 60 * 1000,
     );
   }
   manager.start();
-  void loadYtdlpStatus().then(() =>
-    checkYtdlpStatus(persisted?.autoUpdateYtdlp ?? true),
-  );
+  void loadYtdlpStatus();
 
   ipcMain.handle("probe-url", (_, url: unknown) =>
     extractionPipeline.probe(asUrl(url)),
@@ -598,7 +582,6 @@ app.whenReady().then(() => {
   ipcMain.handle("enqueue", (_, spec: unknown) =>
     manager.enqueue(validateJobSpec(spec)),
   );
-  ipcMain.handle("retry", (_, id: unknown) => manager.retry(asId(id)));
   ipcMain.handle("pause", (_, id: unknown) => manager.pause(asId(id)));
   ipcMain.handle("pause-all", () => manager.pauseAll());
   ipcMain.handle("reorder-queue", (_, ids: unknown) => {
@@ -609,8 +592,15 @@ app.whenReady().then(() => {
     manager.clearTerminalHistory(),
   );
   ipcMain.handle("set-history-retention", (_, days: unknown) => {
-    if (days !== 0 && days !== 30 && days !== 90) {
-      throw new Error("History retention must be 0, 30, or 90 days");
+    if (
+      days !== 0 &&
+      days !== 7 &&
+      days !== 30 &&
+      days !== 90 &&
+      days !== 180 &&
+      days !== 365
+    ) {
+      throw new Error("History retention must be 0, 7, 30, 90, 180, or 365 days");
     }
     if (days > 0) {
       return manager.pruneTerminalHistory(
@@ -624,9 +614,6 @@ app.whenReady().then(() => {
   ipcMain.handle("remove", (_, id: unknown) => manager.remove(asId(id)));
   ipcMain.handle("list-jobs", () => manager.listJobs());
   ipcMain.handle("ytdlp-status", () => ytdlpStatus);
-  ipcMain.handle("ytdlp-check", () => checkYtdlpStatus(false));
-  ipcMain.handle("ytdlp-update", () => applyYtdlpUpdate(false));
-  ipcMain.handle("dependency-health", () => checkFfmpegDependency());
   ipcMain.handle(
     "storage-check",
     (_, directory: unknown, requiredBytes: unknown) => {
@@ -643,9 +630,6 @@ app.whenReady().then(() => {
       return checkOutputStorage(asPath(directory, "outputDir"), required);
     },
   );
-  ipcMain.handle("clipboard-read-url", () =>
-    extractClipboardUrl(clipboard.readText("clipboard")),
-  );
   ipcMain.handle("clipboard-write-text", (_, value: unknown) => {
     if (typeof value !== "string" || value.length > 256 * 1024) {
       throw new Error("Clipboard text must be a string no larger than 256 KiB");
@@ -655,22 +639,13 @@ app.whenReady().then(() => {
   ipcMain.handle("set-desktop-notifications", (_, enabled: unknown) => {
     desktopNotificationsEnabled = enabled === true;
   });
-  ipcMain.handle("ytdlp-set-custom-path", (_, p: unknown) => {
-    const customPath =
-      p === null || p === "" ? null : asPath(p, "customYtdlpPath");
-    ytdlp.setCustomPath(customPath);
-    return checkYtdlpStatus(false);
-  });
   ipcMain.handle("ytdlp-set-cookies-browser", (_, browser: unknown) => {
     const safeBrowser = asBrowser(browser);
     ytdlp.setCookiesFromBrowser(safeBrowser);
     manager.setCookiesFromBrowser(safeBrowser);
   });
   ipcMain.handle("set-max-concurrent", (_, n: unknown) => {
-    manager.setMaxConcurrent(asPositiveInt(n, "maxConcurrent", 8));
-  });
-  ipcMain.handle("set-use-download-archive", (_, enabled: unknown) => {
-    manager.setDownloadArchive(!!enabled, archivePath);
+    manager.setMaxConcurrent(asPositiveInt(n, "maxConcurrent", 16));
   });
   ipcMain.handle("set-network-options", (_, opts: unknown) => {
     manager.setNetworkOptions(validateNetworkOptions(opts));
@@ -755,7 +730,7 @@ app.on("before-quit", (event) => {
     return;
   }
   event.preventDefault();
-  void requestQuitWithDownloadCheck("app-quit");
+  void requestQuitWithDownloadCheck();
 });
 
 app.on("will-quit", () => {

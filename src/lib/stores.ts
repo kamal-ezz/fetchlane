@@ -1,15 +1,19 @@
 import { useSyncExternalStore } from "react";
-import { api, events } from "./api";
-import { errorMessage } from "./format";
+import { api, events } from "@/lib/api";
+import {
+  copyOutputTemplate,
+  duplicateCount,
+  requestDuplicateConfirmation,
+} from "@/lib/duplicate-download";
+import { jobSpecSchema } from "@/lib/validation";
 import type {
-  DependencyHealth,
   Job,
   Preset,
   Settings,
   JobSpec,
   StorageCheck,
   YtdlpStatus,
-} from "./types";
+} from "@/lib/types";
 
 export interface Store<T> {
   getSnapshot(): T;
@@ -57,43 +61,6 @@ export const ytdlpStatus = createStore<YtdlpStatus>({
   error: null,
   checkedAt: null,
 });
-
-export const ffmpegHealth = createStore<DependencyHealth>({
-  name: "ffmpeg",
-  status: "checking",
-  phase: "checking",
-  version: null,
-  path: null,
-  message: "Checking FFmpeg…",
-  installationGuidance: "",
-  error: null,
-});
-
-export async function refreshDependencyHealth(): Promise<DependencyHealth> {
-  const previous = ffmpegHealth.getSnapshot();
-  ffmpegHealth.set({
-    ...previous,
-    status: "checking",
-    phase: "checking",
-    message: "Checking FFmpeg…",
-    error: null,
-  });
-  try {
-    const next = await api.dependencyHealth();
-    ffmpegHealth.set(next);
-    return next;
-  } catch (error) {
-    const next: DependencyHealth = {
-      ...previous,
-      status: "error",
-      phase: "error",
-      message: "Fetchlane could not check FFmpeg.",
-      error: errorMessage(error),
-    };
-    ffmpegHealth.set(next);
-    return next;
-  }
-}
 
 // ──────────── Jobs ────────────
 export const jobs = createStore<Map<string, Job>>(new Map());
@@ -182,18 +149,6 @@ async function initializeYtdlpStatus(): Promise<void> {
   });
 }
 
-export async function checkYtdlp() {
-  const next = await api.ytdlpCheck();
-  ytdlpStatus.set(next);
-  return next;
-}
-
-export async function updateYtdlp() {
-  const next = await api.ytdlpUpdate();
-  ytdlpStatus.set(next);
-  return next;
-}
-
 export async function removeJob(id: string) {
   await api.remove(id);
   jobs.update((m) => {
@@ -232,7 +187,9 @@ export async function clearTerminalHistory(): Promise<number> {
   return removed;
 }
 
-async function applyHistoryRetention(days: 0 | 30 | 90): Promise<void> {
+async function applyHistoryRetention(
+  days: 0 | 7 | 30 | 90 | 180 | 365,
+): Promise<void> {
   await api.setHistoryRetention(days);
   if (days === 0) return;
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
@@ -279,6 +236,10 @@ export async function enqueueJob(
   spec: JobSpec,
   requiredBytes: number | null = null,
 ) {
+  const validation = jobSpecSchema.safeParse(spec);
+  if (!validation.success) {
+    throw new Error(validation.error.issues[0]?.message ?? "Invalid download options.");
+  }
   const storage = await checkJobStorage(spec.outputDir, requiredBytes);
   if (storage.status === "error") throw new Error(storage.message);
   const currentSettings = settings.getSnapshot();
@@ -293,17 +254,25 @@ export async function enqueueJob(
     },
     collection: spec.collection ?? null,
   };
+  const duplicates = duplicateCount(jobs.getSnapshot().values(), resolvedSpec);
+  if (duplicates > 0) {
+    const confirmed = await requestDuplicateConfirmation(
+      resolvedSpec,
+      duplicates + 1,
+    );
+    if (!confirmed) return null;
+    resolvedSpec.outputTemplate = copyOutputTemplate(
+      resolvedSpec.outputTemplate,
+      duplicates + 1,
+    );
+  }
   const id = await api.enqueue(resolvedSpec);
   addQueuedJob(id, resolvedSpec);
   return id;
 }
 
 export async function retryJob(job: Job) {
-  const storage = await checkJobStorage(job.spec.outputDir);
-  if (storage.status === "error") throw new Error(storage.message);
-  const id = await api.retry(job.id);
-  addQueuedJob(id, { ...job.spec, extraArgs: [...job.spec.extraArgs] });
-  return id;
+  return enqueueJob({ ...job.spec, extraArgs: [...job.spec.extraArgs] });
 }
 
 function addQueuedJob(id: string, spec: JobSpec) {
@@ -356,6 +325,17 @@ const DEFAULT_PRESETS: Preset[] = [
     id: "best-1080p",
     name: "Best ≤1080p mp4",
     format: "bv*[height<=1080]+ba/b[height<=1080]",
+    outputDir: null,
+    outputTemplate: "%(title)s [%(id)s].%(ext)s",
+    extraArgs: ["--merge-output-format", "mp4"],
+    subtitles: { ...NO_SUBS },
+    sponsorblock: { ...NO_SB, categories: [] },
+    postprocessing: { ...NO_PP },
+  },
+  {
+    id: "best-720p",
+    name: "Best ≤720p mp4",
+    format: "bv*[height<=720]+ba/b[height<=720]",
     outputDir: null,
     outputTemplate: "%(title)s [%(id)s].%(ext)s",
     extraArgs: ["--merge-output-format", "mp4"],
@@ -446,16 +426,12 @@ export const settings = createStore<Settings>({
   outputDir: "",
   recentOutputDirs: [],
   maxConcurrent: 2,
-  autoUpdateYtdlp: true,
-  customYtdlpPath: null,
   cookiesFromBrowser: null,
-  useDownloadArchive: false,
   rateLimit: "",
   retries: 10,
   concurrentFragments: 1,
   proxy: "",
   desktopNotifications: true,
-  detectClipboardUrls: false,
   historyRetentionDays: 0,
 });
 
@@ -545,18 +521,18 @@ export async function initSettings() {
       initialOutputDir,
     ),
     maxConcurrent: stored?.maxConcurrent ?? 2,
-    autoUpdateYtdlp: stored?.autoUpdateYtdlp ?? true,
-    customYtdlpPath: stored?.customYtdlpPath ?? null,
     cookiesFromBrowser: stored?.cookiesFromBrowser ?? null,
-    useDownloadArchive: stored?.useDownloadArchive ?? false,
     rateLimit: stored?.rateLimit ?? "",
     retries: stored?.retries ?? 10,
     concurrentFragments: stored?.concurrentFragments ?? 1,
     proxy: stored?.proxy ?? "",
     desktopNotifications: stored?.desktopNotifications ?? true,
-    detectClipboardUrls: stored?.detectClipboardUrls ?? false,
     historyRetentionDays:
-      stored?.historyRetentionDays === 30 || stored?.historyRetentionDays === 90
+      stored?.historyRetentionDays === 7 ||
+      stored?.historyRetentionDays === 30 ||
+      stored?.historyRetentionDays === 90 ||
+      stored?.historyRetentionDays === 180 ||
+      stored?.historyRetentionDays === 365
         ? stored.historyRetentionDays
         : 0,
   });
@@ -583,9 +559,6 @@ export async function initSettings() {
   }
 
   const s = settings.getSnapshot();
-  if (s.customYtdlpPath !== null) {
-    ytdlpStatus.set(await api.ytdlpSetCustomPath(s.customYtdlpPath));
-  }
   if (s.cookiesFromBrowser !== null) {
     await api.ytdlpSetCookiesBrowser(s.cookiesFromBrowser);
   }
@@ -601,10 +574,8 @@ export async function saveSettings(incoming: Settings) {
   };
   settings.set(next);
   await api.settingsSave(next);
-  ytdlpStatus.set(await api.ytdlpSetCustomPath(next.customYtdlpPath));
   await api.ytdlpSetCookiesBrowser(next.cookiesFromBrowser);
   await api.setMaxConcurrent(next.maxConcurrent);
-  await api.setUseDownloadArchive(next.useDownloadArchive);
   await api.setDesktopNotifications(next.desktopNotifications);
   await applyHistoryRetention(next.historyRetentionDays);
   await api.setNetworkOptions({

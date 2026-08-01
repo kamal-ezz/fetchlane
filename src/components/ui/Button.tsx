@@ -1,23 +1,40 @@
-// src/components/Button.tsx
-import { ButtonHTMLAttributes, forwardRef } from "react";
-import { twMerge } from "tailwind-merge";
+import { cva, type VariantProps } from "class-variance-authority";
+import { Button as ButtonPrimitive } from "@base-ui/react/button";
+import type { ComponentProps } from "react";
+import { cn } from "@/lib/cn";
 
-const Button = forwardRef<
-  HTMLButtonElement,
-  ButtonHTMLAttributes<HTMLButtonElement>
->(({ className = "", ...props }, ref) => {
-  return (
-    <button
-      ref={ref}
-      className={twMerge(
-        "cursor-pointer rounded-lg disabled:cursor-not-allowed disabled:opacity-50",
-        className,
-      )}
-      {...props}
-    />
-  );
-});
+const buttonVariants = cva(
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:pointer-events-none disabled:opacity-50",
+  {
+    variants: {
+      variant: {
+        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        destructive: "bg-destructive text-white hover:bg-destructive/90",
+        outline: "border border-input bg-panel hover:bg-hover hover:text-text",
+        secondary: "bg-hover text-text hover:bg-hover/80",
+        ghost: "hover:bg-hover hover:text-text",
+        link: "text-primary underline-offset-4 hover:underline",
+      },
+      size: {
+        default: "h-9 px-4 py-2",
+        sm: "h-8 rounded-md px-3 text-xs",
+        lg: "h-10 rounded-md px-6",
+        icon: "size-9 p-0",
+      },
+    },
+    defaultVariants: { variant: "default", size: "default" },
+  },
+);
 
-Button.displayName = "Button";
+export interface ButtonProps
+  extends Omit<ComponentProps<typeof ButtonPrimitive>, "className">,
+    VariantProps<typeof buttonVariants> {
+  className?: string;
+}
 
+const Button = ({ className, variant, size, ...props }: ButtonProps) => (
+  <ButtonPrimitive className={cn(buttonVariants({ variant, size }), className)} {...props} />
+);
+
+export { Button, buttonVariants };
 export default Button;

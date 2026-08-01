@@ -1,4 +1,4 @@
-import type { ProbeFormat, ProbeResult } from "../../ytdlp";
+import type { ProbeFormat, ProbeResult } from "../../services/ytdlp";
 import { probeFetch, readBodyCapped } from "../http";
 import {
   ExtractionFailure,

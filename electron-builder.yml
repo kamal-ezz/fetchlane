@@ -2,19 +2,20 @@ appId: app.fetchlane.desktop
 productName: Fetchlane
 directories:
   output: dist-release
-  buildResources: build-assets
+  buildResources: src/assets
 files:
   - build/**/*
   - electron-dist/**/*
-  - build-assets/icon.png
+  - src/assets/icon.png
+  - src/assets/icons/download.svg
   - package.json
 linux:
   target: AppImage
   category: Network
-  icon: build-assets/icon.png
+  icon: src/assets/icon.png
 mac:
   target: dmg
-  icon: build-assets/icon.png
+  icon: src/assets/icon.png
 win:
   target: nsis
-  icon: build-assets/icon.ico
+  icon: src/assets/icon.ico
