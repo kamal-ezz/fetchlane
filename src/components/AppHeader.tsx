@@ -4,28 +4,6 @@ import { cn } from "@/lib/cn";
 import type { YtdlpStatus } from "@/lib/types";
 import Icon from "@/components/Icon";
 
-const H = {
-  root:
-    "grid h-10 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-stretch border-b border-border bg-panel select-none app-drag " +
-    "[&_button]:app-no-drag",
-  brand: "flex min-w-0 items-center gap-2 px-4 text-base font-bold",
-  logo: "inline-flex size-5 shrink-0 [&>img]:block [&>img]:size-full [&>img]:rounded-[5px]",
-  actions: "flex h-full items-stretch app-no-drag",
-  action:
-    "relative inline-grid h-full w-10 cursor-pointer place-items-center p-0 text-muted hover:bg-hover hover:text-text",
-  statusDot:
-    "absolute top-[7px] right-[7px] size-[7px] rounded-full border-[1.5px] border-panel",
-  windowControls: "flex h-full",
-  windowControl:
-    "inline-flex h-full w-10 cursor-pointer items-center justify-center p-0 text-muted hover:bg-hover hover:text-inherit",
-  close: "hover:!bg-[#e54848] hover:!text-white",
-} as const;
-
-const YTDLP_DOT: Record<string, string> = {
-  updating: "bg-accent",
-  error: "bg-danger",
-};
-
 interface AppHeaderProps {
   platform: NodeJS.Platform;
   isMaximized: boolean;
@@ -55,6 +33,12 @@ function ytdlpIndicator(status: YtdlpStatus) {
   return { tone, hint };
 }
 
+function statusDotColor(tone: string): string {
+  if (tone === "updating") return "bg-accent";
+  if (tone === "error") return "bg-danger";
+  return "bg-warn";
+}
+
 export default function AppHeader({
   platform,
   isMaximized,
@@ -65,20 +49,25 @@ export default function AppHeader({
   const { tone, hint } = ytdlpIndicator(ytdlpStatus);
 
   return (
-    <header className={cn(H.root, isMac && "pl-[76px]")}>
+    <header
+      className={cn(
+        "app-drag grid h-10 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-stretch border-b border-border bg-panel select-none",
+        isMac && "pl-[76px]",
+      )}
+    >
       {isMac ? (
         <div aria-hidden="true" />
       ) : (
-        <div className={H.brand}>
-          <span className={H.logo} aria-hidden="true">
-            <img src={logoUrl} alt="" />
+        <div className="flex min-w-0 items-center gap-2 px-4 text-base font-bold">
+          <span className="inline-flex size-5 shrink-0" aria-hidden="true">
+            <img className="block size-full rounded-[5px]" src={logoUrl} alt="" />
           </span>
           <span>Fetchlane</span>
         </div>
       )}
-      <div className={H.actions}>
+      <div className="app-no-drag flex h-full items-stretch">
         <button
-          className={H.action}
+          className="app-no-drag relative inline-grid h-full w-10 cursor-pointer place-items-center p-0 text-muted hover:bg-hover hover:text-text"
           onClick={onOpenSettings}
           title={tone === "ready" ? "Settings" : `Settings — ${hint}`}
           aria-label="Open settings"
@@ -86,15 +75,18 @@ export default function AppHeader({
           <Icon name="settings" size={18} />
           {tone !== "ready" && (
             <span
-              className={cn(H.statusDot, YTDLP_DOT[tone] ?? "bg-warn")}
+              className={cn(
+                "absolute top-[7px] right-[7px] size-[7px] rounded-full border-[1.5px] border-panel",
+                statusDotColor(tone),
+              )}
               aria-hidden="true"
             />
           )}
         </button>
         {!isMac && (
-          <div className={H.windowControls}>
+          <div className="flex h-full">
             <button
-              className={H.windowControl}
+              className="app-no-drag inline-flex h-full w-10 cursor-pointer items-center justify-center p-0 text-muted hover:bg-hover hover:text-inherit"
               onClick={() => void api.windowMinimize()}
               title="Minimize"
               aria-label="Minimize"
@@ -102,7 +94,7 @@ export default function AppHeader({
               <Icon name="window-minimize" size={10} />
             </button>
             <button
-              className={H.windowControl}
+              className="app-no-drag inline-flex h-full w-10 cursor-pointer items-center justify-center p-0 text-muted hover:bg-hover hover:text-inherit"
               onClick={() => void api.windowToggleMaximize()}
               title={isMaximized ? "Restore" : "Maximize"}
               aria-label={isMaximized ? "Restore" : "Maximize"}
@@ -113,7 +105,7 @@ export default function AppHeader({
               />
             </button>
             <button
-              className={cn(H.windowControl, H.close)}
+              className="app-no-drag inline-flex h-full w-10 cursor-pointer items-center justify-center p-0 text-muted hover:bg-[#e54848] hover:text-white"
               onClick={() => void api.windowClose()}
               title="Close"
               aria-label="Close"

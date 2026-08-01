@@ -4,10 +4,12 @@ import { cn } from "@/lib/cn";
 
 function Progress({
   className,
+  indicatorClassName,
   value,
   ...props
 }: Omit<ComponentProps<typeof ProgressPrimitive.Root>, "className"> & {
   className?: string;
+  indicatorClassName?: string;
 }) {
   return (
     <ProgressPrimitive.Root
@@ -19,7 +21,7 @@ function Progress({
       <ProgressPrimitive.Track data-slot="progress-track" className="size-full">
         <ProgressPrimitive.Indicator
           data-slot="progress-indicator"
-          className="size-full flex-1 bg-primary transition-transform"
+          className={cn("size-full flex-1 bg-primary transition-transform", indicatorClassName)}
           style={value == null ? undefined : { transform: `translateX(-${100 - value}%)` }}
         />
       </ProgressPrimitive.Track>

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useState, type ButtonHTMLAttributes } from "react";
 import QueueItem from "@/features/queue/QueueItem";
 import SettingsModal from "@/features/settings/SettingsModal";
 import BatchImportModal from "@/features/downloads/BatchImportModal";
@@ -26,52 +26,28 @@ import type { Job, JobState } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import { useDesktopWindow } from "@/app/use-desktop-window";
 
-const CENTERED = "mx-auto w-full max-w-[900px]";
-const A = {
-  viewNav: cn(CENTERED, "flex gap-1 border-b border-border px-4 pt-2"),
-  viewTab:
-    "-mb-px inline-flex cursor-pointer items-center gap-[0.45rem] rounded-t-md border-b-2 border-transparent px-4 py-[0.6rem] text-[0.9rem] font-medium text-muted hover:text-inherit",
-  viewTabActive: "border-b-accent text-accent",
-  tabIcon: "inline-grid size-4 shrink-0 place-items-center opacity-85 [&>svg]:block",
-  main: cn(CENTERED, "min-h-0 flex-1 overflow-y-auto p-5"),
-  notice:
-    "flex items-center justify-between gap-4 rounded-lg px-[0.85rem] py-3 max-sm:flex-col max-sm:items-stretch",
-  noticeDanger: "mb-4 border border-edge-danger bg-danger/8",
-  noticeAccent:
-    "mb-[0.8rem] border border-[color-mix(in_srgb,var(--accent)_42%,var(--border))] bg-accent/8 py-[0.7rem]",
-  noticeWarn: "my-3 border border-edge-warn bg-warn/9",
-  noticeBody: "grid min-w-0 gap-[0.2rem]",
-  noticeMuted: "truncate text-[0.8rem] text-muted",
-  gotoQueue:
-    "mt-4 inline-block cursor-pointer rounded-lg border border-edge-accent bg-accent/14 px-[0.9rem] py-2 text-[0.85rem] font-medium text-accent hover:bg-accent/22",
-  queueHead:
-    "mb-3 flex flex-wrap items-center justify-between gap-3",
-  tabs: "flex flex-wrap gap-1",
-  filterTab:
-    "cursor-pointer rounded-lg px-[0.65rem] py-[0.35rem] text-[0.9rem] text-muted",
-  filterTabActive: "bg-accent/12 text-accent",
-  queueActions:
-    "flex flex-[1_1_220px] flex-wrap items-center justify-end gap-[0.35rem]",
-  clear:
-    "min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-inherit",
-  clearDanger: "hover:text-danger",
-  search:
-    "my-3 grid min-h-10 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.55rem] rounded-lg border border-border bg-input px-[0.7rem] text-muted focus-within:border-accent " +
-    "[&_input]:min-w-0 [&_input]:border-0 [&_input]:bg-transparent [&_input]:text-text [&_input]:outline-0 " +
-    "[&_button]:cursor-pointer [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-[0.78rem] [&_button]:text-muted [&_button:hover]:text-accent",
-  reorderHint: "mt-[-0.25rem] mb-[0.7rem] text-[0.75rem] text-muted",
-  actionError: "my-3 text-[0.82rem] text-danger",
-  empty: "px-4 py-12 text-center text-muted",
-  list: "flex flex-col [&>*:last-child>div]:border-b-0",
-  historyDay:
-    "sticky top-0 z-1 m-0 border-b border-border py-[0.55rem] text-[0.72rem] tracking-[0.08em] text-muted uppercase backdrop-blur-[8px] bg-[color-mix(in_srgb,var(--bg)_94%,transparent)]",
-  jobShell: "min-w-0",
-  jobShellDraggable: "cursor-grab hover:bg-accent/4 active:cursor-grabbing",
-} as const;
 const VIEW_KEY = "fetchlane-view";
 type View = "download" | "queue" | "history";
 type QueueFilter = "all" | "running" | "queued" | "paused";
 type HistoryFilter = "all" | "completed" | "failed" | "cancelled";
+
+function FilterButton({
+  active,
+  className,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { active: boolean }) {
+  return (
+    <button
+      className={cn(
+        "cursor-pointer rounded-lg px-[0.65rem] py-[0.35rem] text-[0.9rem] text-muted",
+        active && "bg-accent/12 text-accent",
+        className,
+      )}
+      aria-pressed={active}
+      {...props}
+    />
+  );
+}
 
 function historyDayKey(job: Job): string {
   return new Date(job.finishedAt ?? job.createdAt).toDateString();
@@ -318,20 +294,20 @@ export default function App() {
         value={view}
         onValueChange={(value) => setView(value as View)}
       >
-        <nav className={A.viewNav} aria-label="Primary views">
+        <nav className="mx-auto flex w-full max-w-[900px] gap-1 border-b border-border px-4 pt-2" aria-label="Primary views">
           <TabsList className="flex flex-wrap">
         <TabsTrigger
           value="download"
-          className={cn(A.viewTab, view === "download" && A.viewTabActive)}
+          className={cn("-mb-px inline-flex cursor-pointer items-center gap-[0.45rem] rounded-t-md border-b-2 border-transparent px-4 py-[0.6rem] text-[0.9rem] font-medium text-muted hover:text-inherit", view === "download" && "border-b-accent text-accent")}
         >
-          <span className={A.tabIcon}><Icon name="download" /></span>
+          <span className="inline-grid size-4 shrink-0 place-items-center opacity-85"><Icon name="download" /></span>
           Download
         </TabsTrigger>
         <TabsTrigger
           value="queue"
-          className={cn(A.viewTab, view === "queue" && A.viewTabActive)}
+          className={cn("-mb-px inline-flex cursor-pointer items-center gap-[0.45rem] rounded-t-md border-b-2 border-transparent px-4 py-[0.6rem] text-[0.9rem] font-medium text-muted hover:text-inherit", view === "queue" && "border-b-accent text-accent")}
         >
-          <span className={A.tabIcon}><Icon name="list" /></span>
+          <span className="inline-grid size-4 shrink-0 place-items-center opacity-85"><Icon name="list" /></span>
           Queue
           {counts.active > 0 && (
             <Badge className="min-w-[18px] text-[0.7rem]" variant="default">
@@ -341,9 +317,9 @@ export default function App() {
         </TabsTrigger>
         <TabsTrigger
           value="history"
-          className={cn(A.viewTab, view === "history" && A.viewTabActive)}
+          className={cn("-mb-px inline-flex cursor-pointer items-center gap-[0.45rem] rounded-t-md border-b-2 border-transparent px-4 py-[0.6rem] text-[0.9rem] font-medium text-muted hover:text-inherit", view === "history" && "border-b-accent text-accent")}
         >
-          <span className={A.tabIcon}><Icon name="history" /></span>
+          <span className="inline-grid size-4 shrink-0 place-items-center opacity-85"><Icon name="history" /></span>
           History
           {counts.done > 0 && (
             <Badge className="min-w-[18px] text-[0.7rem]" variant="secondary">
@@ -355,10 +331,10 @@ export default function App() {
         </nav>
       </Tabs>
 
-      <main className={A.main}>
+      <main className="mx-auto min-h-0 w-full max-w-[900px] flex-1 overflow-y-auto p-5">
         {startupError && (
-          <div className={cn(A.notice, A.noticeDanger)} role="alert">
-            <div className={A.noticeBody}>
+          <div className="mb-4 flex items-center justify-between gap-4 rounded-lg border border-edge-danger bg-danger/8 px-[0.85rem] py-3 max-sm:flex-col max-sm:items-stretch" role="alert">
+            <div className="grid min-w-0 gap-[0.2rem]">
               <strong>Fetchlane could not finish starting.</strong>
               <span className="text-[0.8rem] text-muted">{startupError}</span>
             </div>
@@ -379,109 +355,77 @@ export default function App() {
           />
         ) : (
           <JobWorkspace>
-            <div className={A.queueHead}>
-              <div className={A.tabs}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1">
                 {view === "queue" ? (
                   <>
-                    <button
-                      className={cn(
-                        A.filterTab,
-                        queueFilter === "all" && A.filterTabActive,
-                      )}
-                      aria-pressed={queueFilter === "all"}
+                    <FilterButton
+                      active={queueFilter === "all"}
                       onClick={() => setQueueFilter("all")}
                     >
                       All ({counts.active})
-                    </button>
-                    <button
-                      className={cn(
-                        A.filterTab,
-                        queueFilter === "running" && A.filterTabActive,
-                      )}
-                      aria-pressed={queueFilter === "running"}
+                    </FilterButton>
+                    <FilterButton
+                      active={queueFilter === "running"}
                       onClick={() => setQueueFilter("running")}
                     >
                       Running ({counts.running})
-                    </button>
-                    <button
-                      className={cn(
-                        A.filterTab,
-                        queueFilter === "queued" && A.filterTabActive,
-                      )}
-                      aria-pressed={queueFilter === "queued"}
+                    </FilterButton>
+                    <FilterButton
+                      active={queueFilter === "queued"}
                       onClick={() => setQueueFilter("queued")}
                     >
                       Queued ({counts.queued})
-                    </button>
-                    <button
-                      className={cn(
-                        A.filterTab,
-                        queueFilter === "paused" && A.filterTabActive,
-                      )}
-                      aria-pressed={queueFilter === "paused"}
+                    </FilterButton>
+                    <FilterButton
+                      active={queueFilter === "paused"}
                       onClick={() => setQueueFilter("paused")}
                     >
                       Paused ({counts.paused})
-                    </button>
+                    </FilterButton>
                   </>
                 ) : (
                   <>
-                    <button
-                      className={cn(
-                        A.filterTab,
-                        historyFilter === "all" && A.filterTabActive,
-                      )}
-                      aria-pressed={historyFilter === "all"}
+                    <FilterButton
+                      active={historyFilter === "all"}
                       onClick={() => setHistoryFilter("all")}
                     >
                       All ({counts.done})
-                    </button>
-                    <button
-                      className={cn(
-                        A.filterTab,
-                        historyFilter === "completed" && A.filterTabActive,
-                      )}
-                      aria-pressed={historyFilter === "completed"}
+                    </FilterButton>
+                    <FilterButton
+                      active={historyFilter === "completed"}
                       onClick={() => setHistoryFilter("completed")}
                     >
                       Completed ({counts.completed})
-                    </button>
-                    <button
-                      className={cn(
-                        A.filterTab,
-                        historyFilter === "failed" && A.filterTabActive,
-                      )}
-                      aria-pressed={historyFilter === "failed"}
+                    </FilterButton>
+                    <FilterButton
+                      active={historyFilter === "failed"}
                       onClick={() => setHistoryFilter("failed")}
                     >
                       Failed ({counts.failed})
-                    </button>
-                    <button
-                      className={cn(
-                        A.filterTab,
-                        historyFilter === "cancelled" && A.filterTabActive,
-                      )}
-                      aria-pressed={historyFilter === "cancelled"}
+                    </FilterButton>
+                    <FilterButton
+                      active={historyFilter === "cancelled"}
                       onClick={() => setHistoryFilter("cancelled")}
                     >
                       Cancelled ({counts.cancelled})
-                    </button>
+                    </FilterButton>
                   </>
                 )}
               </div>
-              <div className={A.queueActions}>
+              <div className="flex flex-[1_1_220px] flex-wrap items-center justify-end gap-[0.35rem]">
                 {view === "queue" ? (
                   <>
                     {counts.pausable > 0 && (
                       <button
-                        className={A.clear}
+                        className="min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-inherit"
                         onClick={() => void pauseAll()}
                       >
                         Pause all
                       </button>
                     )}
                     {counts.paused > 0 && (
-                      <button className={A.clear} onClick={resumePaused}>
+                      <button className="min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-inherit" onClick={resumePaused}>
                         Resume paused
                       </button>
                     )}
@@ -489,7 +433,7 @@ export default function App() {
                 ) : (
                   counts.done > 0 && (
                     <button
-                      className={cn(A.clear, A.clearDanger)}
+                      className="min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-danger"
                       onClick={() => void clearHistory()}
                     >
                       Clear history
@@ -500,9 +444,10 @@ export default function App() {
             </div>
             {(view === "queue" ? activeJobs.length : historyJobs.length) >
               0 && (
-              <div className={A.search}>
+              <div className="my-3 grid min-h-10 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.55rem] rounded-lg border border-border bg-input px-[0.7rem] text-muted focus-within:border-accent">
                 <span aria-hidden="true">⌕</span>
                 <input
+                  className="min-w-0 border-0 bg-transparent text-text outline-0"
                   type="search"
                   dir="auto"
                   value={queueQuery}
@@ -520,6 +465,7 @@ export default function App() {
                 />
                 {queueQuery && (
                   <button
+                    className="cursor-pointer border-0 bg-transparent text-[0.78rem] text-muted hover:text-accent"
                     type="button"
                     onClick={() => setQueueQuery("")}
                     aria-label="Clear search"
@@ -530,7 +476,7 @@ export default function App() {
               </div>
             )}
             {view === "queue" && counts.queued > 1 && (
-              <p className={A.reorderHint}>
+              <p className="mt-[-0.25rem] mb-[0.7rem] text-[0.75rem] text-muted">
                 Drag queued downloads to reorder them, or use their move
                 buttons.
               </p>
@@ -539,18 +485,18 @@ export default function App() {
               {reorderAnnouncement}
             </p>
             {queueActionError && (
-              <p className={A.actionError} role="alert">
+              <p className="my-3 text-[0.82rem] text-danger" role="alert">
                 {queueActionError}
               </p>
             )}
             {view === "queue" && counts.recovered > 0 && (
-              <div className={cn(A.notice, A.noticeWarn)} role="status">
-                <div className={A.noticeBody}>
+              <div className="my-3 flex items-center justify-between gap-4 rounded-lg border border-edge-warn bg-warn/9 px-[0.85rem] py-3 max-sm:flex-col max-sm:items-stretch" role="status">
+                <div className="grid min-w-0 gap-[0.2rem]">
                   <strong className="text-[0.86rem]">
                     {counts.recovered} interrupted download
                     {counts.recovered === 1 ? "" : "s"} recovered
                   </strong>
-                  <span className={A.noticeMuted}>
+                  <span className="truncate text-[0.8rem] text-muted">
                     Partial files are preserved and yt-dlp will continue them
                     when resumed.
                   </span>
@@ -564,7 +510,7 @@ export default function App() {
               </div>
             )}
             {filtered.length === 0 ? (
-              <div className={A.empty}>
+              <div className="px-4 py-12 text-center text-muted">
                 {view === "history" ? (
                   historyJobs.length === 0 ? (
                     "Finished downloads will appear here."
@@ -607,13 +553,13 @@ export default function App() {
                     <Fragment key={job.id}>
                       {showDay && (
                         <TableRow className="hover:!bg-transparent">
-                          <TableCell><h3 className={A.historyDay}>{historyDayLabel(job)}</h3></TableCell>
+                          <TableCell><h3 className="sticky top-0 z-1 m-0 border-b border-border py-[0.55rem] text-[0.72rem] tracking-[0.08em] text-muted uppercase backdrop-blur-[8px] bg-[color-mix(in_srgb,var(--bg)_94%,transparent)]">{historyDayLabel(job)}</h3></TableCell>
                         </TableRow>
                       )}
                       <TableRow
                         className={cn(
-                          A.jobShell,
-                          canDrag && A.jobShellDraggable,
+                          "min-w-0",
+                          canDrag && "cursor-grab hover:bg-accent/4 active:cursor-grabbing",
                           draggingJobId === job.id && "opacity-45",
                         )}
                         draggable={canDrag}

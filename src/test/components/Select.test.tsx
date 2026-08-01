@@ -1,10 +1,26 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { SimpleSelect } from "@/components/ui/select";
 
 describe("SimpleSelect", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      width: 240,
+      height: 40,
+      top: 0,
+      right: 240,
+      bottom: 40,
+      left: 0,
+      toJSON: () => ({}),
+    });
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
   it("opens and reports the selected option", async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();

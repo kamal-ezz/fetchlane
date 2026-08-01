@@ -9,10 +9,10 @@ function Table({ className, ...props }: TableHTMLAttributes<HTMLTableElement>) {
   );
 }
 function TableHeader({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead data-slot="table-header" className={cn("[&_tr]:border-b", className)} {...props} />;
+  return <thead data-slot="table-header" className={className} {...props} />;
 }
 function TableBody({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
-  return <tbody data-slot="table-body" className={cn("[&_tr:last-child]:border-0", className)} {...props} />;
+  return <tbody data-slot="table-body" className={className} {...props} />;
 }
 function TableRow({ className, ...props }: HTMLAttributes<HTMLTableRowElement>) {
   return <tr data-slot="table-row" className={cn("border-b border-border transition-colors hover:bg-hover/25", className)} {...props} />;

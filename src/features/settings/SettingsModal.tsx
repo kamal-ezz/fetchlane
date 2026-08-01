@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentProps } from "react";
 import {
   useStore,
   settings,
@@ -19,100 +19,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import type { Preset, SponsorBlockCategory } from "@/lib/types";
 import { SPONSORBLOCK_CATEGORIES } from "@/lib/types";
 import { cn } from "@/lib/cn";
-import { BTN_GHOST, BTN_PRIMARY, EYEBROW } from "@/components/ui/styles";
-
-const FOCUS_RING =
-  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]";
-const BUTTON = cn(
-  "rounded-lg border border-border bg-transparent px-[0.95rem] py-[0.72rem] text-inherit",
-  "transition-[background-color,border-color,transform] duration-120 ease-out motion-reduce:transition-none",
-  "enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-55",
-  FOCUS_RING,
-);
-const CONTROL = cn(
-  "w-full min-w-0 rounded-lg border border-border bg-input px-[0.85rem] py-[0.72rem] text-inherit",
-  "aria-invalid:border-danger",
-  "focus:outline-2 focus:outline-offset-1 focus:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]",
-);
-const CHECKBOX = cn("size-4", FOCUS_RING);
-const S = {
-  shell: cn(
-    "grid h-[min(92vh,980px)] w-[min(1120px,100%)] max-w-none grid-cols-[270px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-panel",
-    "shadow-[0_20px_70px_rgb(0_0_0/0.3),0_4px_18px_rgb(0_0_0/0.14)]",
-    "max-[960px]:h-[94vh] max-[960px]:grid-cols-1 max-[960px]:grid-rows-[auto_minmax(0,1fr)] max-[720px]:rounded-[18px]",
-  ),
-  sidebar:
-    "flex flex-col gap-[1.15rem] border-r border-border p-5 bg-[color-mix(in_srgb,var(--panel)_94%,var(--bg))] " +
-    "max-[960px]:border-r-0 max-[960px]:border-b max-[960px]:pb-4 max-[720px]:px-4",
-  sidebarHead: "grid gap-[0.45rem]",
-  eyebrow: cn(EYEBROW, "text-[0.72rem] tracking-[0.12em]"),
-  sectionNav:
-    "grid gap-[0.2rem] max-[960px]:grid-cols-4 max-[720px]:grid-cols-1",
-  sectionLink:
-    "w-full cursor-pointer rounded-lg px-3 py-[0.72rem] text-left text-inherit " +
-    "transition-colors duration-120 motion-reduce:transition-none hover:bg-accent/12 " +
-    "[&>span]:font-bold " +
-    FOCUS_RING,
-  sectionLinkActive: "bg-accent/12 [&>span]:text-accent",
-  modal: "flex min-h-0 flex-col bg-panel",
-  modalHeader:
-    "flex items-center justify-between gap-4 py-[1.05rem] pl-[1.3rem] pr-1 max-[720px]:pl-4",
-  content:
-    "flex min-h-0 flex-1 flex-col gap-[1.2rem] overflow-auto px-[1.3rem] py-[1.1rem] max-[720px]:px-4",
-  sectionCard:
-    "grid gap-4",
-  cardHead: "flex items-start justify-between gap-4",
-  presetsHead: "max-[720px]:flex-col max-[720px]:items-stretch",
-  hint: "m-0 leading-[1.45] text-muted",
-  badge:
-    "inline-flex items-center justify-center rounded-full bg-hover/60 px-[0.65rem] py-[0.3rem] text-[0.75rem] font-bold whitespace-nowrap text-muted",
-  row: "flex items-center gap-3 max-[720px]:flex-col max-[720px]:items-stretch",
-  fieldGrid: "grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1",
-  field:
-    "grid gap-[0.35rem] [&>span]:font-semibold [&>small]:m-0 [&>small]:leading-[1.45] [&>small]:text-muted",
-  span2: "col-span-full",
-  optionGroup: "grid gap-1 pt-2",
-  optionGroupTitle: "m-0 text-sm font-semibold",
-  toggle:
-    "grid min-h-[4.5rem] cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3 " +
-    "transition-colors duration-120 hover:bg-hover/35 " +
-    "[&>div]:grid [&>div]:gap-1 [&>div>span]:font-semibold [&>div>small]:m-0 [&>div>small]:leading-[1.4] [&>div>small]:text-muted " +
-    FOCUS_RING,
-  err: "m-0 border-t border-edge-danger py-3 text-danger",
-  presets: "grid",
-  presetCard: "overflow-hidden border-t border-border",
-  presetHead:
-    "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.85rem] py-[0.65rem] max-[720px]:grid-cols-[auto_minmax(0,1fr)]",
-  presetHeading: "grid min-w-0 gap-[0.15rem]",
-  presetName: "!border-transparent !bg-transparent !px-0 text-base font-bold",
-  summary: "truncate text-[0.86rem] text-muted",
-  presetBody: "grid gap-4 pb-4",
-  subCard: "grid gap-[0.85rem] border-t border-border pt-4",
-  subsectionGrid: "grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1",
-  chips: "flex flex-wrap gap-[0.6rem]",
-  chip: "rounded-full px-[0.8rem] py-2 capitalize",
-  chipOn: "!border-edge-accent-strong !bg-accent/14 !text-accent",
-  checkGrid: "grid grid-cols-3 gap-[0.6rem] max-[720px]:grid-cols-1",
-  check: "flex min-h-[46px] items-center gap-[0.55rem] py-[0.65rem]",
-  iconButton: "inline-grid size-10 flex-none place-items-center !p-0",
-  del: "max-[720px]:col-start-2 max-[720px]:-mt-[2.7rem] max-[720px]:justify-self-end",
-  footer:
-    "flex items-center justify-end gap-4 px-[1.3rem] py-[1.05rem] " +
-    "bg-[color-mix(in_srgb,var(--panel)_96%,var(--bg))] max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:px-4",
-  h2: "text-[1.5em] font-bold",
-  h3: "text-[1.17em] font-bold",
-  h4: "text-[1em] font-bold",
-  h5: "text-[0.83em] font-bold",
-  dirty: "font-bold text-accent",
-} as const;
 interface Props {
   onClose: () => void;
 }
 
 type SettingsSection = "general" | "network" | "advanced" | "presets";
+
+function SettingsField({ className, ...props }: ComponentProps<"label">) {
+  return <label className={cn("grid gap-[0.35rem]", className)} {...props} />;
+}
 
 const SECTION_META: {
   id: SettingsSection;
@@ -323,23 +242,23 @@ export default function SettingsModal({ onClose }: Props) {
       ref={dialogRef}
       showCloseButton={false}
       aria-labelledby="settings-title"
-      className={S.shell}
+      className="grid h-[min(92vh,980px)] w-[min(1120px,100%)] max-w-none grid-cols-[270px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-panel shadow-[0_20px_70px_rgb(0_0_0/0.3),0_4px_18px_rgb(0_0_0/0.14)] max-[960px]:h-[94vh] max-[960px]:grid-cols-1 max-[960px]:grid-rows-[auto_minmax(0,1fr)] max-[720px]:rounded-[18px]"
     >
-      <aside className={S.sidebar}>
-        <div className={S.sidebarHead}>
-          <h2 id="settings-title" className={S.h2}>
+      <aside className="flex flex-col gap-[1.15rem] border-r border-border bg-[color-mix(in_srgb,var(--panel)_94%,var(--bg))] p-5 max-[960px]:border-r-0 max-[960px]:border-b max-[960px]:pb-4 max-[720px]:px-4">
+        <div className="grid gap-[0.45rem]">
+          <h2 id="settings-title" className="text-[1.5em] font-bold">
             Settings
           </h2>
         </div>
 
-        <nav className={S.sectionNav} aria-label="Settings sections">
+        <nav className="grid gap-[0.2rem] max-[960px]:grid-cols-4 max-[720px]:grid-cols-1" aria-label="Settings sections">
           {SECTION_META.map((section) => (
             <button
               key={section.id}
               type="button"
               className={cn(
-                S.sectionLink,
-                activeSection === section.id && S.sectionLinkActive,
+                "w-full cursor-pointer rounded-lg px-3 py-[0.72rem] text-left font-bold text-inherit transition-colors duration-120 motion-reduce:transition-none hover:bg-accent/12 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]",
+                activeSection === section.id && "bg-accent/12 text-accent",
               )}
               aria-current={activeSection === section.id ? "page" : undefined}
               onClick={() => setActiveSection(section.id)}
@@ -350,10 +269,10 @@ export default function SettingsModal({ onClose }: Props) {
         </nav>
       </aside>
 
-      <div className={S.modal}>
-        <header className={S.modalHeader}>
+      <div className="flex min-h-0 flex-col bg-panel">
+        <header className="flex items-center justify-between gap-4 py-[1.05rem] pr-1 pl-[1.3rem] max-[720px]:pl-4">
           <div>
-            <h3 className={S.h3}>
+            <h3 className="text-[1.17em] font-bold">
               {
                 SECTION_META.find((section) => section.id === activeSection)
                   ?.title
@@ -361,10 +280,7 @@ export default function SettingsModal({ onClose }: Props) {
             </h3>
           </div>
           <DialogClose
-            className={cn(
-              "inline-grid size-10 place-items-center rounded-md !border-0 !bg-transparent !p-0 !text-text hover:!bg-hover",
-              FOCUS_RING,
-            )}
+            className="inline-grid size-10 place-items-center rounded-md !border-0 !bg-transparent !p-0 !text-text hover:!bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]"
             type="button"
             aria-label="Close settings"
           >
@@ -372,16 +288,15 @@ export default function SettingsModal({ onClose }: Props) {
           </DialogClose>
         </header>
 
-        <div className={S.content}>
+        <div className="flex min-h-0 flex-1 flex-col gap-[1.2rem] overflow-auto px-[1.3rem] py-[1.1rem] max-[720px]:px-4">
           {activeSection === "general" && (
             <>
-              <section className={S.sectionCard}>
-                <div className={S.fieldGrid}>
-                  <label className={cn(S.field, S.span2)}>
-                    <span>Default output directory</span>
-                    <div className={S.row}>
-                      <input
-                        className={CONTROL}
+              <section className="grid gap-4">
+                <div className="grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1">
+                  <SettingsField className="col-span-full">
+                    <span className="font-semibold">Default output directory</span>
+                    <div className="flex items-center gap-3 max-[720px]:flex-col max-[720px]:items-stretch">
+                      <Input
                         type="text"
                         value={local.outputDir}
                         aria-invalid={Boolean(outputDirError || settingsErrors.outputDir)}
@@ -410,16 +325,15 @@ export default function SettingsModal({ onClose }: Props) {
                       </Button>
                     </div>
                     {(outputDirError || settingsErrors.outputDir) && (
-                      <small id="output-dir-error" className="!text-danger">
+                      <small id="output-dir-error" className="m-0 leading-[1.45] text-danger">
                         {outputDirError || settingsErrors.outputDir}
                       </small>
                     )}
-                  </label>
+                  </SettingsField>
 
-                  <label className={S.field}>
-                    <span>Max concurrent downloads</span>
-                    <input
-                      className={CONTROL}
+                  <SettingsField>
+                    <span className="font-semibold">Max concurrent downloads</span>
+                    <Input
                       type="number"
                       min={1}
                       max={16}
@@ -432,10 +346,10 @@ export default function SettingsModal({ onClose }: Props) {
                         )
                       }
                     />
-                  </label>
+                  </SettingsField>
 
-                  <label className={S.field}>
-                    <span>Download history retention</span>
+                  <SettingsField>
+                    <span className="font-semibold">Download history retention</span>
                     <Select
                       value={String(local.historyRetentionDays)}
                       onValueChange={(value) =>
@@ -445,7 +359,7 @@ export default function SettingsModal({ onClose }: Props) {
                         }))
                       }
                     >
-                      <SelectTrigger className={CONTROL}><SelectValue /></SelectTrigger>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="0">Keep until manually cleared</SelectItem>
                         <SelectItem value="7">Keep for 7 days</SelectItem>
@@ -455,16 +369,15 @@ export default function SettingsModal({ onClose }: Props) {
                         <SelectItem value="365">Keep for 1 year</SelectItem>
                       </SelectContent>
                     </Select>
-                  </label>
+                  </SettingsField>
                 </div>
 
-                <div className={S.optionGroup}>
-                  <label className={S.toggle}>
-                    <div>
-                      <span>Download notifications</span>
+                <div className="grid gap-1 pt-2">
+                  <label className="grid min-h-[4.5rem] cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3 transition-colors duration-120 hover:bg-hover/35 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]">
+                    <div className="grid gap-1">
+                      <span className="font-semibold">Download notifications</span>
                     </div>
                     <Checkbox
-                      className={CHECKBOX}
                       checked={local.desktopNotifications}
                       onCheckedChange={(checked) =>
                         setLocal((prev) => ({
@@ -481,12 +394,11 @@ export default function SettingsModal({ onClose }: Props) {
           )}
 
           {activeSection === "network" && (
-            <section className={S.sectionCard}>
-              <div className={S.fieldGrid}>
-                <label className={S.field}>
-                  <span>Rate limit</span>
-                  <input
-                    className={CONTROL}
+            <section className="grid gap-4">
+              <div className="grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1">
+                <SettingsField>
+                  <span className="font-semibold">Rate limit</span>
+                  <Input
                     type="text"
                     placeholder="e.g. 5M"
                     value={local.rateLimit}
@@ -497,12 +409,11 @@ export default function SettingsModal({ onClose }: Props) {
                       }))
                     }
                   />
-                </label>
+                </SettingsField>
 
-                <label className={S.field}>
-                  <span>Retries</span>
-                  <input
-                    className={CONTROL}
+                <SettingsField>
+                  <span className="font-semibold">Retries</span>
+                  <Input
                     type="number"
                     min={0}
                     max={100}
@@ -515,12 +426,11 @@ export default function SettingsModal({ onClose }: Props) {
                       )
                     }
                   />
-                </label>
+                </SettingsField>
 
-                <label className={S.field}>
-                  <span>Concurrent fragments</span>
-                  <input
-                    className={CONTROL}
+                <SettingsField>
+                  <span className="font-semibold">Concurrent fragments</span>
+                  <Input
                     type="number"
                     min={1}
                     max={16}
@@ -533,12 +443,11 @@ export default function SettingsModal({ onClose }: Props) {
                       )
                     }
                   />
-                </label>
+                </SettingsField>
 
-                <label className={S.field}>
-                  <span>Proxy</span>
-                  <input
-                    className={CONTROL}
+                <SettingsField>
+                  <span className="font-semibold">Proxy</span>
+                  <Input
                     type="text"
                     placeholder="socks5://127.0.0.1:1080"
                     value={local.proxy}
@@ -554,30 +463,30 @@ export default function SettingsModal({ onClose }: Props) {
                     }
                   />
                   {settingsErrors.proxy && (
-                    <small id="settings-proxy-error" className="!text-danger">
+                    <small id="settings-proxy-error" className="m-0 leading-[1.45] text-danger">
                       {settingsErrors.proxy}
                     </small>
                   )}
-                </label>
+                </SettingsField>
               </div>
 
             </section>
           )}
 
           {activeSection === "advanced" && (
-            <section className={S.sectionCard}>
-              <div className={S.cardHead}>
+            <section className="grid gap-4">
+              <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h4 className={S.h4}>Browser cookies</h4>
-                  <p className={S.hint}>
+                  <h4 className="text-[1em] font-bold">Browser cookies</h4>
+                  <p className="m-0 leading-[1.45] text-muted">
                     Use an existing signed-in browser session only when a site
                     requires it.
                   </p>
                 </div>
               </div>
 
-              <label className={cn(S.field, "max-w-[360px]")}>
-                <span>Cookies from browser</span>
+              <SettingsField className="max-w-[360px]">
+                <span className="font-semibold">Cookies from browser</span>
                 <Select
                   value={local.cookiesFromBrowser ?? ""}
                   onValueChange={(value) =>
@@ -587,7 +496,7 @@ export default function SettingsModal({ onClose }: Props) {
                     }))
                   }
                 >
-                  <SelectTrigger className={CONTROL}><SelectValue /></SelectTrigger>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="">None</SelectItem>
                     {COOKIE_BROWSERS.map((browser) => (
@@ -597,46 +506,40 @@ export default function SettingsModal({ onClose }: Props) {
                     ))}
                   </SelectContent>
                 </Select>
-              </label>
+              </SettingsField>
             </section>
           )}
 
           {activeSection === "presets" && (
-            <section className={S.sectionCard}>
-              <div className={cn(S.cardHead, S.presetsHead, "justify-end")}>
+            <section className="grid gap-4">
+              <div className="flex items-start justify-end gap-4 max-[720px]:flex-col max-[720px]:items-stretch">
                 <Button
                   type="button"
                   variant="outline"
-                  className={cn(
-                    BUTTON,
-                    "border-edge-accent !text-accent hover:!bg-accent/12",
-                  )}
+                  className="rounded-lg border border-edge-accent bg-transparent px-[0.95rem] py-[0.72rem] text-accent transition-[background-color,border-color] duration-120 ease-out enabled:hover:bg-accent/12 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)] motion-reduce:transition-none"
                   onClick={addPreset}
                 >
                   Add preset
                 </Button>
               </div>
 
-              <div className={S.presets}>
+              <div className="grid">
                 {localPresets.map((p, i) => {
                   const isOpen = expandedPresets.has(p.id);
                   return (
                     <article
                       key={p.id}
                       className={cn(
-                        S.presetCard,
+                        "overflow-hidden border-t border-border",
                         isOpen &&
                           "border-[color-mix(in_srgb,var(--accent)_36%,var(--border))]",
                       )}
                     >
-                      <div className={S.presetHead}>
+                      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.85rem] py-[0.65rem] max-[720px]:grid-cols-[auto_minmax(0,1fr)]">
                         <Button
                           type="button"
                           variant="ghost"
-                          className={cn(
-                            S.iconButton,
-                            "!text-muted hover:!text-text",
-                          )}
+                          className="inline-grid size-10 flex-none place-items-center !p-0 !text-muted hover:!text-text"
                           onClick={() => togglePreset(p.id)}
                           aria-expanded={isOpen}
                           aria-label={`${isOpen ? "Collapse" : "Expand"} preset: ${p.name}`}
@@ -644,11 +547,11 @@ export default function SettingsModal({ onClose }: Props) {
                         >
                           {isOpen ? "▾" : "▸"}
                         </Button>
-                        <div className={S.presetHeading}>
+                        <div className="grid min-w-0 gap-[0.15rem]">
                           {renamingPresetId === p.id ? (
-                            <input
+                            <Input
                               autoFocus
-                              className={S.presetName}
+                              className="!border-transparent !bg-transparent !px-0 text-base font-bold"
                               placeholder="Preset name"
                               value={p.name}
                               onBlur={() => setRenamingPresetId(null)}
@@ -673,7 +576,7 @@ export default function SettingsModal({ onClose }: Props) {
                               {p.name || "Untitled preset"}
                             </span>
                           )}
-                          <span className={S.summary} title={presetSummary(p)}>
+                          <span className="truncate text-[0.86rem] text-muted" title={presetSummary(p)}>
                             {presetSummary(p)}
                           </span>
                         </div>
@@ -689,10 +592,7 @@ export default function SettingsModal({ onClose }: Props) {
                           <Button
                             type="button"
                             variant="ghost"
-                            className={cn(
-                              S.iconButton,
-                              "!text-muted hover:!text-danger",
-                            )}
+                            className="inline-grid size-10 flex-none place-items-center !p-0 !text-muted hover:!text-danger"
                             onClick={() => removePreset(i)}
                             aria-label={`Delete preset: ${p.name}`}
                           >
@@ -703,14 +603,13 @@ export default function SettingsModal({ onClose }: Props) {
 
                       {isOpen && (
                         <div
-                          className={S.presetBody}
+                          className="grid gap-4 pb-4"
                           id={`preset-${p.id}-body`}
                         >
-                          <div className={S.fieldGrid}>
-                            <label className={S.field}>
-                              <span>Format selector</span>
-                              <input
-                                className={CONTROL}
+                          <div className="grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1">
+                            <SettingsField>
+                              <span className="font-semibold">Format selector</span>
+                              <Input
                                 placeholder="bv*+ba/b"
                                 value={p.format}
                                 onChange={(e) => {
@@ -721,12 +620,11 @@ export default function SettingsModal({ onClose }: Props) {
                                   }));
                                 }}
                               />
-                            </label>
+                            </SettingsField>
 
-                            <label className={S.field}>
-                              <span>Output template</span>
-                              <input
-                                className={CONTROL}
+                            <SettingsField>
+                              <span className="font-semibold">Output template</span>
+                              <Input
                                 placeholder="%(title)s [%(id)s].%(ext)s"
                                 value={p.outputTemplate ?? ""}
                                 onChange={(e) => {
@@ -737,12 +635,11 @@ export default function SettingsModal({ onClose }: Props) {
                                   }));
                                 }}
                               />
-                            </label>
+                            </SettingsField>
 
-                            <label className={cn(S.field, S.span2)}>
-                              <span>Extra arguments</span>
-                              <input
-                                className={CONTROL}
+                            <SettingsField className="col-span-full">
+                              <span className="font-semibold">Extra arguments</span>
+                              <Input
                                 placeholder="--merge-output-format mp4"
                                 defaultValue={p.extraArgs.join(" ")}
                                 onChange={(e) => {
@@ -755,14 +652,14 @@ export default function SettingsModal({ onClose }: Props) {
                                   }));
                                 }}
                               />
-                            </label>
+                            </SettingsField>
                           </div>
 
-                          <div className={S.subsectionGrid}>
-                            <div className={S.subCard}>
-                              <h5 className={S.h5}>Subtitles</h5>
-                              <label className={S.field}>
-                                <span>Mode</span>
+                          <div className="grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1">
+                            <div className="grid gap-[0.85rem] border-t border-border pt-4">
+                              <h5 className="text-[0.83em] font-bold">Subtitles</h5>
+                              <SettingsField>
+                                <span className="font-semibold">Mode</span>
                                 <Select
                                   value={p.subtitles.mode}
                                   onValueChange={(value) => {
@@ -775,7 +672,7 @@ export default function SettingsModal({ onClose }: Props) {
                                     }));
                                   }}
                                 >
-                                  <SelectTrigger className={CONTROL}><SelectValue /></SelectTrigger>
+                                  <SelectTrigger><SelectValue /></SelectTrigger>
                                   <SelectContent>
                                     <SelectItem value="none">None</SelectItem>
                                     <SelectItem value="embed">Embed</SelectItem>
@@ -784,11 +681,10 @@ export default function SettingsModal({ onClose }: Props) {
                                     <SelectItem value="auto-write">Auto-generated + write</SelectItem>
                                   </SelectContent>
                                 </Select>
-                              </label>
-                              <label className={S.field}>
-                                <span>Languages</span>
-                                <input
-                                  className={CONTROL}
+                              </SettingsField>
+                              <SettingsField>
+                                <span className="font-semibold">Languages</span>
+                                <Input
                                   type="text"
                                   placeholder="en,en.*"
                                   value={p.subtitles.langs}
@@ -804,13 +700,13 @@ export default function SettingsModal({ onClose }: Props) {
                                     }));
                                   }}
                                 />
-                              </label>
+                              </SettingsField>
                             </div>
 
-                            <div className={S.subCard}>
-                              <h5 className={S.h5}>SponsorBlock</h5>
-                              <label className={S.field}>
-                                <span>Action</span>
+                            <div className="grid gap-[0.85rem] border-t border-border pt-4">
+                              <h5 className="text-[0.83em] font-bold">SponsorBlock</h5>
+                              <SettingsField>
+                                <span className="font-semibold">Action</span>
                                 <Select
                                   value={p.sponsorblock.action}
                                   onValueChange={(value) => {
@@ -823,26 +719,26 @@ export default function SettingsModal({ onClose }: Props) {
                                     }));
                                   }}
                                 >
-                                  <SelectTrigger className={CONTROL}><SelectValue /></SelectTrigger>
+                                  <SelectTrigger><SelectValue /></SelectTrigger>
                                   <SelectContent>
                                     <SelectItem value="none">Off</SelectItem>
                                     <SelectItem value="mark">Mark chapters</SelectItem>
                                     <SelectItem value="remove">Remove segments</SelectItem>
                                   </SelectContent>
                                 </Select>
-                              </label>
+                              </SettingsField>
 
                               {p.sponsorblock.action !== "none" && (
-                                <div className={S.chips}>
+                                <div className="flex flex-wrap gap-[0.6rem]">
                                   {SPONSORBLOCK_CATEGORIES.map((c) => (
                                     <Button
                                       key={c}
                                       type="button"
                                       variant="outline"
                                       className={cn(
-                                        S.chip,
+                                        "rounded-full px-[0.8rem] py-2 capitalize",
                                         p.sponsorblock.categories.includes(c) &&
-                                          S.chipOn,
+                                          "!border-edge-accent-strong !bg-accent/14 !text-accent",
                                       )}
                                       aria-pressed={p.sponsorblock.categories.includes(
                                         c,
@@ -857,13 +753,13 @@ export default function SettingsModal({ onClose }: Props) {
                             </div>
                           </div>
 
-                          <div className={cn(S.subCard, "gap-4")}>
-                            <div className={cn(S.cardHead, S.presetsHead)}>
+                          <div className="grid gap-4 border-t border-border pt-4">
+                            <div className="flex items-start justify-between gap-4 max-[720px]:flex-col max-[720px]:items-stretch">
                               <div>
-                                <h5 className={S.h5}>Post-processing</h5>
+                                <h5 className="text-[0.83em] font-bold">Post-processing</h5>
                               </div>
-                              <label className={cn(S.field, "max-w-[220px]")}>
-                                <span>Recode video</span>
+                              <SettingsField className="max-w-[220px]">
+                                <span className="font-semibold">Recode video</span>
                                 <Select
                                   value={p.postprocessing.recodeVideo ?? ""}
                                   onValueChange={(value) => {
@@ -876,7 +772,7 @@ export default function SettingsModal({ onClose }: Props) {
                                     }));
                                   }}
                                 >
-                                  <SelectTrigger className={CONTROL}><SelectValue /></SelectTrigger>
+                                  <SelectTrigger><SelectValue /></SelectTrigger>
                                   <SelectContent>
                                     <SelectItem value="">Don't recode</SelectItem>
                                     <SelectItem value="mp4">mp4</SelectItem>
@@ -886,10 +782,10 @@ export default function SettingsModal({ onClose }: Props) {
                                     <SelectItem value="avi">avi</SelectItem>
                                   </SelectContent>
                                 </Select>
-                              </label>
+                              </SettingsField>
                             </div>
 
-                            <div className={S.checkGrid}>
+                            <div className="grid grid-cols-3 gap-[0.6rem] max-[720px]:grid-cols-1">
                               {(
                                 [
                                   ["embedMetadata", "Embed metadata"],
@@ -900,9 +796,8 @@ export default function SettingsModal({ onClose }: Props) {
                                   ["splitChapters", "Split by chapters"],
                                 ] as const
                               ).map(([key, label]) => (
-                                <label key={key} className={S.check}>
+                                <label key={key} className="flex min-h-[46px] items-center gap-[0.55rem] py-[0.65rem]">
                                   <Checkbox
-                                    className={CHECKBOX}
                                     checked={p.postprocessing[key]}
                                     onCheckedChange={(checked) => {
                                       updatePreset(i, (prev) => ({
@@ -929,28 +824,28 @@ export default function SettingsModal({ onClose }: Props) {
           )}
         </div>
 
-        <footer className={S.footer}>
+        <footer className="flex items-center justify-end gap-4 bg-[color-mix(in_srgb,var(--panel)_96%,var(--bg))] px-[1.3rem] py-[1.05rem] max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:px-4">
           {settingsError && !settingsValid ? (
-            <span className={cn(S.err, "mr-auto")}>{settingsError}</span>
+            <span className="mr-auto border-t border-edge-danger py-3 text-danger">{settingsError}</span>
           ) : !settingsValid ? (
-            <span className={cn(S.err, "mr-auto")}>
+            <span className="mr-auto border-t border-edge-danger py-3 text-danger">
               Check the highlighted fields.
             </span>
           ) : hasChanges ? (
-            <span className={cn(S.dirty, "mr-auto")}>Unsaved changes</span>
+            <span className="mr-auto font-bold text-accent">Unsaved changes</span>
           ) : null}
-          <div className={S.row}>
+          <div className="flex items-center gap-3 max-[720px]:flex-col max-[720px]:items-stretch">
             <Button
               type="button"
               variant="outline"
-              className={cn(BUTTON, BTN_GHOST)}
+              className="rounded-lg border border-border bg-transparent px-[0.95rem] py-[0.72rem] text-text transition-[background-color,border-color] duration-120 ease-out enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)] motion-reduce:transition-none"
               onClick={cancel}
             >
               Cancel
             </Button>
             <Button
               type="button"
-              className={cn(BUTTON, BTN_PRIMARY)}
+              className="rounded-lg border border-edge-accent-strong bg-accent px-[0.95rem] py-[0.72rem] text-accent-contrast transition-[background-color,border-color] duration-120 ease-out enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:border-border disabled:bg-hover disabled:text-muted disabled:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)] motion-reduce:transition-none"
               onClick={save}
               disabled={!hasChanges || !settingsValid}
             >
