@@ -2,223 +2,51 @@ import { spawn, ChildProcess } from "child_process";
 import { randomUUID } from "crypto";
 import type { YtdlpBin } from "./ytdlp";
 import { JobsDb, isTerminal } from "./db";
-import { detectRestrictionKind } from "../extract/classify";
+import {
+  DEFAULT_NETWORK_OPTIONS,
+  MAX_CONCURRENT_FRAGMENTS,
+  MAX_NETWORK_RETRIES,
+  type Job,
+  type JobSpec,
+  type JobState,
+  type NetworkOptions,
+} from "./manager.types";
+import {
+  PROGRESS_TEMPLATE,
+  accumulateProgress,
+  emptyProgress,
+  newStreamTracker,
+  parseOutputPath,
+  parseProgressLine,
+  type StreamProgressTracker,
+} from "./download-progress";
+import {
+  automaticRetryAttempts,
+  classifyDownloadFailure,
+  retryDelayMs,
+  retryableFailureReason,
+} from "./download-failure";
 
-const PROGRESS_PREFIX = "PROGRESS|";
-export const PROGRESS_TEMPLATE =
-  "PROGRESS|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s";
+export * from "./manager.types";
+export {
+  PROGRESS_TEMPLATE,
+  accumulateProgress,
+  newStreamTracker,
+  parseOutputPath,
+  parseProgressLine,
+} from "./download-progress";
+export {
+  automaticRetryAttempts,
+  classifyDownloadFailure,
+  retryDelayMs,
+  retryableFailureReason,
+} from "./download-failure";
+
 const LOG_TAIL_MAX = 200;
-const MAX_AUTO_RETRY_ATTEMPTS = 3;
-const AUTO_RETRY_BASE_DELAY_MS = 1500;
-const RETRYABLE_FAILURE_PATTERNS = [
-  /\b(?:timed out|time-out)\b/i,
-  /\b(?:connection reset|connection refused|connection aborted)\b/i,
-  /\bremote end closed connection\b/i,
-  /\bnetwork is unreachable\b/i,
-  /\btemporary failure in name resolution\b/i,
-  /\b(?:tls|ssl).*(?:closed|reset|timed out|eof)\b/i,
-  /\bproxy(?:error|\s+error)?\b/i,
-  /\b(?:http|http error)\s*(?:408|409|425|429|500|502|503|504|521|522|524)\b/i,
-  /\b(?:read|write)\s+error\b/i,
-  /\bincomplete(?: read)?\b/i,
-  /\bchunkedencodingerror\b/i,
-  /\bfragment\b.*\b(?:failed|unavailable|error)\b/i,
-] as const;
-
-const FRIENDLY_NETWORK_FAILURE_PATTERNS = [
-  ...RETRYABLE_FAILURE_PATTERNS,
-  /\b(?:getaddrinfo failed|name or service not known|network error|connection error)\b/i,
-  /\b(?:http|http error)\s*5\d\d\b/i,
-] as const;
-
-const FAILURE_FALLBACK_MAX_LENGTH = 180;
-const FAILURE_FALLBACK_PREFIX = "yt-dlp failed: ";
 const RECENT_STDERR_MAX_LINES = 20;
-export const MAX_NETWORK_RETRIES = 100;
-export const MAX_CONCURRENT_FRAGMENTS = 16;
 const PROGRESS_EMIT_INTERVAL_MS = 150;
 const POSTPROCESS_LINE_RE =
   /^\[(?:Merger|ExtractAudio|VideoConvertor|VideoRemuxer|Fixup[^\]]*|EmbedThumbnail|EmbedSubtitle|Metadata|SponsorBlock|ModifyChapters|SplitChapters)\]/;
-
-export type JobState =
-  | "queued"
-  | "running"
-  | "pausing"
-  | "paused"
-  | "completed"
-  | "failed"
-  | "cancelled";
-
-export type DownloadStage = "audio" | "processing";
-
-export interface Progress {
-  downloadedBytes: number | null;
-  totalBytes: number | null;
-  totalBytesEstimate: number | null;
-  speedBps: number | null;
-  etaSeconds: number | null;
-  percent: number | null;
-  stage?: DownloadStage | null;
-}
-
-export interface JobSpec {
-  url: string;
-  format: string | null;
-  outputTemplate: string | null;
-  outputDir: string;
-  presetId: string | null;
-  extraArgs: string[];
-  title: string | null;
-  playlistItems: string | null;
-  networkOptions?: Partial<NetworkOptions> | null;
-  collection?: CollectionContext | null;
-}
-
-export interface NetworkOptions {
-  rateLimit: string;
-  retries: number;
-  concurrentFragments: number;
-  proxy: string;
-}
-
-export const DEFAULT_NETWORK_OPTIONS: NetworkOptions = {
-  rateLimit: "",
-  retries: 10,
-  concurrentFragments: 1,
-  proxy: "",
-};
-
-export interface CollectionContext {
-  sourceUrl: string;
-  title: string | null;
-  index: number;
-  total: number;
-}
-
-export interface Job {
-  id: string;
-  spec: JobSpec;
-  state: JobState;
-  progress: Progress;
-  error: string | null;
-  logTail: string[];
-  outputFile: string | null;
-  queuePosition: number | null;
-  createdAt: number;
-  finishedAt: number | null;
-}
-
-function emptyProgress(): Progress {
-  return {
-    downloadedBytes: null,
-    totalBytes: null,
-    totalBytesEstimate: null,
-    speedBps: null,
-    etaSeconds: null,
-    percent: null,
-  };
-}
-
-export function parseProgressLine(line: string): Progress | null {
-  if (!line.startsWith(PROGRESS_PREFIX)) return null;
-  const parts = line.slice(PROGRESS_PREFIX.length).split("|");
-  const parseNum = (s: string): number | null => {
-    const t = s.trim();
-    if (!t || t === "NA" || t === "None") return null;
-    const n = Number(t);
-    return isNaN(n) ? null : n;
-  };
-  const dl = parseNum(parts[0] ?? "");
-  const total = parseNum(parts[1] ?? "");
-  const estimate = parseNum(parts[2] ?? "");
-  const speed = parseNum(parts[3] ?? "");
-  const eta = parseNum(parts[4] ?? "");
-  const basis = total ?? estimate;
-  const percent =
-    dl !== null && basis !== null && basis > 0 ? (dl / basis) * 100 : null;
-  return {
-    downloadedBytes: dl,
-    totalBytes: total,
-    totalBytesEstimate: estimate,
-    speedBps: speed,
-    etaSeconds: eta,
-    percent,
-  };
-}
-
-export interface StreamProgressTracker {
-  baseDownloaded: number;
-  baseTotal: number;
-  stream: Progress | null;
-  stage: DownloadStage | null;
-}
-
-export function newStreamTracker(): StreamProgressTracker {
-  return { baseDownloaded: 0, baseTotal: 0, stream: null, stage: null };
-}
-
-export function accumulateProgress(
-  tracker: StreamProgressTracker,
-  next: Progress,
-): Progress {
-  const prev = tracker.stream;
-  const isNewStream =
-    prev?.downloadedBytes != null &&
-    next.downloadedBytes != null &&
-    next.downloadedBytes < prev.downloadedBytes;
-  if (isNewStream && prev.downloadedBytes != null) {
-    tracker.baseDownloaded += prev.downloadedBytes;
-    tracker.baseTotal +=
-      prev.totalBytes ?? prev.totalBytesEstimate ?? prev.downloadedBytes;
-    tracker.stage = "audio";
-  }
-
-  const carry = isNewStream ? null : prev;
-  const streamDownloaded = next.downloadedBytes ?? carry?.downloadedBytes ?? null;
-  const streamTotal = next.totalBytes ?? carry?.totalBytes ?? null;
-  const streamEstimate =
-    next.totalBytesEstimate ?? carry?.totalBytesEstimate ?? null;
-  tracker.stream = {
-    ...next,
-    downloadedBytes: streamDownloaded,
-    totalBytes: streamTotal,
-    totalBytesEstimate: streamEstimate,
-  };
-
-  const downloadedBytes =
-    streamDownloaded != null
-      ? tracker.baseDownloaded + streamDownloaded
-      : tracker.baseDownloaded > 0
-        ? tracker.baseDownloaded
-        : null;
-  const totalBytes =
-    streamTotal != null ? tracker.baseTotal + streamTotal : null;
-  const totalBytesEstimate =
-    (streamTotal ?? streamEstimate) != null
-      ? tracker.baseTotal + (streamTotal ?? streamEstimate)!
-      : null;
-  const basis = totalBytes ?? totalBytesEstimate;
-  return {
-    downloadedBytes,
-    totalBytes,
-    totalBytesEstimate,
-    speedBps: next.speedBps,
-    etaSeconds: next.etaSeconds,
-    percent:
-      downloadedBytes != null && basis != null && basis > 0
-        ? Math.min(100, (downloadedBytes / basis) * 100)
-        : null,
-    stage: tracker.stage,
-  };
-}
-
-export function parseOutputPath(line: string): string | null {
-  const m =
-    /^\[(?:download|ExtractAudio|VideoConvertor)\]\s+Destination:\s+(.+)$/.exec(
-      line,
-    ) ?? /^\[Merger\]\s+Merging formats into\s+"?(.+?)"?\s*$/.exec(line);
-  return m ? m[1].trim() : null;
-}
 
 type Emit = (channel: string, data: unknown) => void;
 
@@ -253,126 +81,6 @@ interface JobRunOutcome {
   lastExitCode: number | null;
 }
 
-function stripAnsiAndControlChars(text: string): string {
-  return text
-    .replace(/\u001b\[[0-?]*[ -\/]*[@-~]/g, "")
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ");
-}
-
-function normalizedFailureText(lines: readonly (string | null)[]): string {
-  return lines
-    .filter((line): line is string => Boolean(line?.trim()))
-    .map((line) => stripAnsiAndControlChars(line))
-    .join("\n")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
-}
-
-function conciseFailureFallback(line: string | null): string {
-  const cleaned = stripAnsiAndControlChars(line ?? "")
-    .replace(/^\s*(?:error\s*:\s*)+/i, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!cleaned) return "yt-dlp exited with non-zero status";
-  const maxDetailLength =
-    FAILURE_FALLBACK_MAX_LENGTH - FAILURE_FALLBACK_PREFIX.length;
-  const shortened =
-    cleaned.length > maxDetailLength
-      ? `${cleaned.slice(0, maxDetailLength - 3).trimEnd()}...`
-      : cleaned;
-  return `${FAILURE_FALLBACK_PREFIX}${shortened}`;
-}
-
-export function classifyDownloadFailure(
-  lastStderrLine: string | null,
-  recentStderrLines: readonly string[] = [],
-  exitCode: number | null = 1,
-): string {
-  const text = normalizedFailureText([
-    ...recentStderrLines.slice(-RECENT_STDERR_MAX_LINES),
-    lastStderrLine,
-  ]);
-  if (!text) {
-    return exitCode === null
-      ? "The download process stopped unexpectedly. Try again."
-      : "yt-dlp exited with a download error. Try again.";
-  }
-
-  if (
-    /\b(?:ffmpeg|ffprobe)\b/.test(text) ||
-    /\bpost[- ]?processing\b.*\b(?:error|failed|unable|could not)\b/.test(text)
-  ) {
-    return "FFmpeg is required to finish this download. Install FFmpeg and try again.";
-  }
-  const restrictionKind = detectRestrictionKind(text);
-  if (restrictionKind === "drm") {
-    return "This media uses DRM and cannot be downloaded by Fetchlane.";
-  }
-  if (
-    /\b(?:not available|blocked)\b.*\b(?:country|region)\b/.test(text) ||
-    /\b(?:country|region)\b.*\b(?:restriction|restricted|blocked|unavailable)\b/.test(
-      text,
-    ) ||
-    /\bgeo(?:graphical)?(?: restriction|blocked|block)\b/.test(text)
-  ) {
-    return "This video is restricted in your region. Try a permitted region or another video.";
-  }
-  if (
-    /\b(?:private|deleted|removed|terminated)\b/.test(text) ||
-    /\b(?:video|content|page)\b.*\b(?:unavailable|does not exist|no longer available)\b/.test(
-      text,
-    ) ||
-    /\b(?:unavailable|does not exist|no longer available)\b.*\b(?:video|content|page)\b/.test(
-      text,
-    )
-  ) {
-    return "This video is private, unavailable, or deleted. Verify the URL and access permissions.";
-  }
-  if (restrictionKind === "auth") {
-    return "This download needs login cookies. Sign in and configure browser cookies, then try again.";
-  }
-  if (restrictionKind === "blocked") {
-    return "The site is rate-limiting or blocking automated access. Try again later or use login cookies.";
-  }
-  if (
-    /\b(?:no space left on device|disk full|not enough (?:free )?space|quota exceeded|errno\s*28)\b/.test(
-      text,
-    )
-  ) {
-    return "There is not enough disk space to save this download. Free space and try again.";
-  }
-  if (
-    /\b(?:permission denied|read-only file system|file name too long|no such file or directory)\b/.test(
-      text,
-    ) ||
-    /\b(?:cannot|could not|failed|unable)\s+(?:to\s+)?(?:open|write|save)\b.*\b(?:file|path|directory|destination|output)\b/.test(
-      text,
-    ) ||
-    /\b(?:file|path|directory|destination|output)\b.*\b(?:cannot|could not|failed|unable)\s+(?:to\s+)?(?:open|write|save)\b/.test(
-      text,
-    )
-  ) {
-    return "Cannot save the download. Check that the destination exists and is writable, then try again.";
-  }
-  if (FRIENDLY_NETWORK_FAILURE_PATTERNS.some((pattern) => pattern.test(text))) {
-    return "A temporary network problem interrupted the download. Check your connection and try again.";
-  }
-  if (
-    /\b(?:unsupported url|no suitable extractor|not a valid url|extractor.*(?:not found|unsupported))\b/.test(
-      text,
-    ) ||
-    /\b(?:requested|selected) format\b.*\bnot available\b/.test(text) ||
-    /\bno (?:video|audio) formats? found\b/.test(text) ||
-    /\bformat\b.*\bnot available\b/.test(text)
-  ) {
-    return "This URL or format is not supported. Try another URL or choose a different format.";
-  }
-  return conciseFailureFallback(
-    lastStderrLine ?? recentStderrLines[recentStderrLines.length - 1] ?? null,
-  );
-}
-
 function sanitizeNetworkOptions(
   overrides: Partial<NetworkOptions> | null | undefined,
   base: NetworkOptions,
@@ -403,30 +111,6 @@ function sanitizeNetworkOptions(
         ? overrides.proxy.trim()
         : base.proxy,
   };
-}
-
-export function automaticRetryAttempts(retries: number): number {
-  if (!Number.isFinite(retries) || retries <= 0) return 0;
-  return Math.min(MAX_AUTO_RETRY_ATTEMPTS, Math.floor(retries));
-}
-
-export function retryDelayMs(attempt: number): number {
-  const safeAttempt = Math.max(1, Math.floor(attempt));
-  return AUTO_RETRY_BASE_DELAY_MS * 2 ** (safeAttempt - 1);
-}
-
-export function retryableFailureReason(
-  exitCode: number | null,
-  lastLine: string | null,
-  recentLines: string[],
-): string | null {
-  if (exitCode === 0) return null;
-  const haystack = [lastLine, ...recentLines.slice(-12)].filter(Boolean).join("\n");
-  if (!haystack) return exitCode === null ? "download process crashed" : null;
-  for (const pattern of RETRYABLE_FAILURE_PATTERNS) {
-    if (pattern.test(haystack)) return "temporary network issue";
-  }
-  return exitCode === null ? "download process crashed" : null;
 }
 
 export class Manager {

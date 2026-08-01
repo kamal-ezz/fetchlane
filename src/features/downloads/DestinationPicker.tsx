@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { api } from "@/lib/api";
-import { rememberOutputDir, settings, useStore } from "@/lib/stores";
+import { rememberOutputDir, settings } from "@/stores/settings";
+import { useStore } from "@/stores/store";
 import { errorMessage, folderLabel } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import Button from "@/components/ui/Button";

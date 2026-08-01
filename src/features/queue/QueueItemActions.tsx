@@ -1,0 +1,177 @@
+import type { ButtonHTMLAttributes } from "react";
+import Icon from "@/components/Icon";
+import { api } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
+import { errorMessage } from "@/lib/format";
+import type { Job } from "@/lib/types";
+import { retryJob } from "@/stores/downloads";
+import { removeJob } from "@/stores/jobs";
+
+interface QueueItemActionsProps {
+  job: Job;
+  logVisible: boolean;
+  detailsVisible: boolean;
+  onDownloadAgain?: (job: Job) => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  onToggleLog(): void;
+  onToggleDetails(): void;
+  onError(message: string | null): void;
+}
+
+function ActionButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-hover hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"
+      {...props}
+    />
+  );
+}
+
+export default function QueueItemActions({
+  job,
+  logVisible,
+  detailsVisible,
+  onDownloadAgain,
+  onMoveUp,
+  onMoveDown,
+  onToggleLog,
+  onToggleDetails,
+  onError,
+}: QueueItemActionsProps) {
+  async function retry(): Promise<void> {
+    onError(null);
+    try {
+      await retryJob(job);
+    } catch (error) {
+      onError(errorMessage(error));
+    }
+  }
+
+  async function openFolder(): Promise<void> {
+    if (job.outputFile) await api.showInFolder(job.outputFile);
+    else if (job.spec.outputDir) await api.openPath(job.spec.outputDir);
+  }
+
+  async function play(): Promise<void> {
+    if (job.outputFile) await api.openPath(job.outputFile);
+  }
+
+  async function copyDiagnostics(): Promise<void> {
+    const details = [
+      `Fetchlane job: ${job.id}`,
+      `State: ${job.state}`,
+      `URL: ${job.spec.url}`,
+      job.error ? `Error: ${job.error}` : null,
+      "",
+      ...job.logTail.slice(-50),
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n");
+    await copyText(details);
+  }
+
+  return (
+    <div className="flex flex-wrap justify-end gap-1 max-sm:self-end">
+      {job.state === "queued" && onMoveUp && (
+        <ActionButton onClick={onMoveUp} title="Move up" aria-label="Move queued job up">
+          ↑
+        </ActionButton>
+      )}
+      {job.state === "queued" && onMoveDown && (
+        <ActionButton onClick={onMoveDown} title="Move down" aria-label="Move queued job down">
+          ↓
+        </ActionButton>
+      )}
+
+      {job.state === "running" && (
+        <>
+          <ActionButton onClick={() => void api.pause(job.id)} title="Pause" aria-label="Pause download">
+            <Icon name="pause" />
+          </ActionButton>
+          <CancelButton job={job} />
+        </>
+      )}
+      {job.state === "pausing" && (
+        <>
+          <ActionButton disabled title="Pausing" aria-label="Pausing download">
+            <Icon name="pause" />
+          </ActionButton>
+          <CancelButton job={job} />
+        </>
+      )}
+      {job.state === "paused" && (
+        <>
+          <ActionButton onClick={() => void api.resume(job.id)} title="Resume" aria-label="Resume download">
+            <Icon name="play" />
+          </ActionButton>
+          <CancelButton job={job} />
+        </>
+      )}
+      {job.state === "queued" && (
+        <ActionButton onClick={() => void api.cancel(job.id)} title="Remove from queue" aria-label="Remove from queue">
+          <Icon name="close" />
+        </ActionButton>
+      )}
+      {["completed", "failed", "cancelled"].includes(job.state) && (
+        <>
+          {(job.state === "failed" || job.state === "cancelled") && (
+            <ActionButton onClick={() => void retry()} title="Retry" aria-label="Retry download">
+              <Icon name="retry" />
+            </ActionButton>
+          )}
+          {onDownloadAgain && (
+            <ActionButton onClick={() => onDownloadAgain(job)} title="Download again with options" aria-label="Download again with options">
+              <Icon name="plus" />
+            </ActionButton>
+          )}
+          {job.state === "completed" && job.outputFile && (
+            <ActionButton onClick={() => void play()} title="Play" aria-label="Play downloaded file">
+              <Icon name="play" />
+            </ActionButton>
+          )}
+          {(job.outputFile || job.spec.outputDir) && (
+            <ActionButton onClick={() => void openFolder()} title="Show in folder" aria-label="Show download in folder">
+              <Icon name="folder" />
+            </ActionButton>
+          )}
+          {job.state === "failed" && job.logTail.length > 0 && (
+            <ActionButton onClick={() => void copyDiagnostics()} title="Copy diagnostics" aria-label="Copy diagnostics">
+              <Icon name="copy" />
+            </ActionButton>
+          )}
+          <ActionButton onClick={() => void removeJob(job.id)} title="Remove" aria-label="Remove from history">
+            <Icon name="trash" />
+          </ActionButton>
+        </>
+      )}
+
+      <ActionButton
+        onClick={onToggleDetails}
+        title="Job details"
+        aria-label={detailsVisible ? "Hide job details" : "Show job details"}
+        aria-expanded={detailsVisible}
+        aria-controls={`${job.id}-details`}
+      >
+        <Icon name="info" />
+      </ActionButton>
+      <ActionButton
+        onClick={onToggleLog}
+        title="Log"
+        aria-label={logVisible ? "Hide download log" : "Show download log"}
+        aria-expanded={logVisible}
+        aria-controls={`${job.id}-log`}
+      >
+        <Icon name={logVisible ? "chevron-down" : "chevron-right"} />
+      </ActionButton>
+    </div>
+  );
+}
+
+function CancelButton({ job }: { job: Job }) {
+  return (
+    <ActionButton onClick={() => void api.cancel(job.id)} title="Cancel" aria-label="Cancel download">
+      <Icon name="close" />
+    </ActionButton>
+  );
+}

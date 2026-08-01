@@ -47,6 +47,7 @@ declare global {
       settingsSave: (value: unknown) => Promise<unknown>;
       presetsLoad: () => Promise<unknown>;
       presetsSave: (value: unknown) => Promise<unknown>;
+      preferencesSave: (settings: unknown, presets: unknown) => Promise<unknown>;
       windowMinimize: () => Promise<unknown>;
       windowToggleMaximize: () => Promise<unknown>;
       windowClose: () => Promise<unknown>;
@@ -112,6 +113,8 @@ export const api = {
   settingsSave: <T>(v: T) => bridge.settingsSave(v) as Promise<void>,
   presetsLoad: <T>() => bridge.presetsLoad() as Promise<T | null>,
   presetsSave: <T>(v: T) => bridge.presetsSave(v) as Promise<void>,
+  preferencesSave: <S, P>(settings: S, presets: P) =>
+    bridge.preferencesSave(settings, presets) as Promise<void>,
   windowMinimize: () => bridge.windowMinimize() as Promise<void>,
   windowToggleMaximize: () =>
     bridge.windowToggleMaximize() as Promise<boolean>,

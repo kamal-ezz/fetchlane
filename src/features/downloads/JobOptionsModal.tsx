@@ -1,5 +1,8 @@
 import { useRef, useState, type FormEvent } from "react";
-import { enqueueJob, presets, settings, useStore } from "@/lib/stores";
+import { enqueueJob } from "@/stores/downloads";
+import { presets } from "@/stores/presets";
+import { settings } from "@/stores/settings";
+import { useStore } from "@/stores/store";
 import { presetExtraArgs } from "@/lib/preset-args";
 import { errorMessage } from "@/lib/format";
 import { jobFormSchema } from "@/lib/validation";

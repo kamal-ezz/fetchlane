@@ -1,11 +1,7 @@
-import { useRef, useState, type ComponentProps } from "react";
-import {
-  useStore,
-  settings,
-  saveSettings,
-  presets,
-  savePresets,
-} from "@/lib/stores";
+import { useRef, useState } from "react";
+import { presets } from "@/stores/presets";
+import { savePreferences, settings } from "@/stores/settings";
+import { useStore } from "@/stores/store";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
 import { settingsSchema } from "@/lib/validation";
@@ -20,18 +16,15 @@ import {
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import type { Preset, SponsorBlockCategory } from "@/lib/types";
-import { SPONSORBLOCK_CATEGORIES } from "@/lib/types";
+import type { Preset } from "@/lib/types";
 import { cn } from "@/lib/cn";
+import PresetsSection from "@/features/settings/PresetsSection";
+import SettingsField from "@/features/settings/SettingsField";
 interface Props {
   onClose: () => void;
 }
 
 type SettingsSection = "general" | "network" | "advanced" | "presets";
-
-function SettingsField({ className, ...props }: ComponentProps<"label">) {
-  return <label className={cn("grid gap-[0.35rem]", className)} {...props} />;
-}
 
 const SECTION_META: {
   id: SettingsSection;
@@ -65,27 +58,6 @@ const COOKIE_BROWSERS = [
   "vivaldi",
 ] as const;
 
-function presetSummary(p: Preset): string {
-  const bits: string[] = [p.format || "—"];
-  if (p.subtitles.mode !== "none") {
-    bits.push(`subs: ${p.subtitles.mode} (${p.subtitles.langs || "en"})`);
-  }
-  if (p.sponsorblock.action !== "none" && p.sponsorblock.categories.length) {
-    bits.push(`SB ${p.sponsorblock.action}`);
-  }
-  const pp = p.postprocessing;
-  const ppBits: string[] = [];
-  if (pp.embedMetadata) ppBits.push("meta");
-  if (pp.embedThumbnail) ppBits.push("thumb");
-  if (pp.embedChapters) ppBits.push("chapters");
-  if (pp.writeThumbnail) ppBits.push("+thumb");
-  if (pp.writeInfoJson) ppBits.push("+json");
-  if (pp.splitChapters) ppBits.push("split");
-  if (pp.recodeVideo) ppBits.push(`→ ${pp.recodeVideo}`);
-  if (ppBits.length) bits.push(ppBits.join(", "));
-  return bits.join(" · ");
-}
-
 export default function SettingsModal({ onClose }: Props) {
   const $settings = useStore(settings);
   const $presets = useStore(presets);
@@ -96,28 +68,9 @@ export default function SettingsModal({ onClose }: Props) {
   const [localPresets, setLocalPresets] = useState<Preset[]>(() =>
     JSON.parse(JSON.stringify($presets)),
   );
-  const [expandedPresets, setExpandedPresets] = useState<Set<string>>(
-    () => new Set(),
-  );
-  const [renamingPresetId, setRenamingPresetId] = useState<string | null>(
-    null,
-  );
   const [outputDirError, setOutputDirError] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-
-  function togglePreset(id: string) {
-    setExpandedPresets((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function updatePreset(i: number, patch: (p: Preset) => Preset) {
-    setLocalPresets((prev) => prev.map((p, idx) => (idx === i ? patch(p) : p)));
-  }
 
   function updateNumericSetting(
     key: "maxConcurrent" | "retries" | "concurrentFragments",
@@ -136,53 +89,6 @@ export default function SettingsModal({ onClose }: Props) {
       setOutputDirError(null);
       setLocal((prev) => ({ ...prev, outputDir: result.filePaths[0] }));
     }
-  }
-
-  function addPreset() {
-    const id = crypto.randomUUID();
-    setLocalPresets((prev) => [
-      ...prev,
-      {
-        id,
-        name: "New preset",
-        format: "bv*+ba/b",
-        outputDir: null,
-        outputTemplate: "%(title)s.%(ext)s",
-        extraArgs: [],
-        subtitles: { mode: "none", langs: "en" },
-        sponsorblock: { action: "none", categories: [] },
-        postprocessing: {
-          embedMetadata: false,
-          embedThumbnail: false,
-          embedChapters: false,
-          writeThumbnail: false,
-          writeInfoJson: false,
-          splitChapters: false,
-          recodeVideo: null,
-        },
-      },
-    ]);
-    setExpandedPresets((prev) => new Set([...prev, id]));
-    setActiveSection("presets");
-  }
-
-  function removePreset(i: number) {
-    setLocalPresets((prev) => prev.filter((_, idx) => idx !== i));
-  }
-
-  function toggleSbCategory(i: number, c: SponsorBlockCategory) {
-    updatePreset(i, (p) => {
-      const has = p.sponsorblock.categories.includes(c);
-      return {
-        ...p,
-        sponsorblock: {
-          ...p.sponsorblock,
-          categories: has
-            ? p.sponsorblock.categories.filter((x) => x !== c)
-            : [...p.sponsorblock.categories, c],
-        },
-      };
-    });
   }
 
   async function save() {
@@ -207,9 +113,12 @@ export default function SettingsModal({ onClose }: Props) {
       return;
     }
 
-    await saveSettings({ ...local, outputDir });
-    await savePresets(localPresets);
-    onClose();
+    try {
+      await savePreferences({ ...local, outputDir }, localPresets);
+      onClose();
+    } catch (error) {
+      setSettingsError(errorMessage(error));
+    }
   }
 
   function cancel() {
@@ -219,7 +128,6 @@ export default function SettingsModal({ onClose }: Props) {
     }
     setLocal({ ...$settings });
     setLocalPresets(JSON.parse(JSON.stringify($presets)));
-    setExpandedPresets(new Set());
   }
 
   const settingsDirty = JSON.stringify(local) !== JSON.stringify($settings);
@@ -511,316 +419,7 @@ export default function SettingsModal({ onClose }: Props) {
           )}
 
           {activeSection === "presets" && (
-            <section className="grid gap-4">
-              <div className="flex items-start justify-end gap-4 max-[720px]:flex-col max-[720px]:items-stretch">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="rounded-lg border border-edge-accent bg-transparent px-[0.95rem] py-[0.72rem] text-accent transition-[background-color,border-color] duration-120 ease-out enabled:hover:bg-accent/12 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)] motion-reduce:transition-none"
-                  onClick={addPreset}
-                >
-                  Add preset
-                </Button>
-              </div>
-
-              <div className="grid">
-                {localPresets.map((p, i) => {
-                  const isOpen = expandedPresets.has(p.id);
-                  return (
-                    <article
-                      key={p.id}
-                      className={cn(
-                        "overflow-hidden border-t border-border",
-                        isOpen &&
-                          "border-[color-mix(in_srgb,var(--accent)_36%,var(--border))]",
-                      )}
-                    >
-                      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.85rem] py-[0.65rem] max-[720px]:grid-cols-[auto_minmax(0,1fr)]">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="inline-grid size-10 flex-none place-items-center !p-0 !text-muted hover:!text-text"
-                          onClick={() => togglePreset(p.id)}
-                          aria-expanded={isOpen}
-                          aria-label={`${isOpen ? "Collapse" : "Expand"} preset: ${p.name}`}
-                          aria-controls={`preset-${p.id}-body`}
-                        >
-                          {isOpen ? "▾" : "▸"}
-                        </Button>
-                        <div className="grid min-w-0 gap-[0.15rem]">
-                          {renamingPresetId === p.id ? (
-                            <Input
-                              autoFocus
-                              className="!border-transparent !bg-transparent !px-0 text-base font-bold"
-                              placeholder="Preset name"
-                              value={p.name}
-                              onBlur={() => setRenamingPresetId(null)}
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter") {
-                                  event.currentTarget.blur();
-                                }
-                                if (event.key === "Escape") {
-                                  setRenamingPresetId(null);
-                                }
-                              }}
-                              onChange={(e) => {
-                                const value = e.currentTarget.value;
-                                updatePreset(i, (prev) => ({
-                                  ...prev,
-                                  name: value,
-                                }));
-                              }}
-                            />
-                          ) : (
-                            <span className="truncate text-base font-bold">
-                              {p.name || "Untitled preset"}
-                            </span>
-                          )}
-                          <span className="truncate text-[0.86rem] text-muted" title={presetSummary(p)}>
-                            {presetSummary(p)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            className="h-9 px-2 text-xs !text-muted hover:!text-text"
-                            onClick={() => setRenamingPresetId(p.id)}
-                          >
-                            Rename
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            className="inline-grid size-10 flex-none place-items-center !p-0 !text-muted hover:!text-danger"
-                            onClick={() => removePreset(i)}
-                            aria-label={`Delete preset: ${p.name}`}
-                          >
-                            ✕
-                          </Button>
-                        </div>
-                      </div>
-
-                      {isOpen && (
-                        <div
-                          className="grid gap-4 pb-4"
-                          id={`preset-${p.id}-body`}
-                        >
-                          <div className="grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1">
-                            <SettingsField>
-                              <span className="font-semibold">Format selector</span>
-                              <Input
-                                placeholder="bv*+ba/b"
-                                value={p.format}
-                                onChange={(e) => {
-                                  const value = e.currentTarget.value;
-                                  updatePreset(i, (prev) => ({
-                                    ...prev,
-                                    format: value,
-                                  }));
-                                }}
-                              />
-                            </SettingsField>
-
-                            <SettingsField>
-                              <span className="font-semibold">Output template</span>
-                              <Input
-                                placeholder="%(title)s [%(id)s].%(ext)s"
-                                value={p.outputTemplate ?? ""}
-                                onChange={(e) => {
-                                  const value = e.currentTarget.value;
-                                  updatePreset(i, (prev) => ({
-                                    ...prev,
-                                    outputTemplate: value || null,
-                                  }));
-                                }}
-                              />
-                            </SettingsField>
-
-                            <SettingsField className="col-span-full">
-                              <span className="font-semibold">Extra arguments</span>
-                              <Input
-                                placeholder="--merge-output-format mp4"
-                                defaultValue={p.extraArgs.join(" ")}
-                                onChange={(e) => {
-                                  const value = e.currentTarget.value;
-                                  updatePreset(i, (prev) => ({
-                                    ...prev,
-                                    extraArgs: value
-                                      .split(/\s+/)
-                                      .filter(Boolean),
-                                  }));
-                                }}
-                              />
-                            </SettingsField>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1">
-                            <div className="grid gap-[0.85rem] border-t border-border pt-4">
-                              <h5 className="text-[0.83em] font-bold">Subtitles</h5>
-                              <SettingsField>
-                                <span className="font-semibold">Mode</span>
-                                <Select
-                                  value={p.subtitles.mode}
-                                  onValueChange={(value) => {
-                                    updatePreset(i, (prev) => ({
-                                      ...prev,
-                                      subtitles: {
-                                        ...prev.subtitles,
-                                        mode: (value ?? "none") as Preset["subtitles"]["mode"],
-                                      },
-                                    }));
-                                  }}
-                                >
-                                  <SelectTrigger><SelectValue /></SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="none">None</SelectItem>
-                                    <SelectItem value="embed">Embed</SelectItem>
-                                    <SelectItem value="write">Write file</SelectItem>
-                                    <SelectItem value="auto-embed">Auto-generated + embed</SelectItem>
-                                    <SelectItem value="auto-write">Auto-generated + write</SelectItem>
-                                  </SelectContent>
-                                </Select>
-                              </SettingsField>
-                              <SettingsField>
-                                <span className="font-semibold">Languages</span>
-                                <Input
-                                  type="text"
-                                  placeholder="en,en.*"
-                                  value={p.subtitles.langs}
-                                  disabled={p.subtitles.mode === "none"}
-                                  onChange={(e) => {
-                                    const value = e.currentTarget.value;
-                                    updatePreset(i, (prev) => ({
-                                      ...prev,
-                                      subtitles: {
-                                        ...prev.subtitles,
-                                        langs: value,
-                                      },
-                                    }));
-                                  }}
-                                />
-                              </SettingsField>
-                            </div>
-
-                            <div className="grid gap-[0.85rem] border-t border-border pt-4">
-                              <h5 className="text-[0.83em] font-bold">SponsorBlock</h5>
-                              <SettingsField>
-                                <span className="font-semibold">Action</span>
-                                <Select
-                                  value={p.sponsorblock.action}
-                                  onValueChange={(value) => {
-                                    updatePreset(i, (prev) => ({
-                                      ...prev,
-                                      sponsorblock: {
-                                        ...prev.sponsorblock,
-                                        action: (value ?? "none") as Preset["sponsorblock"]["action"],
-                                      },
-                                    }));
-                                  }}
-                                >
-                                  <SelectTrigger><SelectValue /></SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="none">Off</SelectItem>
-                                    <SelectItem value="mark">Mark chapters</SelectItem>
-                                    <SelectItem value="remove">Remove segments</SelectItem>
-                                  </SelectContent>
-                                </Select>
-                              </SettingsField>
-
-                              {p.sponsorblock.action !== "none" && (
-                                <div className="flex flex-wrap gap-[0.6rem]">
-                                  {SPONSORBLOCK_CATEGORIES.map((c) => (
-                                    <Button
-                                      key={c}
-                                      type="button"
-                                      variant="outline"
-                                      className={cn(
-                                        "rounded-full px-[0.8rem] py-2 capitalize",
-                                        p.sponsorblock.categories.includes(c) &&
-                                          "!border-edge-accent-strong !bg-accent/14 !text-accent",
-                                      )}
-                                      aria-pressed={p.sponsorblock.categories.includes(
-                                        c,
-                                      )}
-                                      onClick={() => toggleSbCategory(i, c)}
-                                    >
-                                      {c}
-                                    </Button>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="grid gap-4 border-t border-border pt-4">
-                            <div className="flex items-start justify-between gap-4 max-[720px]:flex-col max-[720px]:items-stretch">
-                              <div>
-                                <h5 className="text-[0.83em] font-bold">Post-processing</h5>
-                              </div>
-                              <SettingsField className="max-w-[220px]">
-                                <span className="font-semibold">Recode video</span>
-                                <Select
-                                  value={p.postprocessing.recodeVideo ?? ""}
-                                  onValueChange={(value) => {
-                                    updatePreset(i, (prev) => ({
-                                      ...prev,
-                                      postprocessing: {
-                                        ...prev.postprocessing,
-                                        recodeVideo: value || null,
-                                      },
-                                    }));
-                                  }}
-                                >
-                                  <SelectTrigger><SelectValue /></SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="">Don't recode</SelectItem>
-                                    <SelectItem value="mp4">mp4</SelectItem>
-                                    <SelectItem value="mkv">mkv</SelectItem>
-                                    <SelectItem value="webm">webm</SelectItem>
-                                    <SelectItem value="mov">mov</SelectItem>
-                                    <SelectItem value="avi">avi</SelectItem>
-                                  </SelectContent>
-                                </Select>
-                              </SettingsField>
-                            </div>
-
-                            <div className="grid grid-cols-3 gap-[0.6rem] max-[720px]:grid-cols-1">
-                              {(
-                                [
-                                  ["embedMetadata", "Embed metadata"],
-                                  ["embedThumbnail", "Embed thumbnail"],
-                                  ["embedChapters", "Embed chapters"],
-                                  ["writeThumbnail", "Write thumbnail"],
-                                  ["writeInfoJson", "Write info JSON"],
-                                  ["splitChapters", "Split by chapters"],
-                                ] as const
-                              ).map(([key, label]) => (
-                                <label key={key} className="flex min-h-[46px] items-center gap-[0.55rem] py-[0.65rem]">
-                                  <Checkbox
-                                    checked={p.postprocessing[key]}
-                                    onCheckedChange={(checked) => {
-                                      updatePreset(i, (prev) => ({
-                                        ...prev,
-                                        postprocessing: {
-                                          ...prev.postprocessing,
-                                          [key]: checked,
-                                        },
-                                      }));
-                                    }}
-                                  />
-                                  <span>{label}</span>
-                                </label>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
+            <PresetsSection presets={localPresets} onChange={setLocalPresets} />
           )}
         </div>
 

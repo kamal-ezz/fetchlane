@@ -1,0 +1,188 @@
+import {
+  app,
+  clipboard,
+  dialog,
+  shell,
+  type BrowserWindow,
+  type IpcMainInvokeEvent,
+} from "electron";
+import { assertSafeProbeUrl } from "../core/url-security";
+import { validateJobSpec } from "../core/validation/job-spec";
+import { validateNetworkOptions } from "../core/validation/network";
+import { validatePresets } from "../core/validation/presets";
+import {
+  asBrowser,
+  asId,
+  asPath,
+  asPositiveInt,
+  asUrl,
+} from "../core/validation/primitives";
+import { validateSettings } from "../core/validation/settings";
+import type { ExtractionPipeline } from "../extract/pipeline";
+import type { JobsDb } from "../services/db";
+import type { Manager } from "../services/manager";
+import { checkOutputStorage } from "../services/storage";
+import type { YtdlpBin, YtdlpStatus } from "../services/ytdlp";
+
+interface TrustedIpcMain {
+  handle(
+    channel: string,
+    listener: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown,
+  ): void;
+}
+
+interface Dependencies {
+  pipeline: ExtractionPipeline;
+  manager: Manager;
+  ytdlp: YtdlpBin;
+  db: JobsDb | null;
+  getWindow: () => BrowserWindow | null;
+  getYtdlpStatus: () => YtdlpStatus;
+  setDesktopNotifications: (enabled: boolean) => void;
+}
+
+export function registerIpcHandlers(
+  ipcMain: TrustedIpcMain,
+  dependencies: Dependencies,
+): void {
+  const { pipeline, manager, ytdlp, db } = dependencies;
+  ipcMain.handle("probe-url", (_, url) => pipeline.probe(asUrl(url)));
+  ipcMain.handle("enqueue", async (_, spec) => {
+    const validated = validateJobSpec(spec);
+    const url = await assertSafeProbeUrl(validated.url);
+    return manager.enqueue({ ...validated, url });
+  });
+  ipcMain.handle("pause", (_, id) => manager.pause(asId(id)));
+  ipcMain.handle("pause-all", () => manager.pauseAll());
+  ipcMain.handle("reorder-queue", (_, ids) => {
+    if (!Array.isArray(ids)) throw new Error("Queue order must be an array");
+    return manager.reorderQueue(ids.map((id) => asId(id)));
+  });
+  ipcMain.handle("clear-terminal-history", () => manager.clearTerminalHistory());
+  ipcMain.handle("set-history-retention", (_, value) => {
+    const days = retentionDays(value);
+    return days > 0
+      ? manager.pruneTerminalHistory(Date.now() - days * 24 * 60 * 60 * 1000)
+      : 0;
+  });
+  ipcMain.handle("resume", (_, id) => manager.resume(asId(id)));
+  ipcMain.handle("cancel", (_, id) => manager.cancel(asId(id)));
+  ipcMain.handle("remove", (_, id) => manager.remove(asId(id)));
+  ipcMain.handle("list-jobs", () => manager.listJobs());
+  ipcMain.handle("ytdlp-status", () => dependencies.getYtdlpStatus());
+  ipcMain.handle("storage-check", (_, directory, requiredBytes) =>
+    checkOutputStorage(
+      asPath(directory, "outputDir"),
+      optionalRequiredBytes(requiredBytes),
+    ),
+  );
+  ipcMain.handle("clipboard-write-text", (_, value) => {
+    if (typeof value !== "string" || value.length > 256 * 1024) {
+      throw new Error("Clipboard text must be a string no larger than 256 KiB");
+    }
+    clipboard.writeText(value, "clipboard");
+  });
+  ipcMain.handle("set-desktop-notifications", (_, enabled) => {
+    if (typeof enabled !== "boolean") {
+      throw new Error("desktopNotifications must be a boolean");
+    }
+    dependencies.setDesktopNotifications(enabled);
+  });
+  ipcMain.handle("ytdlp-set-cookies-browser", (_, browser) => {
+    const safeBrowser = asBrowser(browser);
+    ytdlp.setCookiesFromBrowser(safeBrowser);
+    manager.setCookiesFromBrowser(safeBrowser);
+  });
+  ipcMain.handle("set-max-concurrent", (_, value) => {
+    manager.setMaxConcurrent(asPositiveInt(value, "maxConcurrent", 16));
+  });
+  ipcMain.handle("set-network-options", (_, options) => {
+    manager.setNetworkOptions(validateNetworkOptions(options));
+  });
+  ipcMain.handle("get-downloads-dir", () => app.getPath("downloads"));
+  ipcMain.handle("show-open-dialog", (_, options) => {
+    const window = dependencies.getWindow();
+    if (!window) throw new Error("The main window is not available");
+    return dialog.showOpenDialog(window, sanitizeOpenDialogOptions(options));
+  });
+  ipcMain.handle("open-path", async (_, value) => {
+    const error = await shell.openPath(asPath(value, "path"));
+    return error || null;
+  });
+  ipcMain.handle("show-in-folder", (_, value) => {
+    shell.showItemInFolder(asPath(value, "path"));
+  });
+  ipcMain.handle("settings-load", () => db?.kvGet("settings") ?? null);
+  ipcMain.handle("settings-save", (_, value) => {
+    db?.kvSet("settings", validateSettings(value));
+  });
+  ipcMain.handle("presets-load", () => db?.kvGet("presets") ?? null);
+  ipcMain.handle("presets-save", (_, value) => {
+    db?.kvSet("presets", validatePresets(value));
+  });
+  ipcMain.handle("preferences-save", (_, settings, presets) => {
+    db?.kvSetMany([
+      ["settings", validateSettings(settings)],
+      ["presets", validatePresets(presets)],
+    ]);
+  });
+  ipcMain.handle("window-minimize", () => dependencies.getWindow()?.minimize());
+  ipcMain.handle("window-toggle-maximize", () => {
+    const window = dependencies.getWindow();
+    if (!window) return false;
+    if (window.isMaximized()) window.unmaximize();
+    else window.maximize();
+    return window.isMaximized();
+  });
+  ipcMain.handle("window-close", () => dependencies.getWindow()?.close());
+  ipcMain.handle(
+    "window-is-maximized",
+    () => dependencies.getWindow()?.isMaximized() ?? false,
+  );
+  ipcMain.handle("window-platform", () => process.platform);
+}
+
+function optionalRequiredBytes(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+    return value;
+  }
+  throw new Error("requiredBytes must be a non-negative number");
+}
+
+function retentionDays(value: unknown): number {
+  if ([0, 7, 30, 90, 180, 365].includes(value as number)) {
+    return value as number;
+  }
+  throw new Error("History retention must be 0, 7, 30, 90, 180, or 365 days");
+}
+
+function sanitizeOpenDialogOptions(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Dialog options must be an object");
+  }
+  const options = value as Record<string, unknown>;
+  const allowed = new Set(["title", "defaultPath", "buttonLabel", "properties"]);
+  for (const key of Object.keys(options)) {
+    if (!allowed.has(key)) throw new Error(`Dialog option is not supported: ${key}`);
+  }
+  const properties = options.properties;
+  if (
+    !Array.isArray(properties) ||
+    properties.some((property) => property !== "openDirectory")
+  ) {
+    throw new Error("Only directory selection is supported");
+  }
+  return {
+    title: typeof options.title === "string" ? options.title.slice(0, 256) : undefined,
+    defaultPath:
+      typeof options.defaultPath === "string"
+        ? asPath(options.defaultPath, "defaultPath")
+        : undefined,
+    buttonLabel:
+      typeof options.buttonLabel === "string"
+        ? options.buttonLabel.slice(0, 64)
+        : undefined,
+    properties: ["openDirectory" as const],
+  };
+}

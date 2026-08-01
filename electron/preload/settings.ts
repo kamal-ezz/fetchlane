@@ -9,6 +9,8 @@ export const settingsBridge = {
   settingsSave: (value: unknown) => invoke("settings-save", value),
   presetsLoad: () => invoke("presets-load"),
   presetsSave: (value: unknown) => invoke("presets-save", value),
+  preferencesSave: (settings: unknown, presets: unknown) =>
+    invoke("preferences-save", settings, presets),
   setDesktopNotifications: (enabled: boolean) =>
     invoke("set-desktop-notifications", enabled),
 };

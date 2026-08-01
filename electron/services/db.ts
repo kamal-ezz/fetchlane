@@ -101,6 +101,17 @@ export class JobsDb {
       .run(key, JSON.stringify(value));
   }
 
+  kvSetMany(entries: ReadonlyArray<readonly [string, unknown]>): void {
+    const statement = this.db.prepare(
+      "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    );
+    this.db.transaction((values: ReadonlyArray<readonly [string, unknown]>) => {
+      for (const [key, value] of values) {
+        statement.run(key, JSON.stringify(value));
+      }
+    })(entries);
+  }
+
   kvDelete(key: string): void {
     this.db.prepare("DELETE FROM kv WHERE key = ?").run(key);
   }

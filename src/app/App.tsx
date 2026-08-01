@@ -9,27 +9,30 @@ import DownloadView from "@/features/downloads/DownloadView";
 import QueueView from "@/features/queue/QueueView";
 import HistoryView from "@/features/history/HistoryView";
 import JobTable from "@/features/queue/JobTable";
-import Icon from "@/components/Icon";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
-import {
-  jobs,
-  clearTerminalHistory,
-  reorderJobs,
-  useStore,
-  ytdlpStatus,
-} from "@/lib/stores";
+import { clearTerminalHistory, jobs, reorderJobs } from "@/stores/jobs";
+import { useStore } from "@/stores/store";
+import { ytdlpStatus } from "@/stores/system";
 import { errorMessage } from "@/lib/format";
-import type { Job, JobState } from "@/lib/types";
+import type { Job } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import { useDesktopWindow } from "@/app/use-desktop-window";
+import PrimaryNavigation, { type AppView } from "@/app/PrimaryNavigation";
+import {
+  activeJobs as selectActiveJobs,
+  countJobs,
+  filterJobs,
+  historyDayKey,
+  historyDayLabel,
+  historyJobs as selectHistoryJobs,
+  orderJobs,
+  queuedJobIds,
+  type HistoryFilter,
+  type QueueFilter,
+} from "@/app/job-workspace-model";
 
 const VIEW_KEY = "fetchlane-view";
-type View = "download" | "queue" | "history";
-type QueueFilter = "all" | "running" | "queued" | "paused";
-type HistoryFilter = "all" | "completed" | "failed" | "cancelled";
 
 function FilterButton({
   active,
@@ -49,25 +52,6 @@ function FilterButton({
   );
 }
 
-function historyDayKey(job: Job): string {
-  return new Date(job.finishedAt ?? job.createdAt).toDateString();
-}
-
-function historyDayLabel(job: Job): string {
-  const date = new Date(job.finishedAt ?? job.createdAt);
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return new Intl.DateTimeFormat(undefined, {
-    weekday: "long",
-    month: "short",
-    day: "numeric",
-    year: date.getFullYear() === today.getFullYear() ? undefined : "numeric",
-  }).format(date);
-}
-
 export default function App() {
   const jobMap = useStore(jobs);
   const status = useStore(ytdlpStatus);
@@ -81,134 +65,39 @@ export default function App() {
   const [draggingJobId, setDraggingJobId] = useState<string | null>(null);
   const [queueActionError, setQueueActionError] = useState<string | null>(null);
   const [reorderAnnouncement, setReorderAnnouncement] = useState("");
-  const [view, setViewState] = useState<View>(() => {
+  const [view, setViewState] = useState<AppView>(() => {
     const storedView = localStorage.getItem(VIEW_KEY);
     return storedView === "download" || storedView === "queue" || storedView === "history"
       ? storedView
       : "download";
   });
 
-  function setView(next: View) {
+  function setView(next: AppView) {
     setViewState(next);
     setQueueActionError(null);
     localStorage.setItem(VIEW_KEY, next);
   }
 
-  const ordered = useMemo(() => {
-    const order: JobState[] = [
-      "running",
-      "pausing",
-      "paused",
-      "queued",
-      "failed",
-      "completed",
-      "cancelled",
-    ];
-    return [...jobMap.values()].sort((a, b) => {
-      const stateOrder = order.indexOf(a.state) - order.indexOf(b.state);
-      if (stateOrder !== 0) return stateOrder;
-      if (a.state === "queued" && b.state === "queued") {
-        return (
-          (a.queuePosition ?? Number.MAX_SAFE_INTEGER) -
-          (b.queuePosition ?? Number.MAX_SAFE_INTEGER)
-        );
-      }
-      if (
-        ["completed", "failed", "cancelled"].includes(a.state) &&
-        ["completed", "failed", "cancelled"].includes(b.state)
-      ) {
-        return (b.finishedAt ?? b.createdAt) - (a.finishedAt ?? a.createdAt);
-      }
-      return a.createdAt - b.createdAt;
-    });
-  }, [jobMap]);
-
-  const matchesQuery = (job: Job) => {
-    const query = queueQuery.trim().toLocaleLowerCase();
-    if (!query) return true;
-    return [
-      job.spec.title,
-      job.spec.url,
-      job.spec.presetId,
-      job.spec.collection?.title,
-      job.error,
-      job.outputFile,
-      job.state,
-    ].some((value) => value?.toLocaleLowerCase().includes(query));
-  };
-
-  const activeJobs = useMemo(
+  const ordered = useMemo(() => orderJobs(jobMap), [jobMap]);
+  const activeJobs = useMemo(() => selectActiveJobs(ordered), [ordered]);
+  const historyJobs = useMemo(() => selectHistoryJobs(jobMap), [jobMap]);
+  const filtered = useMemo(
     () =>
-      ordered.filter((job) =>
-        ["running", "pausing", "paused", "queued"].includes(job.state),
-      ),
-    [ordered],
+      filterJobs({
+        view,
+        active: activeJobs,
+        history: historyJobs,
+        queueFilter,
+        historyFilter,
+        query: queueQuery,
+      }),
+    [activeJobs, historyFilter, historyJobs, queueFilter, queueQuery, view],
   );
-  const historyJobs = useMemo(
-    () =>
-      [...jobMap.values()]
-        .filter((job) =>
-          ["completed", "failed", "cancelled"].includes(job.state),
-        )
-        .sort(
-          (a, b) =>
-            (b.finishedAt ?? b.createdAt) - (a.finishedAt ?? a.createdAt),
-        ),
-    [jobMap],
-  );
-  const filtered = useMemo(() => {
-    const source = view === "history" ? historyJobs : activeJobs;
-    return source.filter((job) => {
-      if (view === "history") {
-        if (historyFilter !== "all" && job.state !== historyFilter)
-          return false;
-      } else if (queueFilter !== "all") {
-        if (queueFilter === "running") {
-          if (job.state !== "running" && job.state !== "pausing") return false;
-        } else if (job.state !== queueFilter) {
-          return false;
-        }
-      }
-      return matchesQuery(job);
-    });
-  }, [activeJobs, historyFilter, historyJobs, queueFilter, queueQuery, view]);
-
   const counts = useMemo(
-    () => ({
-      active: activeJobs.length,
-      running: activeJobs.filter((job) =>
-        ["running", "pausing"].includes(job.state),
-      ).length,
-      queued: activeJobs.filter((job) => job.state === "queued").length,
-      pausable: activeJobs.filter((job) =>
-        ["running", "queued"].includes(job.state),
-      ).length,
-      paused: activeJobs.filter((job) => job.state === "paused").length,
-      done: historyJobs.length,
-      completed: historyJobs.filter((job) => job.state === "completed").length,
-      failed: historyJobs.filter((job) => job.state === "failed").length,
-      cancelled: historyJobs.filter((job) => job.state === "cancelled").length,
-      recovered: activeJobs.filter(
-        (job) =>
-          job.state === "paused" &&
-          job.error?.startsWith("Interrupted before completion"),
-      ).length,
-    }),
+    () => countJobs(activeJobs, historyJobs),
     [activeJobs, historyJobs],
   );
-
-  const queuedIds = useMemo(
-    () =>
-      activeJobs
-        .filter((job) => job.state === "queued" && job.queuePosition !== null)
-        .sort(
-          (a, b) =>
-            (a.queuePosition ?? Number.MAX_SAFE_INTEGER) -
-            (b.queuePosition ?? Number.MAX_SAFE_INTEGER),
-        )
-        .map((job) => job.id),
-    [activeJobs],
-  );
+  const queuedIds = useMemo(() => queuedJobIds(activeJobs), [activeJobs]);
 
   async function clearHistory() {
     if (!window.confirm(`Remove ${counts.done} finished jobs from history?`))
@@ -290,46 +179,12 @@ export default function App() {
         onOpenSettings={() => setShowSettings(true)}
       />
 
-      <Tabs
-        value={view}
-        onValueChange={(value) => setView(value as View)}
-      >
-        <nav className="mx-auto flex w-full max-w-[900px] gap-1 border-b border-border px-4 pt-2" aria-label="Primary views">
-          <TabsList className="flex flex-wrap">
-        <TabsTrigger
-          value="download"
-          className={cn("-mb-px inline-flex cursor-pointer items-center gap-[0.45rem] rounded-t-md border-b-2 border-transparent px-4 py-[0.6rem] text-[0.9rem] font-medium text-muted hover:text-inherit", view === "download" && "border-b-accent text-accent")}
-        >
-          <span className="inline-grid size-4 shrink-0 place-items-center opacity-85"><Icon name="download" /></span>
-          Download
-        </TabsTrigger>
-        <TabsTrigger
-          value="queue"
-          className={cn("-mb-px inline-flex cursor-pointer items-center gap-[0.45rem] rounded-t-md border-b-2 border-transparent px-4 py-[0.6rem] text-[0.9rem] font-medium text-muted hover:text-inherit", view === "queue" && "border-b-accent text-accent")}
-        >
-          <span className="inline-grid size-4 shrink-0 place-items-center opacity-85"><Icon name="list" /></span>
-          Queue
-          {counts.active > 0 && (
-            <Badge className="min-w-[18px] text-[0.7rem]" variant="default">
-              {counts.active}
-            </Badge>
-          )}
-        </TabsTrigger>
-        <TabsTrigger
-          value="history"
-          className={cn("-mb-px inline-flex cursor-pointer items-center gap-[0.45rem] rounded-t-md border-b-2 border-transparent px-4 py-[0.6rem] text-[0.9rem] font-medium text-muted hover:text-inherit", view === "history" && "border-b-accent text-accent")}
-        >
-          <span className="inline-grid size-4 shrink-0 place-items-center opacity-85"><Icon name="history" /></span>
-          History
-          {counts.done > 0 && (
-            <Badge className="min-w-[18px] text-[0.7rem]" variant="secondary">
-              {counts.done}
-            </Badge>
-          )}
-        </TabsTrigger>
-          </TabsList>
-        </nav>
-      </Tabs>
+      <PrimaryNavigation
+        view={view}
+        activeCount={counts.active}
+        historyCount={counts.done}
+        onChange={setView}
+      />
 
       <main className="mx-auto min-h-0 w-full max-w-[900px] flex-1 overflow-y-auto p-5">
         {startupError && (

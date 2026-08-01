@@ -1,63 +1,15 @@
-export type JobState =
-  | "queued"
-  | "running"
-  | "pausing"
-  | "paused"
-  | "completed"
-  | "failed"
-  | "cancelled";
+export type {
+  CollectionContext,
+  DownloadStage,
+  Job,
+  JobSpec,
+  JobState,
+  Progress,
+} from "../../electron/services/manager.types";
 
-export type DownloadStage = "audio" | "processing";
-
-export interface Progress {
-  downloadedBytes: number | null;
-  totalBytes: number | null;
-  totalBytesEstimate: number | null;
-  speedBps: number | null;
-  etaSeconds: number | null;
-  percent: number | null;
-  stage?: DownloadStage | null;
-}
-
-export interface JobNetworkOptions {
-  rateLimit?: string;
-  retries?: number;
-  concurrentFragments?: number;
-  proxy?: string;
-}
-
-export interface CollectionContext {
-  sourceUrl: string;
-  title: string | null;
-  index: number;
-  total: number;
-}
-
-export interface JobSpec {
-  url: string;
-  format: string | null;
-  outputTemplate: string | null;
-  outputDir: string;
-  presetId: string | null;
-  extraArgs: string[];
-  title: string | null;
-  playlistItems: string | null;
-  networkOptions?: JobNetworkOptions | null;
-  collection?: CollectionContext | null;
-}
-
-export interface Job {
-  id: string;
-  spec: JobSpec;
-  state: JobState;
-  progress: Progress;
-  error: string | null;
-  logTail: string[];
-  outputFile: string | null;
-  queuePosition: number | null;
-  createdAt: number;
-  finishedAt: number | null;
-}
+export type JobNetworkOptions = Partial<
+  import("../../electron/services/manager.types").NetworkOptions
+>;
 
 export interface ProbeFormat {
   formatId: string;

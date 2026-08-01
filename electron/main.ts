@@ -9,10 +9,8 @@ import {
   shell,
   protocol,
   net,
-  OpenDialogOptions,
   Tray,
   Notification,
-  clipboard,
 } from "electron";
 
 app.setName("Fetchlane");
@@ -39,9 +37,7 @@ import { YtdlpBin, YtdlpStatus } from "./services/ytdlp";
 import { JobsDb } from "./services/db";
 import { checkFfmpegDependency } from "./core/dependencies";
 import { notificationForJob } from "./core/desktop";
-import { checkOutputStorage } from "./services/storage";
 import { createProbePipeline } from "./extract/create-pipeline";
-import { assertSafeProbeUrl } from "./core/url-security";
 import type { ExtractionPipeline } from "./extract/pipeline";
 import {
   isPathInside,
@@ -50,13 +46,8 @@ import {
 } from "./core/security";
 import {
   asBrowser,
-  asId,
-  asPath,
-  asPositiveInt,
-  asUrl,
-  validateJobSpec,
-  validateNetworkOptions,
-} from "./core/validation";
+} from "./core/validation/primitives";
+import { registerIpcHandlers } from "./ipc/register";
 
 const isDev = process.env.NODE_ENV === "development";
 const DEV_ORIGIN = "http://localhost:1420";
@@ -455,32 +446,6 @@ async function verifyRequiredDependencies(): Promise<boolean> {
   return false;
 }
 
-function sanitizeOpenDialogOptions(value: unknown): OpenDialogOptions {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const raw = value as Record<string, unknown>;
-  const out: OpenDialogOptions = {};
-  if (Array.isArray(raw.properties)) {
-    type OpenDialogProperty = NonNullable<
-      OpenDialogOptions["properties"]
-    >[number];
-    const allowed = new Set<OpenDialogProperty>([
-      "openFile",
-      "openDirectory",
-      "multiSelections",
-      "showHiddenFiles",
-      "createDirectory",
-    ]);
-    out.properties = raw.properties.filter(
-      (p): p is OpenDialogProperty =>
-        typeof p === "string" && allowed.has(p as OpenDialogProperty),
-    );
-  }
-  if (typeof raw.defaultPath === "string" && path.isAbsolute(raw.defaultPath)) {
-    out.defaultPath = raw.defaultPath;
-  }
-  return out;
-}
-
 async function requestQuitWithDownloadCheck(): Promise<void> {
   if (quitCheckInProgress) return;
   quitCheckInProgress = true;
@@ -513,7 +478,17 @@ async function requestQuitWithDownloadCheck(): Promise<void> {
 
 async function startApplication(): Promise<void> {
   if (!(await initializeRuntime())) return;
-  registerIpcHandlers();
+  registerIpcHandlers(ipcMain, {
+    pipeline: extractionPipeline,
+    manager,
+    ytdlp,
+    db,
+    getWindow: () => mainWindow,
+    getYtdlpStatus: () => ytdlpStatus,
+    setDesktopNotifications: (enabled) => {
+      desktopNotificationsEnabled = enabled;
+    },
+  });
   registerAppProtocol();
   createWindow();
   createTray();
@@ -574,117 +549,6 @@ async function initializeRuntime(): Promise<boolean> {
   manager.start();
   void loadYtdlpStatus();
   return true;
-}
-
-function registerIpcHandlers(): void {
-  ipcMain.handle("probe-url", (_, url: unknown) =>
-    extractionPipeline.probe(asUrl(url)),
-  );
-  ipcMain.handle("enqueue", async (_, spec: unknown) => {
-    const validated = validateJobSpec(spec);
-    const url = await assertSafeProbeUrl(validated.url);
-    return manager.enqueue({ ...validated, url });
-  });
-  ipcMain.handle("pause", (_, id: unknown) => manager.pause(asId(id)));
-  ipcMain.handle("pause-all", () => manager.pauseAll());
-  ipcMain.handle("reorder-queue", (_, ids: unknown) => {
-    if (!Array.isArray(ids)) throw new Error("Queue order must be an array");
-    return manager.reorderQueue(ids.map((id) => asId(id)));
-  });
-  ipcMain.handle("clear-terminal-history", () =>
-    manager.clearTerminalHistory(),
-  );
-  ipcMain.handle("set-history-retention", (_, days: unknown) => {
-    if (
-      days !== 0 &&
-      days !== 7 &&
-      days !== 30 &&
-      days !== 90 &&
-      days !== 180 &&
-      days !== 365
-    ) {
-      throw new Error("History retention must be 0, 7, 30, 90, 180, or 365 days");
-    }
-    if (days > 0) {
-      return manager.pruneTerminalHistory(
-        Date.now() - days * 24 * 60 * 60 * 1000,
-      );
-    }
-    return 0;
-  });
-  ipcMain.handle("resume", (_, id: unknown) => manager.resume(asId(id)));
-  ipcMain.handle("cancel", (_, id: unknown) => manager.cancel(asId(id)));
-  ipcMain.handle("remove", (_, id: unknown) => manager.remove(asId(id)));
-  ipcMain.handle("list-jobs", () => manager.listJobs());
-  ipcMain.handle("ytdlp-status", () => ytdlpStatus);
-  ipcMain.handle(
-    "storage-check",
-    (_, directory: unknown, requiredBytes: unknown) => {
-      const required =
-        requiredBytes === null || requiredBytes === undefined
-          ? null
-          : typeof requiredBytes === "number" &&
-              Number.isFinite(requiredBytes) &&
-              requiredBytes >= 0
-            ? requiredBytes
-            : (() => {
-                throw new Error("requiredBytes must be a non-negative number");
-              })();
-      return checkOutputStorage(asPath(directory, "outputDir"), required);
-    },
-  );
-  ipcMain.handle("clipboard-write-text", (_, value: unknown) => {
-    if (typeof value !== "string" || value.length > 256 * 1024) {
-      throw new Error("Clipboard text must be a string no larger than 256 KiB");
-    }
-    clipboard.writeText(value, "clipboard");
-  });
-  ipcMain.handle("set-desktop-notifications", (_, enabled: unknown) => {
-    desktopNotificationsEnabled = enabled === true;
-  });
-  ipcMain.handle("ytdlp-set-cookies-browser", (_, browser: unknown) => {
-    const safeBrowser = asBrowser(browser);
-    ytdlp.setCookiesFromBrowser(safeBrowser);
-    manager.setCookiesFromBrowser(safeBrowser);
-  });
-  ipcMain.handle("set-max-concurrent", (_, n: unknown) => {
-    manager.setMaxConcurrent(asPositiveInt(n, "maxConcurrent", 16));
-  });
-  ipcMain.handle("set-network-options", (_, opts: unknown) => {
-    manager.setNetworkOptions(validateNetworkOptions(opts));
-  });
-  ipcMain.handle("get-downloads-dir", () => app.getPath("downloads"));
-  ipcMain.handle("show-open-dialog", (_, opts: unknown) =>
-    dialog.showOpenDialog(mainWindow!, sanitizeOpenDialogOptions(opts)),
-  );
-  ipcMain.handle("open-path", async (_, p: unknown) => {
-    const err = await shell.openPath(asPath(p, "path"));
-    return err || null;
-  });
-  ipcMain.handle("show-in-folder", (_, p: unknown) => {
-    shell.showItemInFolder(asPath(p, "path"));
-  });
-  ipcMain.handle("settings-load", () => db?.kvGet("settings") ?? null);
-  ipcMain.handle("settings-save", (_, value: unknown) => {
-    db?.kvSet("settings", value);
-  });
-  ipcMain.handle("presets-load", () => db?.kvGet("presets") ?? null);
-  ipcMain.handle("presets-save", (_, value: unknown) => {
-    db?.kvSet("presets", value);
-  });
-  ipcMain.handle("window-minimize", () => mainWindow?.minimize());
-  ipcMain.handle("window-toggle-maximize", () => {
-    if (!mainWindow) return false;
-    if (mainWindow.isMaximized()) mainWindow.unmaximize();
-    else mainWindow.maximize();
-    return mainWindow.isMaximized();
-  });
-  ipcMain.handle("window-close", () => mainWindow?.close());
-  ipcMain.handle(
-    "window-is-maximized",
-    () => mainWindow?.isMaximized() ?? false,
-  );
-  ipcMain.handle("window-platform", () => process.platform);
 }
 
 function registerAppProtocol(): void {

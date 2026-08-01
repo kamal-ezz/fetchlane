@@ -1,11 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, events, type UnlistenFn } from "@/lib/api";
-import {
-  initJobs,
-  initSettings,
-  initYtdlpStatus,
-  platform as platformStore,
-} from "@/lib/stores";
+import { initJobs } from "@/stores/jobs";
+import { initSettings } from "@/stores/settings";
+import { initYtdlpStatus, platform as platformStore } from "@/stores/system";
 import { errorMessage } from "@/lib/format";
 
 interface DesktopWindowState {
