@@ -197,26 +197,34 @@ export class Manager {
       throw new Error("Queue order must contain job ids");
     }
 
-    const current = this.queue;
-    const currentSet = new Set(current);
     const requestedSet = new Set(ids);
-    const isExactPermutation =
-      ids.length === current.length &&
-      requestedSet.size === ids.length &&
-      requestedSet.size === currentSet.size &&
-      ids.every((id) => currentSet.has(id));
-    if (!isExactPermutation) {
-      throw new Error("Queue order must contain exactly the currently queued jobs");
+    if (requestedSet.size !== ids.length) {
+      throw new Error("Queue order cannot repeat the same job");
     }
+    const unknown = ids.find((id) => !this.jobs.has(id));
+    if (unknown) {
+      throw new Error("Queue order contains an unknown job");
+    }
+
+    const queuedSet = new Set(this.queue);
+    const requested = ids.filter((id) => queuedSet.has(id));
+    const slots: number[] = [];
+    this.queue.forEach((id, index) => {
+      if (requestedSet.has(id)) slots.push(index);
+    });
+    const reordered = [...this.queue];
+    slots.forEach((slot, index) => {
+      reordered[slot] = requested[index]!;
+    });
 
     const persistedDb = this.db as
       | (JobsDb & { setQueueOrder?: (orderedIds: string[]) => void })
       | null;
     if (persistedDb?.setQueueOrder) {
-      persistedDb.setQueueOrder([...ids]);
+      persistedDb.setQueueOrder([...reordered]);
     }
 
-    this.queue = [...ids];
+    this.queue = reordered;
     this.syncQueuePositions(!persistedDb?.setQueueOrder);
     return [...this.queue];
   }

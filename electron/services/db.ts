@@ -206,20 +206,12 @@ export class JobsDb {
 
   setQueueOrder(orderedIds: string[]): void {
     const transaction = this.db.transaction(() => {
-      const rows = this.db
-        .prepare(
-          "SELECT id FROM jobs WHERE state = 'queued' AND queue_position IS NOT NULL",
-        )
-        .all() as { id: string }[];
-      const queuedIds = new Set(rows.map((row) => row.id));
       const requestedIds = new Set(orderedIds);
-      const exact =
-        orderedIds.every((id) => typeof id === "string") &&
-        requestedIds.size === orderedIds.length &&
-        requestedIds.size === queuedIds.size &&
-        orderedIds.every((id) => queuedIds.has(id));
-      if (!exact) {
-        throw new Error("Queue order does not match persisted queued jobs");
+      if (
+        !orderedIds.every((id) => typeof id === "string") ||
+        requestedIds.size !== orderedIds.length
+      ) {
+        throw new Error("Queue order must contain unique job ids");
       }
 
       const update = this.db.prepare(

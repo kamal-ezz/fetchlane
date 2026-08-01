@@ -74,7 +74,6 @@ export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
 async function loadAjaxProbePage(url: string): Promise<AjaxProbePage | null> {
     const response = await probeFetch(url, {
       headers: { "User-Agent": "Fetchlane/1.0 (+ajax-probe)" },
-      redirect: "follow",
     });
     if (!response.ok) {
       throw new Error(`AJAX probe failed with HTTP ${response.status}.`);
@@ -110,7 +109,6 @@ async function probeServerItem(
       "X-Requested-With": "XMLHttpRequest",
     },
     body: new URLSearchParams(requestBody),
-    redirect: "follow",
   });
   if (!embedResponse.ok) {
     state.warnings.push(
@@ -343,7 +341,6 @@ async function fetchRelevantScripts(html: string, pageUrl: string): Promise<stri
     try {
       const response = await probeFetch(scriptUrl, {
         headers: { "User-Agent": "Fetchlane/1.0 (+ajax-probe)" },
-        redirect: "follow",
       });
       if (!response.ok) return null;
       return await readBodyCapped(response);

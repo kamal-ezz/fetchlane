@@ -20,7 +20,7 @@ import {
 
 interface JobTableProps {
   jobs: Job[];
-  renderRow: (job: Job, index: number) => ReactNode;
+  renderRow: (job: Job, index: number, firstOnPage: boolean) => ReactNode;
   paginationKey: string;
 }
 
@@ -75,7 +75,11 @@ export default function JobTable({ jobs, renderRow, paginationKey }: JobTablePro
           <TableRow><TableHead>Download</TableHead></TableRow>
         </TableHeader>
         <TableBody>
-          {table.getRowModel().rows.map((row) => renderRow(row.original, row.index))}
+          {table
+            .getRowModel()
+            .rows.map((row, position: number) =>
+              renderRow(row.original, row.index, position === 0),
+            )}
         </TableBody>
       </Table>
       {pageCount > 1 && (

@@ -58,7 +58,7 @@ const TRAY_DOWNLOADING_ICON_PATH = path.join(
   "src",
   "assets",
   "icons",
-  "download.svg",
+  "download.png",
 );
 
 let mainWindow: BrowserWindow | null = null;

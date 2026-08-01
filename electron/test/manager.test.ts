@@ -522,18 +522,38 @@ describe("Manager queue and history APIs", () => {
     expect(savedOrders).toEqual([[ids[2], ids[0], ids[1]]]);
   });
 
-  it("rejects duplicate, stale, and nonqueued reorder ids without changing order", () => {
+  it("rejects duplicate and unknown reorder ids without changing order", () => {
     const manager = new Manager(testYtdlp(), 0, () => {});
     const first = manager.enqueue({ ...baseSpec, extraArgs: [] });
     const second = manager.enqueue({ ...baseSpec, extraArgs: [] });
-    const original = manager.queuedIds();
 
     expect(() => manager.reorderQueue([first, first])).toThrow();
     expect(() => manager.reorderQueue([first, "stale"])).toThrow();
+    expect(manager.queuedIds()).toEqual([first, second]);
+  });
+
+  it("reconciles an order whose jobs already left the queue", () => {
+    const manager = new Manager(testYtdlp(), 0, () => {});
+    const first = manager.enqueue({ ...baseSpec, extraArgs: [] });
+    const second = manager.enqueue({ ...baseSpec, extraArgs: [] });
+    const third = manager.enqueue({ ...baseSpec, extraArgs: [] });
     manager.pause(second);
-    expect(() => manager.reorderQueue([first, second])).toThrow();
-    expect(manager.queuedIds()).toEqual([first]);
-    expect(original).toEqual([first, second]);
+
+    expect(manager.reorderQueue([third, second, first])).toEqual([third, first]);
+    expect(manager.queuedIds()).toEqual([third, first]);
+  });
+
+  it("leaves queued jobs the caller never saw in their existing slots", () => {
+    const manager = new Manager(testYtdlp(), 0, () => {});
+    const first = manager.enqueue({ ...baseSpec, extraArgs: [] });
+    const second = manager.enqueue({ ...baseSpec, extraArgs: [] });
+    const third = manager.enqueue({ ...baseSpec, extraArgs: [] });
+
+    expect(manager.reorderQueue([second, first])).toEqual([
+      second,
+      first,
+      third,
+    ]);
   });
 
   it("clears and prunes only terminal history", () => {
