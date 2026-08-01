@@ -27,36 +27,52 @@ function patchJob(id: string, patch: Partial<Job> | ((job: Job) => Job)): void {
 }
 
 async function initialize(): Promise<void> {
-  const list = await api.listJobs();
-  jobs.set(new Map(list.map((job) => [job.id, job])));
+  const buffered: Array<() => void> = [];
+  let snapshotApplied = false;
+  const afterSnapshot = (apply: () => void) => {
+    if (snapshotApplied) apply();
+    else buffered.push(apply);
+  };
 
   const unlisten: Array<() => void> = [];
   try {
     unlisten.push(
-      await events.onProgress(({ id, progress }) => patchJob(id, { progress })),
+      await events.onProgress(({ id, progress }) =>
+        afterSnapshot(() => patchJob(id, { progress })),
+      ),
     );
     unlisten.push(
       await events.onState(
         ({ id, state, error, outputFile, queuePosition, finishedAt }) => {
-          patchJob(id, (job) => ({
-            ...job,
-            state,
-            error,
-            outputFile: outputFile || job.outputFile,
-            queuePosition,
-            finishedAt,
-          }));
+          afterSnapshot(() =>
+            patchJob(id, (job) => ({
+              ...job,
+              state,
+              error,
+              outputFile: outputFile || job.outputFile,
+              queuePosition,
+              finishedAt,
+            })),
+          );
         },
       ),
     );
     unlisten.push(
       await events.onLog(({ id, line }) => {
-        patchJob(id, (job) => ({
-          ...job,
-          logTail: [...job.logTail.slice(-199), line],
-        }));
+        afterSnapshot(() =>
+          patchJob(id, (job) => ({
+            ...job,
+            logTail: [...job.logTail.slice(-199), line],
+          })),
+        );
       }),
     );
+
+    const list = await api.listJobs();
+    jobs.set(new Map(list.map((job) => [job.id, job])));
+    snapshotApplied = true;
+    for (const apply of buffered) apply();
+    buffered.length = 0;
   } catch (error) {
     for (const stopListening of unlisten) stopListening();
     throw error;

@@ -7,7 +7,7 @@ files:
   - build/**/*
   - electron-dist/**/*
   - src/assets/icon.png
-  - src/assets/icons/download.svg
+  - src/assets/icons/download.png
   - package.json
 linux:
   target: AppImage

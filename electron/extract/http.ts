@@ -4,9 +4,14 @@ export const PROBE_FETCH_TIMEOUT_MS = 10_000;
 export const PROBE_MAX_BODY_BYTES = 5 * 1024 * 1024;
 const MAX_PROBE_REDIRECTS = 5;
 
-export async function probeFetch(url: string, init: RequestInit = {}): Promise<Response> {
+export type ProbeRequestInit = Omit<RequestInit, "redirect" | "signal">;
+
+export async function probeFetch(
+  url: string,
+  init: ProbeRequestInit = {},
+): Promise<Response> {
   let currentUrl = await assertSafeProbeUrl(url);
-  let requestInit = { ...init };
+  let requestInit: ProbeRequestInit = { ...init };
 
   for (let redirectCount = 0; redirectCount <= MAX_PROBE_REDIRECTS; redirectCount++) {
     const response = await fetch(currentUrl, {
@@ -32,11 +37,11 @@ export async function probeFetch(url: string, init: RequestInit = {}): Promise<R
 }
 
 function redirectedRequest(
-  init: RequestInit,
+  init: ProbeRequestInit,
   status: number,
   previousUrl: string,
   nextUrl: string,
-): RequestInit {
+): ProbeRequestInit {
   const headers = new Headers(init.headers);
   if (new URL(previousUrl).origin !== new URL(nextUrl).origin) {
     headers.delete("authorization");

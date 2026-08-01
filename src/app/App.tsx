@@ -390,7 +390,7 @@ export default function App() {
               <JobTable
                 jobs={filtered}
                 paginationKey={`${view}:${queueFilter}:${historyFilter}:${queueQuery}`}
-                renderRow={(job, index) => {
+                renderRow={(job, index, firstOnPage) => {
                   const queuedIndex = queuedIds.indexOf(job.id);
                   const canDrag =
                     view === "queue" &&
@@ -398,7 +398,7 @@ export default function App() {
                     job.queuePosition !== null;
                   const showDay =
                     view === "history" &&
-                    (index === 0 ||
+                    (firstOnPage ||
                       historyDayKey(filtered[index - 1]) !==
                         historyDayKey(job));
                   return (

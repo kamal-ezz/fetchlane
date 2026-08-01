@@ -72,14 +72,18 @@ export function useLiveJobProgress(job: Job): LiveJobProgress {
   const eta = projectedEta(job.state, etaSeconds, total, downloaded, speed, clock);
   const percent = progressPercent(job, total, downloaded);
 
+  const indeterminate = percent === null && job.state !== "completed";
+
   return {
     active,
     downloadedBytes: downloaded,
     etaSeconds: eta,
-    indeterminate: job.state === "running" && percent === null,
+    indeterminate,
     percent,
     processing: stage === "processing",
-    showBar: active || job.state === "completed" || job.state === "queued",
+    showBar:
+      (active || job.state === "completed" || job.state === "queued") &&
+      (percent !== null || job.state === "running"),
     speedBps: speed,
     stage,
     totalBytes: total,
@@ -140,7 +144,7 @@ function progressPercent(
   downloaded: number | null,
 ): number | null {
   if (job.state === "completed") return 100;
-  if (total !== null && downloaded !== null) {
+  if (total !== null && total > 0 && downloaded !== null) {
     return Math.max(0, Math.min(100, (downloaded / total) * 100));
   }
   return job.progress.percent == null

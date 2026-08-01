@@ -27,6 +27,8 @@ interface Props {
 
 type SettingsSection = "general" | "network" | "advanced" | "presets";
 
+type NumericSetting = "maxConcurrent" | "retries" | "concurrentFragments";
+
 const SECTION_META: {
   id: SettingsSection;
   title: string;
@@ -71,14 +73,28 @@ export default function SettingsModal({ onClose }: Props) {
   );
   const [outputDirError, setOutputDirError] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [numericDrafts, setNumericDrafts] = useState<
+    Partial<Record<NumericSetting, string>>
+  >({});
   const dialogRef = useRef<HTMLDivElement>(null);
 
-  function updateNumericSetting(
-    key: "maxConcurrent" | "retries" | "concurrentFragments",
-    value: number,
-  ) {
-    if (!Number.isFinite(value)) return;
-    setLocal((prev) => ({ ...prev, [key]: value }));
+  function numericValue(key: NumericSetting): string {
+    return numericDrafts[key] ?? String(local[key]);
+  }
+
+  function updateNumericSetting(key: NumericSetting, value: string) {
+    setNumericDrafts((prev) => ({ ...prev, [key]: value }));
+    const parsed = Number(value);
+    if (value.trim() === "" || !Number.isFinite(parsed)) return;
+    setLocal((prev) => ({ ...prev, [key]: parsed }));
+  }
+
+  function commitNumericSetting(key: NumericSetting) {
+    setNumericDrafts((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
   }
 
   async function pickOutputDir() {
@@ -129,6 +145,7 @@ export default function SettingsModal({ onClose }: Props) {
     }
     setLocal({ ...$settings });
     setLocalPresets(JSON.parse(JSON.stringify($presets)));
+    setNumericDrafts({});
   }
 
   const settingsDirty = JSON.stringify(local) !== JSON.stringify($settings);
@@ -247,14 +264,15 @@ export default function SettingsModal({ onClose }: Props) {
                       type="number"
                       min={1}
                       max={16}
-                      value={local.maxConcurrent}
+                      value={numericValue("maxConcurrent")}
                       aria-invalid={Boolean(settingsErrors.maxConcurrent)}
                       onChange={(e) =>
                         updateNumericSetting(
                           "maxConcurrent",
-                          e.currentTarget.valueAsNumber,
+                          e.currentTarget.value,
                         )
                       }
+                      onBlur={() => commitNumericSetting("maxConcurrent")}
                     />
                   </SettingsField>
 
@@ -327,14 +345,12 @@ export default function SettingsModal({ onClose }: Props) {
                     type="number"
                     min={0}
                     max={100}
-                    value={local.retries}
+                    value={numericValue("retries")}
                     aria-invalid={Boolean(settingsErrors.retries)}
                     onChange={(e) =>
-                      updateNumericSetting(
-                        "retries",
-                        e.currentTarget.valueAsNumber,
-                      )
+                      updateNumericSetting("retries", e.currentTarget.value)
                     }
+                    onBlur={() => commitNumericSetting("retries")}
                   />
                 </SettingsField>
 
@@ -344,14 +360,15 @@ export default function SettingsModal({ onClose }: Props) {
                     type="number"
                     min={1}
                     max={16}
-                    value={local.concurrentFragments}
+                    value={numericValue("concurrentFragments")}
                     aria-invalid={Boolean(settingsErrors.concurrentFragments)}
                     onChange={(e) =>
                       updateNumericSetting(
                         "concurrentFragments",
-                        e.currentTarget.valueAsNumber,
+                        e.currentTarget.value,
                       )
                     }
+                    onBlur={() => commitNumericSetting("concurrentFragments")}
                   />
                 </SettingsField>
 
