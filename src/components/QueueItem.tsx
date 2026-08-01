@@ -5,8 +5,24 @@ import { errorMessage, formatBytes, formatEta, formatSpeed } from "../lib/format
 import { removeJob, retryJob } from "../lib/stores";
 import { copyText } from "../lib/clipboard";
 import ProgressBar from "./ui/ProgressBar";
+import { cn } from "../lib/cn";
 import type { Job, JobState } from "../lib/types";
-import "./QueueItem.css";
+
+/** The action row holds ~15 icon buttons that differ only in their icon, so
+    they're styled from the container rather than repeated on each button. */
+const ACTIONS =
+  "[&>button]:inline-flex [&>button]:size-8 [&>button]:cursor-pointer [&>button]:items-center " +
+  "[&>button]:justify-center [&>button]:rounded-md [&>button]:text-muted " +
+  "[&>button:hover]:bg-hover [&>button:hover]:text-accent";
+const STAGE =
+  "rounded-full bg-accent/12 px-[0.45rem] py-[0.05rem] text-[0.75rem] font-semibold text-accent";
+/** Definition list of job settings; the term/value pairs are styled from here
+    so each of the six rows stays a plain <dt>/<dd>. */
+const RECIPE =
+  "m-0 grid grid-cols-2 gap-x-4 gap-y-[0.55rem] rounded-lg border border-border bg-input/70 px-[0.8rem] py-[0.7rem] max-sm:grid-cols-1 " +
+  "[&>div]:min-w-0 " +
+  "[&_dt]:mb-[0.15rem] [&_dt]:text-[0.68rem] [&_dt]:font-bold [&_dt]:tracking-[0.06em] [&_dt]:text-muted [&_dt]:uppercase " +
+  "[&_dd]:m-0 [&_dd]:truncate [&_dd]:text-[0.78rem]";
 
 export interface QueueItemProps {
   job: Job;
@@ -216,24 +232,30 @@ export function QueueItem({
   }
 
   return (
-    <div
-      className={`queue-item-root${job.state === "completed" ? " done" : ""}`}
-    >
-      <div className="row">
-        <div className="title-col">
-          <div className="title" dir="auto">{job.spec.title ?? job.spec.url}</div>
-          <div className="meta">
-            <span className="state" style={{ color: stateColor[job.state] }}>
+    <div className="flex flex-col gap-[0.55rem] border-b border-border py-[0.85rem]">
+      <div className="flex items-start justify-between gap-4 max-sm:flex-col">
+        <div className="min-w-0 flex-1">
+          <div
+            className={cn(
+              "truncate font-semibold",
+              job.state === "completed" && "text-muted",
+            )}
+            dir="auto"
+          >
+            {job.spec.title ?? job.spec.url}
+          </div>
+          <div className="mt-[0.2rem] flex flex-wrap gap-3 text-[0.85rem] text-muted">
+            <span className="font-medium" style={{ color: stateColor[job.state] }}>
               ● {job.state}
             </span>
-            {stage === "audio" && <span className="stage">audio track</span>}
-            {isProcessing && <span className="stage">merging…</span>}
-            <span className="history-time" title={timestampLabel}>
+            {stage === "audio" && <span className={STAGE}>audio track</span>}
+            {isProcessing && <span className={STAGE}>merging…</span>}
+            <span className="text-[0.78rem] text-muted/82" title={timestampLabel}>
               {job.finishedAt ? "Finished" : "Added"} {timestampLabel}
             </span>
             {percent != null &&
               (isActive || job.state === "completed") && (
-                <span className="pct">
+                <span className="font-semibold tabular-nums text-inherit">
                   {percent.toFixed(percent >= 100 ? 0 : 1)}%
                 </span>
               )}
@@ -250,12 +272,14 @@ export function QueueItem({
               <span>ETA {formatEta(liveEtaSeconds)}</span>
             )}
             {job.error && (
-              <span className={isRecovered ? "notice" : "err"}>{job.error}</span>
+              <span className={isRecovered ? "text-warn" : "text-danger"}>
+                {job.error}
+              </span>
             )}
           </div>
         </div>
 
-        <div className="actions">
+        <div className={cn("flex flex-wrap justify-end gap-1 max-sm:self-end", ACTIONS)}>
           {job.state === "queued" && onMoveUp && (
             <button onClick={onMoveUp} title="Move up" aria-label="Move queued job up">
               ↑
@@ -347,7 +371,6 @@ export function QueueItem({
             <Icon name="info" />
           </button>
           <button
-            className="log-toggle"
             onClick={() => setShowLog((visible) => !visible)}
             title="Log"
             aria-label={showLog ? "Hide download log" : "Show download log"}
@@ -368,17 +391,27 @@ export function QueueItem({
             percent == null ? "Progress unavailable" : `${percent.toFixed(1)} percent`
           }
           showValueRange
-          className={isProcessing ? "processing" : undefined}
-          fillStyle={{ background: stateColor[job.state] }}
+          className="h-1 rounded-full bg-hover"
+          fillClassName={cn(
+            "rounded-full",
+            isProcessing && "animate-processing-pulse motion-reduce:animate-none",
+            // ffmpeg merge/post-processing reports no byte progress, so the
+            // sliding gradient replaces the solid state colour.
+            isIndeterminate &&
+              "bg-linear-90 from-transparent via-accent to-transparent",
+          )}
+          fillStyle={
+            isIndeterminate ? undefined : { background: stateColor[job.state] }
+          }
         />
       )}
 
       {actionError && (
-        <p className="action-error" role="alert">{actionError}</p>
+        <p className="m-0 text-[0.8rem] text-danger" role="alert">{actionError}</p>
       )}
 
       {showDetails && (
-        <dl className="job-recipe" id={`${job.id}-details`}>
+        <dl className={RECIPE} id={`${job.id}-details`}>
           <div><dt>Source</dt><dd title={job.spec.url}>{job.spec.url}</dd></div>
           <div><dt>Preset</dt><dd>{job.spec.presetId ?? "Custom"}</dd></div>
           <div><dt>Format</dt><dd><code>{job.spec.format ?? "Automatic"}</code></dd></div>
@@ -403,7 +436,12 @@ export function QueueItem({
       )}
 
       {showLog && job.logTail.length > 0 && (
-        <pre className="log" id={`${job.id}-log`}>{job.logTail.slice(-30).join("\n")}</pre>
+        <pre
+          className="m-0 max-h-[180px] overflow-auto rounded-lg bg-[color-mix(in_srgb,#000_78%,var(--panel))] px-3 py-[0.65rem] text-[0.75rem] text-[#ccc]"
+          id={`${job.id}-log`}
+        >
+          {job.logTail.slice(-30).join("\n")}
+        </pre>
       )}
     </div>
   );

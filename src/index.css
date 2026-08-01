@@ -1,0 +1,160 @@
+@import "tailwindcss";
+
+/* Runtime design tokens. Dark mode is driven entirely by the OS media query
+   below — utilities resolve to these vars via `@theme inline`, so no component
+   in the app needs a `dark:` variant. */
+:root {
+  color-scheme: light dark;
+  --bg: #f7f7f8;
+  --panel: #ffffff;
+  --input-bg: #ffffff;
+  --border: #e3e3e8;
+  --hover: #f0f0f3;
+  --muted: #6b7280;
+  --accent: #4f5bd5;
+  --accent-contrast: #ffffff;
+  --danger: #b4232f;
+  --warn: #8a4600;
+  --ok: #087a36;
+  --text: #1a1a1d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1a1a1d;
+    --panel: #232328;
+    --input-bg: #2a2a30;
+    --border: #35353c;
+    --hover: #2e2e35;
+    --muted: #9ca3af;
+    --accent: #9aa3ff;
+    --accent-contrast: #111827;
+    --danger: #ff8a8a;
+    --warn: #ffd166;
+    --ok: #62e69a;
+    --text: #f0f0f3;
+  }
+}
+
+/* `inline` emits `var(--panel)` in the generated utility instead of baking in
+   the light-mode value, which is what lets the media query above keep working. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-input: var(--input-bg);
+  --color-border: var(--border);
+  --color-hover: var(--hover);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+  --color-ok: var(--ok);
+  --color-text: var(--text);
+
+  /* Two-token mixes have no utility form (opacity modifiers only mix with
+     transparent), so the recurring ones become their own theme colors. */
+  --color-edge-accent: color-mix(in srgb, var(--accent) 50%, var(--border));
+  --color-edge-accent-strong: color-mix(in srgb, var(--accent) 56%, var(--border));
+  --color-edge-danger: color-mix(in srgb, var(--danger) 50%, var(--border));
+  --color-edge-warn: color-mix(in srgb, var(--warn) 48%, var(--border));
+  --color-edge-ok: color-mix(in srgb, var(--ok) 50%, var(--border));
+  --color-accent-hover: color-mix(in srgb, var(--accent) 88%, white 12%);
+  --color-focus-ring: color-mix(in srgb, var(--accent) 65%, white 35%);
+
+  /* Latin UI fonts first, then families with strong Arabic/RTL and CJK
+     coverage so foreign titles render with proper shapes instead of the
+     fontconfig default. Chromium falls back per glyph. */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Oxygen,
+    Ubuntu, "Noto Sans Arabic UI", "Noto Sans Arabic", "Noto Naskh Arabic",
+    "Noto Sans Hebrew", "Noto Sans JP", "Noto Sans SC", sans-serif;
+
+  --animate-spinner: spinner 700ms linear infinite;
+  --animate-progress-slide: progress-slide 1.4s ease-in-out infinite;
+  --animate-processing-pulse: processing-pulse 1.2s ease-in-out infinite;
+  --animate-signal-pulse: signal-pulse 1.4s ease-in-out infinite;
+
+  @keyframes spinner {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes progress-slide {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(350%);
+    }
+  }
+  @keyframes processing-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.45;
+    }
+  }
+  @keyframes signal-pulse {
+    0%,
+    100% {
+      opacity: 0.55;
+      transform: scale(0.88);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+  }
+
+  /* Slim, unobtrusive scrollbars everywhere (Chromium renderer). */
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--muted) 28%, transparent);
+    background-clip: padding-box;
+    border: 4px solid transparent;
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--muted) 48%, transparent);
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Electron chrome: no CSS property maps to a Tailwind utility here. */
+@utility app-drag {
+  -webkit-app-region: drag;
+}
+@utility app-no-drag {
+  -webkit-app-region: no-drag;
+}

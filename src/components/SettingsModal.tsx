@@ -16,9 +16,107 @@ import { isIntegerInRange } from "../lib/format";
 import Modal from "./ui/Modal";
 import type { Preset, SponsorBlockCategory } from "../lib/types";
 import { SPONSORBLOCK_CATEGORIES } from "../lib/types";
-import "./ui/buttons.css";
-import "./ui/eyebrow.css";
-import "./SettingsModal.css";
+import { cn } from "../lib/cn";
+import { BTN_GHOST, BTN_PRIMARY, EYEBROW } from "./ui/styles";
+
+const FOCUS_RING =
+  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]";
+const BUTTON = cn(
+  "cursor-pointer rounded-lg border border-border bg-transparent px-[0.95rem] py-[0.72rem] text-inherit",
+  "transition-[background-color,border-color,transform] duration-120 ease-out motion-reduce:transition-none",
+  "enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-55",
+  FOCUS_RING,
+);
+const CONTROL = cn(
+  "w-full min-w-0 rounded-lg border border-border bg-input px-[0.85rem] py-[0.72rem] text-inherit",
+  "aria-invalid:border-danger",
+  "focus:outline-2 focus:outline-offset-1 focus:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]",
+);
+const CHECKBOX = cn("size-4", FOCUS_RING);
+/** Two-column grids collapse to one below 720px; rows separate with hairlines
+    rather than card borders, matching the flat look of the original CSS. */
+const S = {
+  shell: cn(
+    "grid max-h-[min(92vh,980px)] w-[min(1120px,100%)] grid-cols-[270px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-panel",
+    "shadow-[0_20px_70px_rgb(0_0_0/0.3),0_4px_18px_rgb(0_0_0/0.14)]",
+    "max-[960px]:max-h-[94vh] max-[960px]:grid-cols-1 max-[720px]:rounded-[18px]",
+  ),
+  sidebar:
+    "flex flex-col gap-[1.15rem] border-r border-border p-5 bg-[color-mix(in_srgb,var(--panel)_94%,var(--bg))] " +
+    "max-[960px]:border-r-0 max-[960px]:border-b max-[960px]:pb-4 max-[720px]:px-4",
+  sidebarHead: "grid gap-[0.45rem]",
+  eyebrow: cn(EYEBROW, "text-[0.72rem] tracking-[0.12em]"),
+  sectionNav:
+    "grid gap-[0.2rem] max-[960px]:grid-cols-3 max-[720px]:grid-cols-1",
+  sectionLink:
+    "grid w-full cursor-pointer gap-[0.15rem] rounded-lg px-3 py-[0.72rem] text-left text-inherit " +
+    "transition-colors duration-120 motion-reduce:transition-none hover:bg-accent/12 " +
+    "[&>span]:font-bold [&>small]:text-muted " +
+    FOCUS_RING,
+  sectionLinkActive: "bg-accent/12 [&>span]:text-accent",
+  modal: "flex min-h-0 flex-col bg-panel",
+  modalHeader:
+    "flex items-center justify-between gap-4 border-b border-border px-[1.3rem] py-[1.05rem] max-[720px]:px-4",
+  content:
+    "grid min-h-0 flex-1 gap-[1.2rem] overflow-auto px-[1.3rem] py-[1.1rem] max-[720px]:px-4",
+  sectionCard:
+    "grid gap-4 border-b border-border pb-[1.2rem] last:border-b-0 last:pb-0",
+  cardHead: "flex items-start justify-between gap-4",
+  presetsHead: "max-[720px]:flex-col max-[720px]:items-stretch",
+  hint: "m-0 leading-[1.45] text-muted",
+  badge:
+    "inline-flex items-center justify-center rounded-full bg-hover/60 px-[0.65rem] py-[0.3rem] text-[0.75rem] font-bold whitespace-nowrap text-muted",
+  dependencyRow:
+    "grid gap-[0.9rem] [&+&]:border-t [&+&]:border-border [&+&]:pt-[1.1rem]",
+  dependencyRowHead: "flex items-center justify-between gap-4",
+  dependencyRowName: "font-bold",
+  dependencyGuidance:
+    "grid gap-[0.35rem] border-t border-border py-[0.85rem] [&>p]:m-0 [&>p]:leading-[1.45] [&>p]:text-muted [&>code]:text-danger",
+  infoPanel: "grid grid-cols-2 gap-3 max-[720px]:grid-cols-1",
+  stat: "grid gap-[0.35rem] border-t border-border py-[0.7rem] [&>span]:text-[0.82rem] [&>span]:text-muted",
+  statFull: "col-span-full",
+  row: "flex items-center gap-3 max-[720px]:flex-col max-[720px]:items-stretch",
+  fieldGrid: "grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1",
+  field: "grid gap-[0.35rem] [&>span]:font-semibold [&>small]:m-0 [&>small]:leading-[1.45] [&>small]:text-muted",
+  span2: "col-span-full",
+  toggle:
+    "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border py-[0.9rem] [&>span]:font-semibold",
+  err: "m-0 border-t border-edge-danger py-3 text-danger",
+  callout: "border-t border-border py-[0.85rem] leading-[1.45] text-muted",
+  code: "text-[0.84rem] [overflow-wrap:anywhere]",
+  presets: "grid gap-[0.9rem]",
+  presetCard: "overflow-hidden border-t border-border",
+  presetHead:
+    "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.85rem] py-[0.95rem] max-[720px]:grid-cols-[auto_minmax(0,1fr)]",
+  presetHeading: "grid min-w-0 gap-[0.35rem]",
+  presetName: "!border-transparent !bg-transparent !px-0 text-base font-bold",
+  summary: "truncate text-[0.86rem] text-muted",
+  presetBody: "grid gap-4 pb-4",
+  subCard: "grid gap-[0.85rem] border-t border-border pt-4",
+  subsectionGrid: "grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1",
+  chips: "flex flex-wrap gap-[0.6rem]",
+  chip: "rounded-full px-[0.8rem] py-2 capitalize",
+  chipOn: "!border-edge-accent-strong !bg-accent/14 !text-accent",
+  checkGrid: "grid grid-cols-3 gap-[0.6rem] max-[720px]:grid-cols-1",
+  check: "flex min-h-[46px] items-center gap-[0.55rem] py-[0.65rem]",
+  iconButton: "inline-grid size-10 flex-none place-items-center !p-0",
+  del: "max-[720px]:col-start-2 max-[720px]:-mt-[2.7rem] max-[720px]:justify-self-end",
+  footer:
+    "flex items-center justify-between gap-4 border-t border-border px-[1.3rem] py-[1.05rem] " +
+    "bg-[color-mix(in_srgb,var(--panel)_96%,var(--bg))] max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:px-4",
+  // Preflight strips heading size/weight; these restore the UA hierarchy.
+  h2: "text-[1.5em] font-bold",
+  h3: "text-[1.17em] font-bold",
+  h4: "text-[1em] font-bold",
+  h5: "text-[0.83em] font-bold",
+  dirty: "font-bold text-accent",
+} as const;
+const DEPENDENCY_BADGE: Record<string, string> = {
+  ready: "!bg-ok/12 !text-ok",
+  missing: "!bg-warn/12 !text-warn",
+  checking: "!bg-warn/12 !text-warn",
+  error: "!bg-danger/12 !text-danger",
+};
 
 interface Props {
   onClose: () => void;
@@ -244,21 +342,21 @@ export default function SettingsModal({ onClose }: Props) {
       dialogRef={dialogRef}
       onClose={onClose}
       labelledBy="settings-title"
-      className="modal-shell"
-      backdropClassName="settings-backdrop"
+      className={S.shell}
+      backdropClassName="max-[720px]:p-2"
     >
-      <aside className="sidebar">
-        <div className="sidebar-head">
-          <p className="eyebrow ui-eyebrow">Workspace</p>
-          <h2 id="settings-title">Settings</h2>
+      <aside className={S.sidebar}>
+        <div className={S.sidebarHead}>
+          <p className={S.eyebrow}>Workspace</p>
+          <h2 id="settings-title" className={S.h2}>Settings</h2>
         </div>
 
-        <nav className="section-nav" aria-label="Settings sections">
+        <nav className={S.sectionNav} aria-label="Settings sections">
           {SECTION_META.map((section) => (
             <button
               key={section.id}
               type="button"
-              className={`section-link${activeSection === section.id ? " active" : ""}`}
+              className={cn(S.sectionLink, activeSection === section.id && S.sectionLinkActive)}
               aria-current={activeSection === section.id ? "page" : undefined}
               onClick={() => setActiveSection(section.id)}
             >
@@ -269,11 +367,11 @@ export default function SettingsModal({ onClose }: Props) {
         </nav>
       </aside>
 
-      <div className="modal">
-        <header className="modal-header">
+      <div className={S.modal}>
+        <header className={S.modalHeader}>
           <div>
-            <p className="eyebrow ui-eyebrow">Preferences</p>
-            <h3>
+            <p className={S.eyebrow}>Preferences</p>
+            <h3 className={S.h3}>
               {
                 SECTION_META.find((section) => section.id === activeSection)
                   ?.title
@@ -281,7 +379,7 @@ export default function SettingsModal({ onClose }: Props) {
             </h3>
           </div>
           <button
-            className="close"
+            className={cn(BUTTON, S.iconButton, "rounded-full")}
             type="button"
             onClick={onClose}
             aria-label="Close settings"
@@ -290,43 +388,44 @@ export default function SettingsModal({ onClose }: Props) {
           </button>
         </header>
 
-        <div className="content">
+        <div className={S.content}>
           {activeSection === "general" && (
             <>
-              <section className="section-card">
-                <div className="card-head">
-                  <h4>Dependencies</h4>
+              <section className={S.sectionCard}>
+                <div className={S.cardHead}>
+                  <h4 className={S.h4}>Dependencies</h4>
                 </div>
 
-                <div className="dependency-row">
-                  <div className="dependency-row-head">
-                    <span className="dependency-row-name">yt-dlp</span>
-                    {info && <span className="badge">{info.source}</span>}
+                <div className={S.dependencyRow}>
+                  <div className={S.dependencyRowHead}>
+                    <span className={S.dependencyRowName}>yt-dlp</span>
+                    {info && <span className={S.badge}>{info.source}</span>}
                   </div>
 
                   {info && (
-                    <div className="info-panel">
-                      <div className="stat">
+                    <div className={S.infoPanel}>
+                      <div className={S.stat}>
                         <span>Current</span>
                         <strong>{info.version}</strong>
                       </div>
-                      <div className="stat">
+                      <div className={S.stat}>
                         <span>Latest</span>
                         <strong>{$ytdlpStatus.latestKnown ?? "Unknown"}</strong>
                       </div>
-                      <div className="stat full">
+                      <div className={cn(S.stat, S.statFull)}>
                         <span>Binary path</span>
-                        <code>{info.path}</code>
+                        <code className={S.code}>{info.path}</code>
                       </div>
                     </div>
                   )}
 
                   {$ytdlpStatus.error && (
-                    <p className="err">{$ytdlpStatus.error}</p>
+                    <p className={S.err}>{$ytdlpStatus.error}</p>
                   )}
 
-                  <div className="button-row">
+                  <div className={S.row}>
                     <button
+                      className={BUTTON}
                       type="button"
                       onClick={checkUpdate}
                       disabled={busy || $ytdlpStatus.phase === "updating"}
@@ -335,7 +434,7 @@ export default function SettingsModal({ onClose }: Props) {
                     </button>
                     <button
                       type="button"
-                      className="primary btn-primary"
+                      className={cn(BUTTON, BTN_PRIMARY)}
                       onClick={installUpdate}
                       disabled={!canInstall}
                     >
@@ -343,12 +442,13 @@ export default function SettingsModal({ onClose }: Props) {
                     </button>
                   </div>
 
-                  <div className="field-grid">
-                    <label className="field span-2">
+                  <div className={S.fieldGrid}>
+                    <label className={cn(S.field, S.span2)}>
                       <span>Custom binary path</span>
                       <small>{customPathLabel}</small>
-                      <div className="path-row">
+                      <div className={S.row}>
                         <input
+                          className={CONTROL}
                           type="text"
                           placeholder="Leave empty to use the managed or system binary"
                           value={local.customYtdlpPath ?? ""}
@@ -365,9 +465,10 @@ export default function SettingsModal({ onClose }: Props) {
                       </div>
                     </label>
 
-                    <label className="toggle">
+                    <label className={S.toggle}>
                       <span>Auto-update on launch</span>
                       <input
+                        className={CHECKBOX}
                         type="checkbox"
                         checked={local.autoUpdateYtdlp}
                         onChange={(e) =>
@@ -381,41 +482,42 @@ export default function SettingsModal({ onClose }: Props) {
                   </div>
                 </div>
 
-                <div className="dependency-row">
-                  <div className="dependency-row-head">
-                    <span className="dependency-row-name">FFmpeg</span>
-                    <span className={`badge dependency-${$ffmpegHealth.status}`}>
+                <div className={S.dependencyRow}>
+                  <div className={S.dependencyRowHead}>
+                    <span className={S.dependencyRowName}>FFmpeg</span>
+                    <span className={cn(S.badge, DEPENDENCY_BADGE[$ffmpegHealth.status])}>
                       {$ffmpegHealth.status}
                     </span>
                   </div>
 
                   {$ffmpegHealth.status === "ready" ? (
-                    <div className="info-panel">
-                      <div className="stat full">
+                    <div className={S.infoPanel}>
+                      <div className={cn(S.stat, S.statFull)}>
                         <span>Detected version</span>
                         <strong>{$ffmpegHealth.version ?? "FFmpeg"}</strong>
                       </div>
                       {$ffmpegHealth.path && (
-                        <div className="stat full">
+                        <div className={cn(S.stat, S.statFull)}>
                           <span>Binary path</span>
-                          <code>{$ffmpegHealth.path}</code>
+                          <code className={S.code}>{$ffmpegHealth.path}</code>
                         </div>
                       )}
                     </div>
                   ) : (
-                    <div className="dependency-guidance" role="status">
+                    <div className={S.dependencyGuidance} role="status">
                       <strong>{$ffmpegHealth.message}</strong>
                       {$ffmpegHealth.installationGuidance && (
                         <p>{$ffmpegHealth.installationGuidance}</p>
                       )}
                       {$ffmpegHealth.error && $ffmpegHealth.status === "error" && (
-                        <code>{$ffmpegHealth.error}</code>
+                        <code className={S.code}>{$ffmpegHealth.error}</code>
                       )}
                     </div>
                   )}
 
-                  <div className="button-row">
+                  <div className={S.row}>
                     <button
+                      className={BUTTON}
                       type="button"
                       onClick={() => void refreshDependencyHealth()}
                       disabled={$ffmpegHealth.status === "checking"}
@@ -426,16 +528,17 @@ export default function SettingsModal({ onClose }: Props) {
                 </div>
               </section>
 
-              <section className="section-card">
-                <div className="card-head">
-                  <h4>Preferences</h4>
+              <section className={S.sectionCard}>
+                <div className={S.cardHead}>
+                  <h4 className={S.h4}>Preferences</h4>
                 </div>
 
-                <div className="field-grid">
-                  <label className="field span-2">
+                <div className={S.fieldGrid}>
+                  <label className={cn(S.field, S.span2)}>
                     <span>Default output directory</span>
-                    <div className="path-row">
+                    <div className={S.row}>
                       <input
+                        className={CONTROL}
                         type="text"
                         value={local.outputDir}
                         onChange={(e) =>
@@ -451,12 +554,13 @@ export default function SettingsModal({ onClose }: Props) {
                     </div>
                   </label>
 
-                  <label className="field">
+                  <label className={S.field}>
                     <span>Max concurrent downloads</span>
                     <small id="max-concurrent-help">
                       Enter a whole number from 1 to 8.
                     </small>
                     <input
+                      className={CONTROL}
                       type="number"
                       aria-describedby="max-concurrent-help"
                       min={1}
@@ -472,9 +576,10 @@ export default function SettingsModal({ onClose }: Props) {
                     />
                   </label>
 
-                  <label className="field">
+                  <label className={S.field}>
                     <span>Cookies from browser</span>
                     <select
+                      className={CONTROL}
                       value={local.cookiesFromBrowser ?? ""}
                       onChange={(e) =>
                         setLocal((prev) => ({
@@ -492,9 +597,10 @@ export default function SettingsModal({ onClose }: Props) {
                     </select>
                   </label>
 
-                  <label className="field">
+                  <label className={S.field}>
                     <span>Download history retention</span>
                     <select
+                      className={CONTROL}
                       value={local.historyRetentionDays}
                       onChange={(event) =>
                         setLocal((prev) => ({
@@ -512,7 +618,7 @@ export default function SettingsModal({ onClose }: Props) {
                   </label>
                 </div>
 
-                <label className="toggle archive-toggle">
+                <label className={cn(S.toggle, 'mt-[0.1rem]')}>
                   <div>
                     <span>Download archive</span>
                     <small>
@@ -520,6 +626,7 @@ export default function SettingsModal({ onClose }: Props) {
                     </small>
                   </div>
                   <input
+                    className={CHECKBOX}
                     type="checkbox"
                     checked={local.useDownloadArchive}
                     onChange={(e) =>
@@ -531,9 +638,10 @@ export default function SettingsModal({ onClose }: Props) {
                   />
                 </label>
 
-                <label className="toggle">
+                <label className={S.toggle}>
                   <span>Download notifications</span>
                   <input
+                    className={CHECKBOX}
                     type="checkbox"
                     checked={local.desktopNotifications}
                     onChange={(e) =>
@@ -545,7 +653,7 @@ export default function SettingsModal({ onClose }: Props) {
                   />
                 </label>
 
-                <label className="toggle">
+                <label className={S.toggle}>
                   <div>
                     <span>Detect copied URLs</span>
                     <small>
@@ -553,6 +661,7 @@ export default function SettingsModal({ onClose }: Props) {
                     </small>
                   </div>
                   <input
+                    className={CHECKBOX}
                     type="checkbox"
                     checked={local.detectClipboardUrls}
                     onChange={(e) =>
@@ -564,7 +673,7 @@ export default function SettingsModal({ onClose }: Props) {
                   />
                 </label>
 
-                <div className="callout">
+                <div className={S.callout}>
                   Active downloads already keep running in the system tray when the
                   main window is closed.
                 </div>
@@ -573,10 +682,10 @@ export default function SettingsModal({ onClose }: Props) {
           )}
 
           {activeSection === "network" && (
-            <section className="section-card">
-              <div className="card-head">
+            <section className={S.sectionCard}>
+              <div className={S.cardHead}>
                 <div>
-                  <h4>Network behavior</h4>
+                  <h4 className={S.h4}>Network behavior</h4>
                   <p>
                     Tune yt-dlp for slower links, flaky sites, or proxy
                     routing.
@@ -584,11 +693,12 @@ export default function SettingsModal({ onClose }: Props) {
                 </div>
               </div>
 
-              <div className="field-grid">
-                <label className="field">
+              <div className={S.fieldGrid}>
+                <label className={S.field}>
                   <span>Rate limit</span>
                   <small>Example: `5M`. Leave empty for unlimited speed.</small>
                   <input
+                    className={CONTROL}
                     type="text"
                     placeholder="e.g. 5M"
                     value={local.rateLimit}
@@ -601,12 +711,13 @@ export default function SettingsModal({ onClose }: Props) {
                   />
                 </label>
 
-                <label className="field">
+                <label className={S.field}>
                   <span>Retries</span>
                   <small id="retries-help">
                     Applies to item and fragment retries. Enter 0 to 100.
                   </small>
                   <input
+                    className={CONTROL}
                     type="number"
                     aria-describedby="retries-help"
                     min={0}
@@ -619,12 +730,13 @@ export default function SettingsModal({ onClose }: Props) {
                   />
                 </label>
 
-                <label className="field">
+                <label className={S.field}>
                   <span>Concurrent fragments</span>
                   <small id="fragments-help">
                     Parallel chunks inside one job. Enter a whole number from 1 to 16.
                   </small>
                   <input
+                    className={CONTROL}
                     type="number"
                     aria-describedby="fragments-help"
                     min={1}
@@ -640,12 +752,13 @@ export default function SettingsModal({ onClose }: Props) {
                   />
                 </label>
 
-                <label className="field">
+                <label className={S.field}>
                   <span>Proxy</span>
                   <small>
                     Supports `http://`, `https://`, and `socks5://` endpoints.
                   </small>
                   <input
+                    className={CONTROL}
                     type="text"
                     placeholder="socks5://127.0.0.1:1080"
                     value={local.proxy}
@@ -659,7 +772,7 @@ export default function SettingsModal({ onClose }: Props) {
                 </label>
               </div>
 
-              <div className="callout">
+              <div className={S.callout}>
                 These map to yt-dlp flags such as `--limit-rate`, `--retries`,
                 `--fragment-retries`, `-N`, and `--proxy`.
               </div>
@@ -667,42 +780,42 @@ export default function SettingsModal({ onClose }: Props) {
           )}
 
           {activeSection === "presets" && (
-            <section className="section-card">
-              <div className="card-head presets-head">
+            <section className={S.sectionCard}>
+              <div className={cn(S.cardHead, S.presetsHead)}>
                 <div>
-                  <h4>Download presets</h4>
+                  <h4 className={S.h4}>Download presets</h4>
                   <p>
                     Build reusable format, subtitle, SponsorBlock, and
                     post-processing combinations.
                   </p>
                 </div>
-                <button type="button" className="primary btn-primary" onClick={addPreset}>
+                <button type="button" className={cn(BUTTON, BTN_PRIMARY)} onClick={addPreset}>
                   Add preset
                 </button>
               </div>
 
-              <div className="presets-meta">
-                <span className="badge">
+              <div className={cn(S.row, "flex-wrap")}>
+                <span className={S.badge}>
                   {presetCount} preset{presetCount === 1 ? "" : "s"}
                 </span>
-                <span className="hint">
+                <span className={S.hint}>
                   Collapsed presets show a compact summary so you can scan
                   faster.
                 </span>
               </div>
 
-              <div className="presets">
+              <div className={S.presets}>
                 {localPresets.map((p, i) => {
                   const isOpen = expandedPresets.has(p.id);
                   return (
                     <article
                       key={p.id}
-                      className={`preset-card${isOpen ? " open" : ""}`}
+                      className={cn(S.presetCard, isOpen && "border-[color-mix(in_srgb,var(--accent)_36%,var(--border))]")}
                     >
-                      <div className="preset-head">
+                      <div className={S.presetHead}>
                         <button
                           type="button"
-                          className="caret"
+                          className={cn(BUTTON, S.iconButton)}
                           onClick={() => togglePreset(p.id)}
                           aria-expanded={isOpen}
                           aria-label={
@@ -712,9 +825,9 @@ export default function SettingsModal({ onClose }: Props) {
                         >
                           {isOpen ? "▾" : "▸"}
                         </button>
-                        <div className="preset-heading">
+                        <div className={S.presetHeading}>
                           <input
-                            className="name"
+                            className={S.presetName}
                             placeholder="Preset name"
                             value={p.name}
                             onChange={(e) => {
@@ -725,12 +838,12 @@ export default function SettingsModal({ onClose }: Props) {
                               }));
                             }}
                           />
-                          <span className="summary" title={presetSummary(p)}>
+                          <span className={S.summary} title={presetSummary(p)}>
                             {presetSummary(p)}
                           </span>
                         </div>
                         <button
-                          className="del"
+                          className={cn(BUTTON, S.iconButton, S.del)}
                           type="button"
                           onClick={() => removePreset(i)}
                           aria-label={`Delete preset: ${p.name}`}
@@ -740,12 +853,13 @@ export default function SettingsModal({ onClose }: Props) {
                       </div>
 
                       {isOpen && (
-                        <div className="preset-body" id={`preset-${p.id}-body`}>
-                          <div className="field-grid">
-                            <label className="field">
+                        <div className={S.presetBody} id={`preset-${p.id}-body`}>
+                          <div className={S.fieldGrid}>
+                            <label className={S.field}>
                               <span>Format selector</span>
                               <small>The value passed to `-f`.</small>
                               <input
+                                className={CONTROL}
                                 placeholder="bv*+ba/b"
                                 value={p.format}
                                 onChange={(e) => {
@@ -758,10 +872,11 @@ export default function SettingsModal({ onClose }: Props) {
                               />
                             </label>
 
-                            <label className="field">
+                            <label className={S.field}>
                               <span>Output template</span>
                               <small>The value passed to `-o`.</small>
                               <input
+                                className={CONTROL}
                                 placeholder="%(title)s [%(id)s].%(ext)s"
                                 value={p.outputTemplate ?? ""}
                                 onChange={(e) => {
@@ -774,13 +889,14 @@ export default function SettingsModal({ onClose }: Props) {
                               />
                             </label>
 
-                            <label className="field span-2">
+                            <label className={cn(S.field, S.span2)}>
                               <span>Extra arguments</span>
                               <small>
                                 Whitespace-separated yt-dlp flags for
                                 advanced cases.
                               </small>
                               <input
+                                className={CONTROL}
                                 placeholder="--merge-output-format mp4"
                                 defaultValue={p.extraArgs.join(" ")}
                                 onChange={(e) => {
@@ -796,12 +912,13 @@ export default function SettingsModal({ onClose }: Props) {
                             </label>
                           </div>
 
-                          <div className="subsection-grid">
-                            <div className="sub-card">
-                              <h5>Subtitles</h5>
-                              <label className="field">
+                          <div className={S.subsectionGrid}>
+                            <div className={S.subCard}>
+                              <h5 className={S.h5}>Subtitles</h5>
+                              <label className={S.field}>
                                 <span>Mode</span>
                                 <select
+                                  className={CONTROL}
                                   value={p.subtitles.mode}
                                   onChange={(e) => {
                                     const value = e.currentTarget
@@ -826,9 +943,10 @@ export default function SettingsModal({ onClose }: Props) {
                                   </option>
                                 </select>
                               </label>
-                              <label className="field">
+                              <label className={S.field}>
                                 <span>Languages</span>
                                 <input
+                                  className={CONTROL}
                                   type="text"
                                   placeholder="en,en.*"
                                   value={p.subtitles.langs}
@@ -847,11 +965,12 @@ export default function SettingsModal({ onClose }: Props) {
                               </label>
                             </div>
 
-                            <div className="sub-card">
-                              <h5>SponsorBlock</h5>
-                              <label className="field">
+                            <div className={S.subCard}>
+                              <h5 className={S.h5}>SponsorBlock</h5>
+                              <label className={S.field}>
                                 <span>Action</span>
                                 <select
+                                  className={CONTROL}
                                   value={p.sponsorblock.action}
                                   onChange={(e) => {
                                     const value = e.currentTarget
@@ -874,16 +993,16 @@ export default function SettingsModal({ onClose }: Props) {
                               </label>
 
                               {p.sponsorblock.action !== "none" && (
-                                <div className="sb-cats">
+                                <div className={S.chips}>
                                   {SPONSORBLOCK_CATEGORIES.map((c) => (
                                     <button
                                       key={c}
                                       type="button"
-                                      className={`sb-chip${
-                                        p.sponsorblock.categories.includes(c)
-                                          ? " on"
-                                          : ""
-                                      }`}
+                                      className={cn(
+                                        BUTTON,
+                                        S.chip,
+                                        p.sponsorblock.categories.includes(c) && S.chipOn,
+                                      )}
                                       aria-pressed={p.sponsorblock.categories.includes(c)}
                                       onClick={() => toggleSbCategory(i, c)}
                                     >
@@ -895,18 +1014,19 @@ export default function SettingsModal({ onClose }: Props) {
                             </div>
                           </div>
 
-                          <div className="sub-card pp-card">
-                            <div className="pp-head">
+                          <div className={cn(S.subCard, "gap-4")}>
+                            <div className={cn(S.cardHead, S.presetsHead)}>
                               <div>
-                                <h5>Post-processing</h5>
+                                <h5 className={S.h5}>Post-processing</h5>
                                 <p>
                                   Choose what metadata and sidecar files the
                                   preset should produce.
                                 </p>
                               </div>
-                              <label className="field recode-field">
+                              <label className={cn(S.field, 'max-w-[220px]')}>
                                 <span>Recode video</span>
                                 <select
+                                  className={CONTROL}
                                   value={p.postprocessing.recodeVideo ?? ""}
                                   onChange={(e) => {
                                     const value = e.currentTarget.value;
@@ -929,7 +1049,7 @@ export default function SettingsModal({ onClose }: Props) {
                               </label>
                             </div>
 
-                            <div className="check-grid">
+                            <div className={S.checkGrid}>
                               {(
                                 [
                                   ["embedMetadata", "Embed metadata"],
@@ -940,8 +1060,9 @@ export default function SettingsModal({ onClose }: Props) {
                                   ["splitChapters", "Split by chapters"],
                                 ] as const
                               ).map(([key, label]) => (
-                                <label key={key} className="pp-check">
+                                <label key={key} className={S.check}>
                                   <input
+                                    className={CHECKBOX}
                                     type="checkbox"
                                     checked={p.postprocessing[key]}
                                     onChange={(e) => {
@@ -971,23 +1092,23 @@ export default function SettingsModal({ onClose }: Props) {
           )}
         </div>
 
-        <footer className="footer">
-          <div className="footer-copy">
+        <footer className={S.footer}>
+          <div className="min-w-0">
             {!settingsValid ? (
-              <span className="err">Check the highlighted numeric limits.</span>
+              <span className={S.err}>Check the highlighted numeric limits.</span>
             ) : hasChanges ? (
-              <span className="dirty">Unsaved changes</span>
+              <span className={S.dirty}>Unsaved changes</span>
             ) : (
-              <span className="hint">Everything is saved.</span>
+              <span className={S.hint}>Everything is saved.</span>
             )}
           </div>
-          <div className="footer-actions">
-            <button type="button" className="ghost btn-ghost" onClick={onClose}>
+          <div className={S.row}>
+            <button type="button" className={cn(BUTTON, BTN_GHOST)} onClick={onClose}>
               Cancel
             </button>
             <button
               type="button"
-              className="primary btn-primary"
+              className={cn(BUTTON, BTN_PRIMARY)}
               onClick={save}
               disabled={!hasChanges || !settingsValid}
             >

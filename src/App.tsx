@@ -25,7 +25,73 @@ import {
 } from "./lib/stores";
 import { errorMessage } from "./lib/format";
 import type { ExtractionResult, Job, JobState, ProbeResult } from "./lib/types";
-import "./App.css";
+import { cn } from "./lib/cn";
+
+/** Page gutter shared by the view nav and the main scroll area. */
+const CENTERED = "mx-auto w-full max-w-[900px]";
+const A = {
+  topbar:
+    "flex h-[38px] items-center justify-between border-b border-border bg-panel py-2 pr-2 pl-4 select-none app-drag " +
+    "[&_button]:app-no-drag [&_input]:app-no-drag [&_select]:app-no-drag [&_a]:app-no-drag",
+  brand: "flex items-center gap-2 text-base font-bold",
+  logo: "inline-flex size-5 shrink-0 [&>svg]:block [&>svg]:size-full [&>svg]:rounded-[5px]",
+  status: "flex items-center gap-3 text-[0.85rem] text-muted",
+  icon: "relative cursor-pointer rounded-md px-2 py-[0.3rem] text-[1.1rem] text-inherit hover:bg-hover",
+  statusDot:
+    "absolute top-0.5 right-0.5 size-[7px] rounded-full border-[1.5px] border-panel",
+  windowControls: "ml-1 flex app-no-drag",
+  wc: "inline-flex h-[30px] w-[38px] cursor-pointer items-center justify-center rounded-md p-0 text-muted hover:bg-hover hover:text-inherit",
+  wcClose: "hover:!bg-[#e54848] hover:!text-white",
+  viewNav: cn(CENTERED, "flex gap-1 border-b border-border px-4 pt-2"),
+  viewTab:
+    "-mb-px inline-flex cursor-pointer items-center gap-[0.45rem] rounded-t-md border-b-2 border-transparent px-4 py-[0.6rem] text-[0.9rem] font-medium text-muted hover:text-inherit",
+  viewTabActive: "border-b-accent text-accent",
+  tabIcon: "text-base opacity-85",
+  badge:
+    "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[9px] bg-hover px-1.5 text-[0.7rem] font-bold text-muted",
+  badgeActive: "!bg-accent !text-accent-contrast",
+  main: cn(CENTERED, "min-h-0 flex-1 overflow-y-auto p-5"),
+  /** Inline notices: startup error (danger), clipboard hint (accent), recovery (warn). */
+  notice:
+    "flex items-center justify-between gap-4 rounded-lg px-[0.85rem] py-3 max-sm:flex-col max-sm:items-stretch",
+  noticeDanger: "mb-4 border border-edge-danger bg-danger/8",
+  noticeAccent:
+    "mb-[0.8rem] border border-[color-mix(in_srgb,var(--accent)_42%,var(--border))] bg-accent/8 py-[0.7rem]",
+  noticeWarn: "my-3 border border-edge-warn bg-warn/9",
+  noticeBody: "grid min-w-0 gap-[0.2rem]",
+  noticeMuted: "truncate text-[0.8rem] text-muted",
+  gotoQueue:
+    "mt-4 inline-block cursor-pointer rounded-lg border border-edge-accent bg-accent/14 px-[0.9rem] py-2 text-[0.85rem] font-medium text-accent hover:bg-accent/22",
+  queueHead:
+    "mb-2 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-[0.65rem]",
+  tabs: "flex flex-wrap gap-1",
+  filterTab:
+    "cursor-pointer rounded-lg px-[0.65rem] py-[0.35rem] text-[0.9rem] text-muted",
+  filterTabActive: "bg-accent/12 text-accent",
+  queueActions: "flex flex-[1_1_220px] flex-wrap items-center justify-end gap-[0.35rem]",
+  clear:
+    "min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-inherit",
+  clearDanger: "hover:text-danger",
+  search:
+    "my-3 grid min-h-10 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.55rem] rounded-lg border border-border bg-input px-[0.7rem] text-muted focus-within:border-accent " +
+    "[&_input]:min-w-0 [&_input]:border-0 [&_input]:bg-transparent [&_input]:text-text [&_input]:outline-0 " +
+    "[&_button]:cursor-pointer [&_button]:border-0 [&_button]:bg-transparent [&_button]:text-[0.78rem] [&_button]:text-muted [&_button:hover]:text-accent",
+  reorderHint: "mt-[-0.25rem] mb-[0.7rem] text-[0.75rem] text-muted",
+  actionError: "my-3 text-[0.82rem] text-danger",
+  empty: "border-y border-border px-4 py-12 text-center text-muted",
+  /** The list's own bottom border stands in for the last row's. */
+  list: "flex flex-col border-y border-border [&>*:last-child>div]:border-b-0",
+  historyDay:
+    "sticky top-0 z-1 m-0 border-b border-border py-[0.55rem] text-[0.72rem] tracking-[0.08em] text-muted uppercase backdrop-blur-[8px] bg-[color-mix(in_srgb,var(--bg)_94%,transparent)]",
+  jobShell: "min-w-0",
+  jobShellDraggable: "cursor-grab hover:bg-accent/4 active:cursor-grabbing",
+} as const;
+const CLIPBOARD_BTN =
+  "min-h-8 cursor-pointer rounded-md border border-border bg-panel px-[0.65rem] py-[0.35rem] text-[0.78rem] text-inherit";
+const YTDLP_DOT: Record<string, string> = {
+  updating: "bg-accent",
+  error: "bg-danger",
+};
 
 const PROBE_KEY = "fetchlane-active-probe";
 const VIEW_KEY = "fetchlane-view";
@@ -376,10 +442,10 @@ export default function App() {
             : "Up to date";
 
   return (
-    <div className="app">
-      <header className={`topbar${isMac ? " mac" : ""}`}>
-        <div className="brand">
-          <span className="logo" aria-hidden="true">
+    <div className={"flex h-screen flex-col overflow-hidden"}>
+      <header className={cn(A.topbar, isMac && "pl-[84px]")}>
+        <div className={A.brand}>
+          <span className={A.logo} aria-hidden="true">
             <svg viewBox="0 0 512 512" focusable="false">
               <rect width="512" height="512" rx="112" fill="url(#fetchlane-logo-bg)" />
               <rect x="216" y="96" width="80" height="200" rx="20" fill="url(#fetchlane-logo-arrow)" />
@@ -399,28 +465,28 @@ export default function App() {
           </span>
           <span>Fetchlane</span>
         </div>
-        <div className="status">
+        <div className={A.status}>
           <OutputDirMenu />
           <button
-            className="icon"
+            className={A.icon}
             onClick={() => setShowSettings(true)}
             title={ytdlpTone === "ready" ? "Settings" : `Settings — ${ytdlpHint}`}
             aria-label="Open settings"
           >
             <Icon name="settings" size={17} />
             {ytdlpTone !== "ready" && (
-              <span className={`icon-status-dot ${ytdlpTone}`} aria-hidden="true" />
+              <span className={cn(A.statusDot, YTDLP_DOT[ytdlpTone] ?? "bg-warn")} aria-hidden="true" />
             )}
           </button>
           {!isMac && (
-            <div className="window-controls">
-              <button className="wc" onClick={() => void api.windowMinimize()} title="Minimize" aria-label="Minimize">
+            <div className={A.windowControls}>
+              <button className={A.wc} onClick={() => void api.windowMinimize()} title="Minimize" aria-label="Minimize">
                 <Icon name="window-minimize" size={10} />
               </button>
-              <button className="wc" onClick={() => void api.windowToggleMaximize()} title={isMaximized ? "Restore" : "Maximize"} aria-label={isMaximized ? "Restore" : "Maximize"}>
+              <button className={A.wc} onClick={() => void api.windowToggleMaximize()} title={isMaximized ? "Restore" : "Maximize"} aria-label={isMaximized ? "Restore" : "Maximize"}>
                 <Icon name={isMaximized ? "window-restore" : "window-maximize"} size={10} />
               </button>
-              <button className="wc close" onClick={() => void api.windowClose()} title="Close" aria-label="Close">
+              <button className={cn(A.wc, A.wcClose)} onClick={() => void api.windowClose()} title="Close" aria-label="Close">
                 <Icon name="window-close" size={10} />
               </button>
             </div>
@@ -428,42 +494,46 @@ export default function App() {
         </div>
       </header>
 
-      <nav className="view-nav" aria-label="Primary views">
+      <nav className={A.viewNav} aria-label="Primary views">
         <button
-          className={`view-tab${view === "download" ? " active" : ""}`}
+          className={cn(A.viewTab, view === "download" && A.viewTabActive)}
           onClick={() => setView("download")}
           aria-current={view === "download" ? "page" : undefined}
         >
-          <span className="tab-icon" aria-hidden="true">⬇</span> Download
+          <span className={A.tabIcon} aria-hidden="true">⬇</span> Download
         </button>
         <button
-          className={`view-tab${view === "queue" ? " active" : ""}`}
+          className={cn(A.viewTab, view === "queue" && A.viewTabActive)}
           onClick={() => setView("queue")}
           aria-current={view === "queue" ? "page" : undefined}
         >
-          <span className="tab-icon" aria-hidden="true">≡</span> Queue
+          <span className={A.tabIcon} aria-hidden="true">≡</span> Queue
           {counts.active > 0 && (
-            <span className="badge active-badge">{counts.active}</span>
+            <span className={cn(A.badge, A.badgeActive)}>{counts.active}</span>
           )}
         </button>
         <button
-          className={`view-tab${view === "history" ? " active" : ""}`}
+          className={cn(A.viewTab, view === "history" && A.viewTabActive)}
           onClick={() => setView("history")}
           aria-current={view === "history" ? "page" : undefined}
         >
-          <span className="tab-icon" aria-hidden="true">◷</span> History
-          {counts.done > 0 && <span className="badge">{counts.done}</span>}
+          <span className={A.tabIcon} aria-hidden="true">◷</span> History
+          {counts.done > 0 && <span className={A.badge}>{counts.done}</span>}
         </button>
       </nav>
 
-      <main>
+      <main className={A.main}>
         {startupError && (
-          <div className="startup-error" role="alert">
-            <div>
+          <div className={cn(A.notice, A.noticeDanger)} role="alert">
+            <div className={A.noticeBody}>
               <strong>Fetchlane could not finish starting.</strong>
-              <span>{startupError}</span>
+              <span className="text-[0.8rem] text-muted">{startupError}</span>
             </div>
-            <button type="button" onClick={() => window.location.reload()}>
+            <button
+              className="flex-none cursor-pointer rounded-[7px] border border-danger bg-panel px-3 py-[0.45rem] text-danger"
+              type="button"
+              onClick={() => window.location.reload()}
+            >
               Reload app
             </button>
           </div>
@@ -476,14 +546,21 @@ export default function App() {
               onRefresh={() => void refreshDependencyHealth()}
             />
             {clipboardSuggestion && (
-              <div className="clipboard-suggestion" role="status">
-                <div>
-                  <strong>Use copied URL?</strong>
-                  <span title={clipboardSuggestion}>{clipboardSuggestion}</span>
+              <div className={cn(A.notice, A.noticeAccent)} role="status">
+                <div className={A.noticeBody}>
+                  <strong className="text-[0.85rem]">Use copied URL?</strong>
+                  <span className="truncate text-[0.78rem] text-muted" title={clipboardSuggestion}>
+                    {clipboardSuggestion}
+                  </span>
                 </div>
-                <div className="clipboard-actions">
-                  <button onClick={dismissClipboardSuggestion}>Dismiss</button>
-                  <button className="accept" onClick={useClipboardSuggestion}>
+                <div className={"flex flex-none gap-[0.35rem] max-sm:justify-end"}>
+                  <button className={CLIPBOARD_BTN} onClick={dismissClipboardSuggestion}>
+                    Dismiss
+                  </button>
+                  <button
+                    className={cn(CLIPBOARD_BTN, "!border-accent !bg-accent !text-accent-contrast")}
+                    onClick={useClipboardSuggestion}
+                  >
                     Use URL
                   </button>
                 </div>
@@ -502,44 +579,44 @@ export default function App() {
               />
             )}
             {counts.active > 0 && (
-              <button className="goto-queue" onClick={() => setView("queue")}>
+              <button className={A.gotoQueue} onClick={() => setView("queue")}>
                 {counts.active} active download{counts.active === 1 ? "" : "s"} — view queue →
               </button>
             )}
           </>
         ) : (
-          <section className="queue">
-            <div className="queue-head">
-              <div className="tabs">
+          <section className={"mt-0"}>
+            <div className={A.queueHead}>
+              <div className={A.tabs}>
                 {view === "queue" ? (
                   <>
-                    <button className={queueFilter === "all" ? "active" : ""} aria-pressed={queueFilter === "all"} onClick={() => setQueueFilter("all")}>All ({counts.active})</button>
-                    <button className={queueFilter === "running" ? "active" : ""} aria-pressed={queueFilter === "running"} onClick={() => setQueueFilter("running")}>Running ({counts.running})</button>
-                    <button className={queueFilter === "queued" ? "active" : ""} aria-pressed={queueFilter === "queued"} onClick={() => setQueueFilter("queued")}>Queued ({counts.queued})</button>
-                    <button className={queueFilter === "paused" ? "active" : ""} aria-pressed={queueFilter === "paused"} onClick={() => setQueueFilter("paused")}>Paused ({counts.paused})</button>
+                    <button className={cn(A.filterTab, queueFilter === "all" && A.filterTabActive)} aria-pressed={queueFilter === "all"} onClick={() => setQueueFilter("all")}>All ({counts.active})</button>
+                    <button className={cn(A.filterTab, queueFilter === "running" && A.filterTabActive)} aria-pressed={queueFilter === "running"} onClick={() => setQueueFilter("running")}>Running ({counts.running})</button>
+                    <button className={cn(A.filterTab, queueFilter === "queued" && A.filterTabActive)} aria-pressed={queueFilter === "queued"} onClick={() => setQueueFilter("queued")}>Queued ({counts.queued})</button>
+                    <button className={cn(A.filterTab, queueFilter === "paused" && A.filterTabActive)} aria-pressed={queueFilter === "paused"} onClick={() => setQueueFilter("paused")}>Paused ({counts.paused})</button>
                   </>
                 ) : (
                   <>
-                    <button className={historyFilter === "all" ? "active" : ""} aria-pressed={historyFilter === "all"} onClick={() => setHistoryFilter("all")}>All ({counts.done})</button>
-                    <button className={historyFilter === "completed" ? "active" : ""} aria-pressed={historyFilter === "completed"} onClick={() => setHistoryFilter("completed")}>Completed ({counts.completed})</button>
-                    <button className={historyFilter === "failed" ? "active" : ""} aria-pressed={historyFilter === "failed"} onClick={() => setHistoryFilter("failed")}>Failed ({counts.failed})</button>
-                    <button className={historyFilter === "cancelled" ? "active" : ""} aria-pressed={historyFilter === "cancelled"} onClick={() => setHistoryFilter("cancelled")}>Cancelled ({counts.cancelled})</button>
+                    <button className={cn(A.filterTab, historyFilter === "all" && A.filterTabActive)} aria-pressed={historyFilter === "all"} onClick={() => setHistoryFilter("all")}>All ({counts.done})</button>
+                    <button className={cn(A.filterTab, historyFilter === "completed" && A.filterTabActive)} aria-pressed={historyFilter === "completed"} onClick={() => setHistoryFilter("completed")}>Completed ({counts.completed})</button>
+                    <button className={cn(A.filterTab, historyFilter === "failed" && A.filterTabActive)} aria-pressed={historyFilter === "failed"} onClick={() => setHistoryFilter("failed")}>Failed ({counts.failed})</button>
+                    <button className={cn(A.filterTab, historyFilter === "cancelled" && A.filterTabActive)} aria-pressed={historyFilter === "cancelled"} onClick={() => setHistoryFilter("cancelled")}>Cancelled ({counts.cancelled})</button>
                   </>
                 )}
               </div>
-              <div className="queue-actions">
+              <div className={A.queueActions}>
                 {view === "queue" ? (
                   <>
-                    {counts.pausable > 0 && <button className="clear" onClick={() => void api.pauseAll()}>Pause all</button>}
-                    {counts.paused > 0 && <button className="clear" onClick={resumePaused}>Resume paused</button>}
+                    {counts.pausable > 0 && <button className={A.clear} onClick={() => void api.pauseAll()}>Pause all</button>}
+                    {counts.paused > 0 && <button className={A.clear} onClick={resumePaused}>Resume paused</button>}
                   </>
                 ) : (
-                  counts.done > 0 && <button className="clear danger" onClick={() => void clearHistory()}>Clear history</button>
+                  counts.done > 0 && <button className={cn(A.clear, A.clearDanger)} onClick={() => void clearHistory()}>Clear history</button>
                 )}
               </div>
             </div>
             {(view === "queue" ? activeJobs.length : historyJobs.length) > 0 && (
-              <div className="queue-search">
+              <div className={A.search}>
                 <span aria-hidden="true">⌕</span>
                 <input
                   type="search"
@@ -555,7 +632,7 @@ export default function App() {
               </div>
             )}
             {view === "queue" && counts.queued > 1 && (
-              <p className="queue-reorder-hint">
+              <p className={A.reorderHint}>
                 Drag queued downloads to reorder them, or use their move buttons.
               </p>
             )}
@@ -563,28 +640,33 @@ export default function App() {
               {reorderAnnouncement}
             </p>
             {queueActionError && (
-              <p className="queue-action-error" role="alert">{queueActionError}</p>
+              <p className={A.actionError} role="alert">{queueActionError}</p>
             )}
             {view === "queue" && counts.recovered > 0 && (
-              <div className="recovery-notice" role="status">
-                <div>
-                  <strong>{counts.recovered} interrupted download{counts.recovered === 1 ? "" : "s"} recovered</strong>
-                  <span>Partial files are preserved and yt-dlp will continue them when resumed.</span>
+              <div className={cn(A.notice, A.noticeWarn)} role="status">
+                <div className={A.noticeBody}>
+                  <strong className="text-[0.86rem]">{counts.recovered} interrupted download{counts.recovered === 1 ? "" : "s"} recovered</strong>
+                  <span className={A.noticeMuted}>Partial files are preserved and yt-dlp will continue them when resumed.</span>
                 </div>
-                <button onClick={resumePaused}>Resume recovered</button>
+                <button
+                  className="min-h-[34px] flex-none cursor-pointer rounded-[7px] border border-edge-warn bg-panel px-3 py-[0.4rem] text-[0.8rem] font-[650] text-inherit hover:bg-hover"
+                  onClick={resumePaused}
+                >
+                  Resume recovered
+                </button>
               </div>
             )}
             {filtered.length === 0 ? (
-              <div className="empty">
+              <div className={A.empty}>
                 {view === "history" ? (
                   historyJobs.length === 0 ? "Finished downloads will appear here." : "No history matches these filters."
                 ) : activeJobs.length === 0 ? (
-                  <>No active downloads. Switch to <button className="link" onClick={() => setView("download")}>Download</button> to add one.</>
+                  <>No active downloads. Switch to <button className={"cursor-pointer border-none bg-none p-0 text-accent underline"} onClick={() => setView("download")}>Download</button> to add one.</>
                 ) : "No downloads match these filters."
                 }
               </div>
             ) : (
-              <div className="list">
+              <div className={A.list}>
                 {filtered.map((job, index) => {
                   const queuedIndex = queuedIds.indexOf(job.id);
                   const canDrag =
@@ -598,10 +680,14 @@ export default function App() {
                   return (
                     <Fragment key={job.id}>
                       {showDay && (
-                        <h3 className="history-day">{historyDayLabel(job)}</h3>
+                        <h3 className={A.historyDay}>{historyDayLabel(job)}</h3>
                       )}
                       <div
-                        className={`queue-job-shell${canDrag ? " reorderable" : ""}${draggingJobId === job.id ? " dragging" : ""}`}
+                        className={cn(
+                          A.jobShell,
+                          canDrag && A.jobShellDraggable,
+                          draggingJobId === job.id && "opacity-45",
+                        )}
                         draggable={canDrag}
                         onDragStart={(event) => {
                           if (!canDrag) return;

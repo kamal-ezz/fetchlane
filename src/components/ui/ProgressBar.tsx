@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import "./progress-bar.css";
+import { cn } from "../../lib/cn";
 
 export interface ProgressBarProps {
   percent: number | null;
@@ -8,7 +8,11 @@ export interface ProgressBarProps {
   label: string;
   valueText?: string;
   showValueRange?: boolean;
+  /** Utilities for the track: height, background, radius. */
   className?: string;
+  /** Utilities for the fill. Callers restyle the fill through this instead of
+      reaching into the bar with a descendant selector. */
+  fillClassName?: string;
   fillStyle?: CSSProperties;
 }
 
@@ -19,13 +23,12 @@ export default function ProgressBar({
   valueText,
   showValueRange = false,
   className,
+  fillClassName,
   fillStyle,
 }: ProgressBarProps) {
   return (
     <div
-      className={["ui-progress-bar", indeterminate ? "indeterminate" : "", className]
-        .filter(Boolean)
-        .join(" ")}
+      className={cn("relative overflow-hidden", className)}
       role="progressbar"
       aria-valuemin={showValueRange ? 0 : undefined}
       aria-valuemax={showValueRange ? 100 : undefined}
@@ -34,8 +37,13 @@ export default function ProgressBar({
       aria-valuetext={valueText}
     >
       <div
-        className="ui-progress-bar-fill"
-        style={{ width: indeterminate ? "100%" : `${percent ?? 0}%`, ...fillStyle }}
+        className={cn(
+          "h-full transition-[width] duration-200 ease-out",
+          indeterminate &&
+            "w-[40%] animate-progress-slide motion-reduce:w-full motion-reduce:animate-none",
+          fillClassName,
+        )}
+        style={indeterminate ? fillStyle : { width: `${percent ?? 0}%`, ...fillStyle }}
       />
     </div>
   );

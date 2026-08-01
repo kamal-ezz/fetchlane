@@ -1,6 +1,6 @@
 import { useEffect, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useDialogFocus } from "../../lib/use-dialog-focus";
-import "./modal.css";
+import { cn } from "../../lib/cn";
 
 export interface ModalProps {
   dialogRef: RefObject<HTMLDivElement | null>;
@@ -10,9 +10,9 @@ export interface ModalProps {
   labelledBy: string;
   describedBy?: string;
   ariaBusy?: boolean;
-  /** The dialog element's own visual class (e.g. "batch-import-dialog"). */
+  /** Utilities for the dialog element itself. */
   className: string;
-  /** Extra class(es) on the backdrop, kept alongside the shared one for scoped CSS. */
+  /** Extra utilities for the backdrop, merged with the shared ones. */
   backdropClassName?: string;
   initialFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
@@ -46,7 +46,10 @@ export default function Modal({
 
   return (
     <div
-      className={["ui-modal-backdrop", backdropClassName].filter(Boolean).join(" ")}
+      className={cn(
+        "fixed inset-0 z-100 grid place-items-center p-5 bg-[rgb(9_12_20_/_0.58)] backdrop-blur-[10px]",
+        backdropClassName,
+      )}
       onClick={closeFromBackdrop}
       role="presentation"
     >

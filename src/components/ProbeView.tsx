@@ -21,7 +21,149 @@ import {
 import { api } from "../lib/api";
 import { presetExtraArgs } from "../lib/preset-args";
 import DestinationPicker from "./DestinationPicker";
-import "./ProbeView.css";
+import { cn } from "../lib/cn";
+
+/** Small select/input used throughout the playlist manager. */
+const SMALL_CONTROL =
+  "min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit";
+const UPPER_LABEL =
+  "text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase";
+const P = {
+  resultHead: "flex min-w-0 items-center gap-[0.9rem] max-[720px]:items-start",
+  thumb: "h-12 w-[84px] shrink-0 rounded-md border border-border object-cover",
+  resultTitle: "min-w-0 flex-1",
+  // Roomy line-height so Arabic diacritics don't clip inside the clamp.
+  h2: "mt-0 mb-[0.3rem] line-clamp-2 text-[1.25rem] leading-[1.4] tracking-normal",
+  h3: "mt-4 mb-2 text-[0.85rem] tracking-[0.05em] text-muted uppercase",
+  sub: "m-0 flex flex-wrap items-center gap-[0.45rem] text-[0.9rem] text-muted [&>span]:before:mr-[0.45rem] [&>span]:before:text-muted/70 [&>span]:before:content-['•']",
+  chips: "mt-[0.65rem] flex flex-wrap gap-[0.4rem]",
+  chip: "rounded-full bg-hover/75 px-[0.55rem] py-[0.18rem] text-[0.74rem] font-[650] text-muted",
+  capability: "mt-4 border-t border-border",
+  statusRow:
+    "flex items-center gap-[0.8rem] border-b border-border py-[0.95rem] max-[720px]:flex-wrap max-[720px]:items-start " +
+    "[&>div]:min-w-0 [&>div]:flex-1 [&_strong]:mb-[0.18rem] [&_strong]:block [&_strong]:text-[0.95rem] " +
+    "[&_p]:m-0 [&_p]:text-[0.84rem] [&_p]:text-muted",
+  dot: "size-[0.62rem] shrink-0 rounded-full",
+  destination:
+    "mt-[0.85rem] flex flex-wrap items-center justify-between gap-[0.6rem] rounded-[10px] border border-border bg-panel px-3 py-[0.6rem]",
+  destinationMain: "flex min-w-0 flex-1 items-center gap-[0.55rem]",
+  destinationLabel: "text-[0.75rem] font-[650] tracking-[0.04em] text-muted uppercase",
+  /** RTL keeps the tail of a long path visible. */
+  destinationPath: "min-w-0 flex-1 truncate text-left text-[0.78rem] text-muted [direction:rtl]",
+  enqueueError:
+    "mt-[0.85rem] mb-0 rounded-lg border border-edge-danger bg-danger/7 px-[0.8rem] py-[0.7rem] text-[0.82rem] text-danger",
+  warnings: "mt-[0.55rem] mb-0 list-disc pl-[1.1rem] text-[0.82rem] text-muted",
+  technical:
+    "pt-3 [&>summary]:cursor-pointer [&>summary]:list-none [&>summary]:text-[0.82rem] [&>summary]:text-muted [&>summary]:select-none " +
+    "[&>summary::-webkit-details-marker]:hidden " +
+    "[&>summary]:before:mr-[0.4rem] [&>summary]:before:inline-block [&>summary]:before:transition-transform [&>summary]:before:duration-120 [&>summary]:before:content-['▸'] " +
+    "open:[&>summary]:before:rotate-90 motion-reduce:[&>summary]:before:transition-none",
+  sources: "mt-[0.7rem] flex flex-col gap-[0.35rem]",
+  sourceRow: "flex flex-wrap items-start gap-[0.55rem]",
+  sourceKind:
+    "rounded-full border border-border px-[0.45rem] py-[0.14rem] text-[0.68rem] font-bold tracking-[0.04em] text-muted uppercase",
+  sourceUrl: "min-w-0 flex-1 text-[0.76rem] text-muted [overflow-wrap:anywhere]",
+  playlistManager: "mt-4 border-t border-border pt-4",
+  playlistToolbar:
+    "flex flex-wrap items-center justify-between gap-4 [&_h3]:m-0 [&>div>p]:mt-[0.2rem] [&>div>p]:mb-0 [&>div>p]:text-[0.82rem] [&>div>p]:text-muted",
+  inlineRow: "flex flex-wrap items-center gap-[0.45rem]",
+  bulkTools:
+    "mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-lg border border-border bg-input/72 p-3 max-sm:items-stretch",
+  bulkGroup: "flex flex-wrap items-end gap-[0.45rem] max-sm:items-stretch",
+  bulkLabel: cn(UPPER_LABEL, "flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]"),
+  smallControl: SMALL_CONTROL,
+  mini:
+    "inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted " +
+    "hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50",
+  miniSolid:
+    "!border-[color-mix(in_srgb,var(--accent)_45%,var(--border))] !bg-[color-mix(in_srgb,var(--accent)_12%,var(--input-bg))] !text-accent",
+  playlistNaming:
+    "mt-3 grid gap-[0.7rem] rounded-lg border border-border bg-input/72 p-3",
+  outputOption:
+    "flex cursor-pointer items-start gap-[0.55rem] text-muted [&>input]:mt-[0.2rem] [&>input]:accent-[var(--accent)] " +
+    "[&>span]:grid [&>span]:gap-[0.12rem] [&_strong]:text-[0.82rem] [&_strong]:text-text [&_small]:text-[0.76rem]",
+  namingFields:
+    "grid grid-cols-2 gap-[0.65rem] max-sm:grid-cols-1 [&>label]:grid [&>label]:gap-[0.3rem] " +
+    "[&>label]:text-[0.72rem] [&>label]:font-[650] [&>label]:tracking-[0.04em] [&>label]:text-muted [&>label]:uppercase",
+  namingInput: cn(SMALL_CONTROL, "min-w-0 w-full normal-case tracking-normal text-text"),
+  namingPreview: "m-0 min-w-0 truncate text-[0.74rem] text-muted [&_code]:text-text",
+  playlistList:
+    "mt-3 max-h-[min(46vh,520px)] overflow-auto rounded-lg border border-border bg-input [scrollbar-gutter:stable]",
+  playlistItem:
+    "grid grid-cols-[48px_minmax(0,1fr)] gap-x-3 gap-y-2 border-b border-border px-3 py-[0.65rem] last:border-b-0 " +
+    "[grid-template-areas:'check_main''thumb_main'] " +
+    "has-[.playlist-thumb]:grid-cols-[48px_84px_minmax(0,1fr)] has-[.playlist-thumb]:[grid-template-areas:'check_thumb_main'] " +
+    "max-sm:!grid-cols-[42px_minmax(0,1fr)] max-sm:![grid-template-areas:'check_main']",
+  playlistCheck:
+    "flex min-h-[34px] items-center gap-[0.45rem] text-[0.78rem] tabular-nums text-muted [grid-area:check]",
+  playlistThumb:
+    "playlist-thumb h-12 w-[84px] rounded-md border border-border object-cover [grid-area:thumb] max-sm:hidden",
+  playlistMain: "min-w-0 [grid-area:main]",
+  playlistTitle: "truncate leading-[1.35] font-[650]",
+  playlistMeta: "mt-[0.2rem] flex flex-wrap gap-2 text-[0.78rem] text-muted",
+  playlistControls:
+    "mt-2 grid max-w-[540px] grid-cols-[minmax(135px,1.2fr)_minmax(88px,0.7fr)_minmax(88px,0.7fr)] items-center gap-[0.45rem] " +
+    "max-sm:max-w-none max-sm:grid-cols-2 " +
+    "[&>select]:w-full [&>select]:min-w-0 max-sm:[&>select:first-child]:col-span-full",
+  customFormat: cn(SMALL_CONTROL, "col-span-2 w-full min-w-0 max-sm:col-span-full"),
+  playlistFooter:
+    "sticky bottom-0 z-2 mt-3 flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-[0.65rem] " +
+    "bg-[color-mix(in_srgb,var(--panel)_94%,transparent)] shadow-[0_-10px_24px_color-mix(in_srgb,#000_12%,transparent)] " +
+    "[&>span]:text-[0.84rem] [&>span]:font-[650] [&>span]:text-muted max-sm:[&>button]:flex-[1_1_140px]",
+  formatsHeader: "mt-2 flex flex-wrap items-center justify-between gap-3 [&_h3]:m-0",
+  filterChips: "flex flex-wrap items-center gap-[0.35rem]",
+  filterChip:
+    "cursor-pointer rounded-full border border-border bg-transparent px-[0.7rem] py-[0.3rem] text-[0.78rem] text-muted " +
+    "transition-all duration-120 motion-reduce:transition-none hover:border-accent hover:text-inherit",
+  filterChipActive: "!border-accent !bg-accent/18 !text-accent font-semibold",
+  formatList:
+    "mt-2 mb-3 flex max-h-[380px] flex-col overflow-y-auto rounded-[10px] border border-border bg-input [scrollbar-gutter:stable] " +
+    "max-sm:max-h-[60vh] max-sm:gap-2 max-sm:border-none max-sm:bg-transparent",
+  empty: "p-6 text-center text-[0.85rem] text-muted",
+  format:
+    "grid grid-cols-[1.25rem_5.5rem_minmax(0,1fr)_auto] items-center gap-[0.85rem] border-b border-border border-l-3 border-l-transparent px-[0.85rem] py-[0.65rem] text-[0.85rem] last:border-b-0 " +
+    "max-sm:grid-cols-[1.25rem_1fr_auto] max-sm:gap-x-3 max-sm:gap-y-[0.4rem] max-sm:rounded-[10px] max-sm:border max-sm:border-border max-sm:border-l-3 max-sm:bg-input max-sm:px-[0.85rem] max-sm:py-3 " +
+    "max-sm:[grid-template-areas:'radio_quality_size''radio_type_type'] " +
+    "[&>input]:m-0 [&>input]:accent-[var(--accent)] max-sm:[&>input]:[grid-area:radio] max-sm:[&>input]:self-center",
+  formatRow: "cursor-pointer hover:bg-hover",
+  formatSelected: "!bg-accent/16 !border-l-accent",
+  formatHeader:
+    "sticky top-0 z-1 cursor-default bg-panel py-[0.6rem] text-[0.7rem] tracking-[0.05em] text-muted uppercase max-sm:hidden",
+  // Inherits the header row's uppercase and tracking rather than resetting them.
+  sortBtn:
+    "inline-flex cursor-pointer items-center gap-[0.3em] border-none bg-transparent p-0 text-left text-inherit [letter-spacing:inherit] [text-transform:inherit] hover:text-accent",
+  sortBtnActive: "text-accent",
+  sortBtnRight: "justify-end text-right",
+  sortArrow: "text-[0.85em] opacity-70",
+  quality: "flex flex-col leading-[1.15] max-sm:flex-row max-sm:items-baseline max-sm:gap-2 max-sm:[grid-area:quality]",
+  qualityLabel: "text-base font-bold tracking-[-0.01em] max-sm:text-[1.05rem]",
+  qualityDim: "text-[0.7rem] tabular-nums text-muted",
+  type: "flex min-w-0 flex-wrap items-baseline gap-[0.35rem] max-sm:[grid-area:type]",
+  typeContainer: "text-[0.8rem] font-semibold tracking-[0.02em]",
+  typeCodecs: "truncate text-[0.78rem] text-muted",
+  badgeRecommended:
+    "inline-block rounded-full border border-accent/55 bg-accent/10 px-[0.45rem] py-[0.12rem] text-[0.66rem] font-[650] tracking-[0.02em] whitespace-nowrap text-accent",
+  size: "text-right text-[0.85rem] tabular-nums whitespace-nowrap text-muted max-sm:self-center max-sm:font-semibold max-sm:!text-inherit max-sm:[grid-area:size]",
+  formatFooter:
+    "flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch",
+  formatChoice: "truncate text-[0.84rem] text-muted",
+  technicalSummary: "mt-[0.55rem] mb-0 text-[0.82rem] text-muted",
+  primary:
+    "cursor-pointer rounded-lg bg-accent px-[1.2rem] py-[0.6rem] font-semibold text-accent-contrast disabled:cursor-not-allowed disabled:opacity-50",
+  ghost:
+    "cursor-pointer rounded-lg border border-border bg-transparent px-[0.8rem] py-[0.4rem] text-muted",
+} as const;
+/** Capability severity → dot colour and halo. */
+const STATUS_DOT: Record<string, string> = {
+  supported: "bg-ok shadow-[0_0_0_3px_color-mix(in_srgb,var(--ok)_14%,transparent)]",
+  fallback: "bg-warn shadow-[0_0_0_3px_color-mix(in_srgb,var(--warn)_14%,transparent)]",
+  unsupported: "bg-danger shadow-[0_0_0_3px_color-mix(in_srgb,var(--danger)_14%,transparent)]",
+  blocked: "bg-danger shadow-[0_0_0_3px_color-mix(in_srgb,var(--danger)_14%,transparent)]",
+  drm: "bg-danger shadow-[0_0_0_3px_color-mix(in_srgb,var(--danger)_14%,transparent)]",
+  auth: "bg-danger shadow-[0_0_0_3px_color-mix(in_srgb,var(--danger)_14%,transparent)]",
+};
+const STATUS_DOT_DEFAULT =
+  "bg-muted shadow-[0_0_0_3px_color-mix(in_srgb,var(--muted)_12%,transparent)]";
 
 interface Props {
   probe: ExtractionResult;
@@ -788,14 +930,14 @@ export default function ProbeView({ probe, onClear }: Props) {
   }
 
   return (
-    <div className="probe-view probe">
-      <header className="result-head">
+    <div className={"mt-[1.35rem]"}>
+      <header className={P.resultHead}>
         {probeData?.thumbnail && (
-          <img className="thumb" src={probeData.thumbnail} alt="" />
+          <img className={P.thumb} src={probeData.thumbnail} alt="" />
         )}
-        <div className="result-title">
-          <h2 dir="auto">{displayTitle}</h2>
-          <p className="sub">
+        <div className={P.resultTitle}>
+          <h2 className={P.h2} dir="auto">{displayTitle}</h2>
+          <p className={P.sub}>
             {displaySubline ? <bdi>{displaySubline}</bdi> : null}
             {probeData?.kind === "playlist" ? (
               <>
@@ -809,26 +951,26 @@ export default function ProbeView({ probe, onClear }: Props) {
             )}
           </p>
           {sourceChips.length > 0 && (
-            <div className="inline-chips" aria-label="Detected stream summary">
+            <div className={P.chips} aria-label="Detected stream summary">
               {sourceChips.map((chip) => (
-                <span key={chip}>{chip}</span>
+                <span key={chip} className={P.chip}>{chip}</span>
               ))}
             </div>
           )}
         </div>
-        <button className="ghost" onClick={onClear}>
+        <button className={P.ghost} onClick={onClear}>
           Cancel
         </button>
       </header>
 
       {(!canDownload || technicalWarnings.length > 0 || hasResolvedSources) && (
-        <section className="capability" aria-label="Probe result">
+        <section className={P.capability} aria-label="Probe result">
           {/* "Ready to download" adds nothing — the format list below says it.
               Surface the status only when something needs the user's attention. */}
           {!canDownload && (
-            <div className="status-row">
+            <div className={P.statusRow}>
               <span
-                className={`status-dot ${probe.capability.kind}`}
+                className={cn(P.dot, STATUS_DOT[probe.capability.kind] ?? STATUS_DOT_DEFAULT)}
                 aria-hidden="true"
               ></span>
               <div>
@@ -843,7 +985,7 @@ export default function ProbeView({ probe, onClear }: Props) {
 
           {(technicalWarnings.length > 0 || hasResolvedSources) && (
             <details
-              className="technical"
+              className={P.technical}
               open={showTechnical}
               onToggle={(event) =>
                 setShowTechnical(
@@ -855,23 +997,23 @@ export default function ProbeView({ probe, onClear }: Props) {
                 {isNativeExtraction ? "Technical details" : "How this was found"}
               </summary>
               {canDownload && resolvedSourceSummary && (
-                <p className="technical-summary">
+                <p className={P.technicalSummary}>
                   {resolvedSourceSummary} Resolved via {backendLabel()}.
                 </p>
               )}
               {technicalWarnings.length > 0 && (
-                <ul className="warnings">
+                <ul className={P.warnings}>
                   {technicalWarnings.map((warning) => (
                     <li key={warning}>{warning}</li>
                   ))}
                 </ul>
               )}
               {probe.sources.length > 0 && (
-                <div className="sources">
+                <div className={P.sources}>
                   {probe.sources.map((source, index) => (
-                    <div className="source-row" key={`${source.url}-${index}`}>
-                      <span className="source-kind">{source.kind}</span>
-                      <span className="source-url">
+                    <div className={P.sourceRow} key={`${source.url}-${index}`}>
+                      <span className={P.sourceKind}>{source.kind}</span>
+                      <span className={P.sourceUrl}>
                         {displaySourceLabel(source.url)}
                       </span>
                     </div>
@@ -884,23 +1026,23 @@ export default function ProbeView({ probe, onClear }: Props) {
       )}
 
       {canDownload && (
-        <section className="destination" aria-label="Download location">
-          <div className="destination-main">
-            <span className="destination-label">Save to</span>
+        <section className={P.destination} aria-label="Download location">
+          <div className={P.destinationMain}>
+            <span className={P.destinationLabel}>Save to</span>
             <DestinationPicker
               value={outputDir}
               onChange={setOutputDirOverride}
               ariaLabel="Folder for this download"
             />
-            <span className="destination-path" title={outputDir}>
+            <span className={P.destinationPath} title={outputDir}>
               {outputDir}
             </span>
           </div>
-          <div className="destination-actions">
+          <div className={"flex gap-[0.4rem]"}>
             {isCustomOutputDir && (
               <button
                 type="button"
-                className="mini"
+                className={P.mini}
                 onClick={() => void setDefaultOutputDir(outputDir)}
               >
                 Make default
@@ -908,7 +1050,7 @@ export default function ProbeView({ probe, onClear }: Props) {
             )}
             <button
               type="button"
-              className="mini"
+              className={P.mini}
               disabled={!outputDir}
               onClick={() => void api.openPath(outputDir)}
             >
@@ -919,29 +1061,29 @@ export default function ProbeView({ probe, onClear }: Props) {
       )}
 
       {enqueueError && (
-        <p className="enqueue-error" role="alert">{enqueueError}</p>
+        <p className={P.enqueueError} role="alert">{enqueueError}</p>
       )}
 
       {probeData?.kind === "playlist" && (
-        <section className="playlist-manager">
-          <div className="playlist-toolbar">
+        <section className={P.playlistManager}>
+          <div className={P.playlistToolbar}>
             <div>
-              <h3>Playlist items</h3>
+              <h3 className={P.h3}>Playlist items</h3>
               <p>
                 {selectedPlaylistCount} of {probeData.entries.length} selected
               </p>
             </div>
-            <div className="playlist-actions">
+            <div className={P.inlineRow}>
               <button
                 type="button"
-                className="mini"
+                className={P.mini}
                 onClick={() => setAllPlaylistSelected(true)}
               >
                 Select all
               </button>
               <button
                 type="button"
-                className="mini"
+                className={P.mini}
                 onClick={() => setAllPlaylistSelected(false)}
               >
                 Clear
@@ -949,11 +1091,12 @@ export default function ProbeView({ probe, onClear }: Props) {
             </div>
           </div>
 
-          <div className="bulk-tools">
-            <div className="bulk-group">
-              <label>
+          <div className={P.bulkTools}>
+            <div className={P.bulkGroup}>
+              <label className={P.bulkLabel}>
                 Quality
                 <select
+                  className={P.smallControl}
                   value={bulkQuality}
                   disabled={isAudioPlaylistType(bulkType)}
                   onChange={(event) =>
@@ -969,9 +1112,10 @@ export default function ProbeView({ probe, onClear }: Props) {
                   ))}
                 </select>
               </label>
-              <label>
+              <label className={P.bulkLabel}>
                 Type
                 <select
+                  className={P.smallControl}
                   value={bulkType}
                   onChange={(event) =>
                     setBulkType(event.currentTarget.value as PlaylistType)
@@ -986,16 +1130,17 @@ export default function ProbeView({ probe, onClear }: Props) {
               </label>
               <button
                 type="button"
-                className="mini solid"
+                className={cn(P.mini, P.miniSolid)}
                 onClick={applyBulkPlaylistRule}
               >
                 Apply to selected
               </button>
             </div>
-            <div className="bulk-group">
-              <label>
+            <div className={P.bulkGroup}>
+              <label className={P.bulkLabel}>
                 Preset
                 <select
+                  className={P.smallControl}
                   value={bulkPresetId}
                   onChange={(event) =>
                     setBulkPresetId(event.currentTarget.value)
@@ -1011,7 +1156,7 @@ export default function ProbeView({ probe, onClear }: Props) {
               </label>
               <button
                 type="button"
-                className="mini solid"
+                className={cn(P.mini, P.miniSolid)}
                 onClick={applyBulkPlaylistPreset}
                 disabled={!bulkPresetId}
               >
@@ -1020,8 +1165,8 @@ export default function ProbeView({ probe, onClear }: Props) {
             </div>
           </div>
 
-          <div className="playlist-naming">
-            <label className="playlist-output-option">
+          <div className={P.playlistNaming}>
+            <label className={P.outputOption}>
               <input
                 type="checkbox"
                 checked={playlistSubfolder}
@@ -1034,11 +1179,12 @@ export default function ProbeView({ probe, onClear }: Props) {
                 <small>Keep this collection together inside the output directory.</small>
               </span>
             </label>
-            <div className="playlist-naming-fields">
+            <div className={P.namingFields}>
               {playlistSubfolder && (
                 <label>
                   Folder name
                   <input
+                    className={P.namingInput}
                     dir="auto"
                     value={playlistFolderName}
                     onChange={(event) =>
@@ -1051,6 +1197,7 @@ export default function ProbeView({ probe, onClear }: Props) {
               <label>
                 File template
                 <input
+                  className={P.namingInput}
                   value={playlistFileTemplate}
                   onChange={(event) =>
                     setPlaylistFileTemplate(event.currentTarget.value)
@@ -1059,20 +1206,20 @@ export default function ProbeView({ probe, onClear }: Props) {
                 />
               </label>
             </div>
-            <p className="playlist-naming-preview">
+            <p className={P.namingPreview}>
               Preview: <code>{playlistOutputTemplate(null, 0)}</code>
             </p>
           </div>
 
-          <div className="playlist-list" aria-label="Playlist items">
+          <div className={P.playlistList} aria-label="Playlist items">
             {probeData.entries.map((entry, index) => {
               const choice = choiceAt(index);
               return (
                 <article
-                  className={`playlist-item${choice.selected ? "" : " disabled"}`}
+                  className={cn(P.playlistItem, !choice.selected && "opacity-55")}
                   key={entry.url + index}
                 >
-                  <label className="playlist-check">
+                  <label className={P.playlistCheck}>
                     <input
                       type="checkbox"
                       checked={choice.selected}
@@ -1086,23 +1233,24 @@ export default function ProbeView({ probe, onClear }: Props) {
                   </label>
                   {entry.thumbnail && (
                     <img
-                      className="playlist-thumb"
+                      className={P.playlistThumb}
                       src={entry.thumbnail}
                       alt=""
                     />
                   )}
-                  <div className="playlist-main">
-                    <div className="playlist-title" dir="auto">
+                  <div className={P.playlistMain}>
+                    <div className={P.playlistTitle} dir="auto">
                       {entry.title ?? summarizeUrl(entry.url)}
                     </div>
-                    <div className="playlist-meta">
+                    <div className={P.playlistMeta}>
                       {entry.duration != null && (
                         <span>{formatDuration(entry.duration)}</span>
                       )}
                       {entry.uploader && <span>{entry.uploader}</span>}
                     </div>
-                    <div className="playlist-controls">
+                    <div className={P.playlistControls}>
                       <select
+                        className={P.smallControl}
                         value={choice.mode}
                         onChange={(event) =>
                           updatePlaylistChoice(index, {
@@ -1118,6 +1266,7 @@ export default function ProbeView({ probe, onClear }: Props) {
                       {choice.mode === "rule" ? (
                         <>
                           <select
+                            className={P.smallControl}
                             value={choice.quality}
                             disabled={isAudioPlaylistType(choice.type)}
                             onChange={(event) =>
@@ -1136,6 +1285,7 @@ export default function ProbeView({ probe, onClear }: Props) {
                             )}
                           </select>
                           <select
+                            className={P.smallControl}
                             value={choice.type}
                             onChange={(event) =>
                               updatePlaylistChoice(index, {
@@ -1153,6 +1303,7 @@ export default function ProbeView({ probe, onClear }: Props) {
                         </>
                       ) : choice.mode === "preset" ? (
                         <select
+                          className={P.smallControl}
                           value={choice.presetId}
                           onChange={(event) =>
                             updatePlaylistChoice(index, {
@@ -1169,7 +1320,7 @@ export default function ProbeView({ probe, onClear }: Props) {
                         </select>
                       ) : (
                         <input
-                          className="custom-format"
+                          className={P.customFormat}
                           value={choice.customFormat}
                           placeholder="yt-dlp format, e.g. bv*[height<=720]+ba/b"
                           onInput={(event) =>
@@ -1181,7 +1332,7 @@ export default function ProbeView({ probe, onClear }: Props) {
                       )}
 
                       <DestinationPicker
-                        className="playlist-destination"
+                        className={"min-w-0"}
                         value={choice.outputDir}
                         onChange={(dir) =>
                           updatePlaylistChoice(index, {
@@ -1199,10 +1350,10 @@ export default function ProbeView({ probe, onClear }: Props) {
             })}
           </div>
 
-          <div className="playlist-footer">
+          <div className={P.playlistFooter}>
             <span>{selectedPlaylistCount} selected</span>
             <button
-              className="primary playlist-download"
+              className={cn(P.primary, "self-center")}
               onClick={enqueueSelectedPlaylist}
               disabled={selectedPlaylistCount === 0 || queueing}
             >
@@ -1215,17 +1366,17 @@ export default function ProbeView({ probe, onClear }: Props) {
       {probeData?.kind === "video" &&
         visibleFormats.length > 0 &&
         canDownload && (
-          <section className="formats">
-            <div className="formats-header">
-              <h3>Choose a format</h3>
+          <section className="mt-4">
+            <div className={P.formatsHeader}>
+              <h3 className={P.h3}>Choose a format</h3>
               <div
-                className="filter-chips"
+                className={P.filterChips}
                 role="radiogroup"
                 aria-label="Filter formats"
               >
                 {FORMAT_FILTERS.map((f) => (
                   <button
-                    className={`filter-chip${formatFilter === f.key ? " active" : ""}`}
+                    className={cn(P.filterChip, formatFilter === f.key && P.filterChipActive)}
                     key={f.key}
                     role="radio"
                     aria-checked={formatFilter === f.key}
@@ -1238,35 +1389,35 @@ export default function ProbeView({ probe, onClear }: Props) {
             </div>
 
             <div
-              className="format-list"
+              className={P.formatList}
               role="radiogroup"
               aria-label="Download format"
             >
-              <div className="format header">
+              <div className={cn(P.format, P.formatHeader)}>
                 <span></span>
                 <button
-                  className={`sort-btn${sortCol === "resolution" ? " active" : ""}`}
+                  className={cn(P.sortBtn, sortCol === "resolution" && P.sortBtnActive)}
                   onClick={() => toggleSort("resolution")}
                 >
                   Quality
-                  <span className="sort-arrow">
+                  <span className={P.sortArrow}>
                     {sortCol === "resolution" ? (sortAsc ? "↑" : "↓") : "↕"}
                   </span>
                 </button>
                 <span>Format</span>
                 <button
-                  className={`sort-btn align-right${sortCol === "size" ? " active" : ""}`}
+                  className={cn(P.sortBtn, P.sortBtnRight, sortCol === "size" && P.sortBtnActive)}
                   onClick={() => toggleSort("size")}
                 >
                   Size
-                  <span className="sort-arrow">
+                  <span className={P.sortArrow}>
                     {sortCol === "size" ? (sortAsc ? "↑" : "↓") : "↕"}
                   </span>
                 </button>
               </div>
 
               {!sortedFormats.length && (
-                <div className="empty">
+                <div className={P.empty}>
                   No formats match the current filter.
                 </div>
               )}
@@ -1285,7 +1436,7 @@ export default function ProbeView({ probe, onClear }: Props) {
                   .join(" · ");
                 return (
                   <label
-                    className={`format row${isSel ? " selected" : ""}`}
+                    className={cn(P.format, P.formatRow, isSel && P.formatSelected)}
                     key={f.formatId}
                     title={detail || undefined}
                   >
@@ -1296,29 +1447,29 @@ export default function ProbeView({ probe, onClear }: Props) {
                       checked={isSel}
                       onChange={() => setSelectedFormat(f.formatId)}
                     />
-                    <span className="quality">
-                      <span className="quality-label">{qualityLabel(f)}</span>
-                      {dim && <span className="quality-dim">{dim}</span>}
+                    <span className={P.quality}>
+                      <span className={P.qualityLabel}>{qualityLabel(f)}</span>
+                      {dim && <span className={P.qualityDim}>{dim}</span>}
                     </span>
-                    <span className="type">
-                      <span className="type-container">{t.container}</span>
+                    <span className={P.type}>
+                      <span className={P.typeContainer}>{t.container}</span>
                       {t.codecs && (
-                        <span className="type-codecs">• {t.codecs}</span>
+                        <span className={P.typeCodecs}>• {t.codecs}</span>
                       )}
                       {f.formatId === recommendedId && (
-                        <span className="badge badge-recommended">
+                        <span className={P.badgeRecommended}>
                           Recommended
                         </span>
                       )}
                     </span>
-                    <span className="size">{formatBytes(bestSize(f))}</span>
+                    <span className={P.size}>{formatBytes(bestSize(f))}</span>
                   </label>
                 );
               })}
             </div>
 
-            <div className="format-footer">
-              <span className="format-choice">
+            <div className={P.formatFooter}>
+              <span className={P.formatChoice}>
                 {(() => {
                   const chosen = sortedFormats.find(
                     (f) => f.formatId === activeFormat,
@@ -1332,7 +1483,7 @@ export default function ProbeView({ probe, onClear }: Props) {
                 })()}
               </span>
               <button
-                className="primary"
+                className={P.primary}
                 onClick={enqueueWithFormat}
                 disabled={!activeFormat || queueing}
               >
@@ -1345,16 +1496,16 @@ export default function ProbeView({ probe, onClear }: Props) {
       {probeData?.kind === "video" &&
         visibleFormats.length === 0 &&
         canDownload && (
-          <section className="formats">
-            <div className="formats-header">
-              <h3>Single stream</h3>
+          <section className="mt-4">
+            <div className={P.formatsHeader}>
+              <h3 className={P.h3}>Single stream</h3>
             </div>
-            <div className="format-footer">
-              <span className="format-choice">
+            <div className={P.formatFooter}>
+              <span className={P.formatChoice}>
                 This site offers one stream — yt-dlp picks the best available.
               </span>
               <button
-                className="primary"
+                className={P.primary}
                 onClick={enqueueDefaultFormat}
                 disabled={queueing}
               >

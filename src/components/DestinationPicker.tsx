@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { api } from "../lib/api";
 import { rememberOutputDir, settings, useStore } from "../lib/stores";
 import { errorMessage, folderLabel } from "../lib/format";
-import "./DestinationPicker.css";
+import { cn } from "../lib/cn";
 
 interface Props {
   /** Absolute folder, or "" when `inheritLabel` is set and the value is inherited. */
@@ -77,8 +77,9 @@ export default function DestinationPicker({
   }
 
   return (
-    <div className={`destination-picker${className ? ` ${className}` : ""}`}>
+    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
       <select
+        className="min-h-[34px] max-w-full overflow-hidden text-ellipsis rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-[0.85rem] text-inherit disabled:opacity-60"
         id={id}
         value={value}
         disabled={disabled}
@@ -101,7 +102,7 @@ export default function DestinationPicker({
         <option value={BROWSE}>Choose folder…</option>
       </select>
       {error && (
-        <small id={errorId} className="destination-picker-error" role="alert">
+        <small id={errorId} className="text-[0.78rem] text-danger" role="alert">
           {error}
         </small>
       )}

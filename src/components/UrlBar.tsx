@@ -7,8 +7,12 @@ import {
 } from "react";
 import { api } from "../lib/api";
 import ProgressBar from "./ui/ProgressBar";
+import { cn } from "../lib/cn";
 import type { ExtractionResult } from "../lib/types";
-import "./UrlBar.css";
+
+/** Shared between the Probe and Batch import buttons; they differ only in colour. */
+const BUTTON_BASE =
+  "cursor-pointer rounded-lg px-[1.2rem] py-[0.6rem] font-semibold disabled:cursor-not-allowed disabled:opacity-50 max-sm:flex-1";
 
 export interface UrlBarProps {
   onProbe: (r: ExtractionResult) => void;
@@ -72,10 +76,11 @@ export function UrlBar({ onProbe, urlRequest, onBatchImport }: UrlBarProps) {
   }
 
   return (
-    <div className="url-bar-root">
-      <div className="url-bar">
-        <div className="input-wrap">
+    <div>
+      <div className="flex items-stretch gap-2 max-sm:flex-wrap">
+        <div className="relative flex-1 max-sm:basis-full">
           <input
+            className="w-full rounded-lg border border-border bg-input px-[0.8rem] py-[0.6rem] text-base text-inherit focus:border-accent focus:outline-none"
             type="text"
             aria-label="Video URL"
             aria-describedby={error ? "url-probe-error" : undefined}
@@ -95,7 +100,11 @@ export function UrlBar({ onProbe, urlRequest, onBatchImport }: UrlBarProps) {
         {onBatchImport && (
           <button
             type="button"
-            className="batch-button"
+            className={cn(
+              BUTTON_BASE,
+              "border border-border bg-panel text-muted",
+              "enabled:hover:border-accent enabled:hover:text-accent",
+            )}
             onClick={onBatchImport}
             disabled={loading}
           >
@@ -103,6 +112,7 @@ export function UrlBar({ onProbe, urlRequest, onBatchImport }: UrlBarProps) {
           </button>
         )}
         <button
+          className={cn(BUTTON_BASE, "bg-accent text-accent-contrast")}
           onClick={() => void probe()}
           disabled={loading || !url.trim()}
         >
@@ -115,10 +125,12 @@ export function UrlBar({ onProbe, urlRequest, onBatchImport }: UrlBarProps) {
           indeterminate
           label="Checking URL"
           valueText="Checking the URL for downloadable media"
+          className="mt-1.5 h-[3px] rounded-sm bg-hover"
+          fillClassName="rounded-sm bg-accent"
         />
       )}
       {error && (
-        <p className="err" id="url-probe-error" role="alert">
+        <p className="mt-2 mb-0 text-[0.9rem] text-danger" id="url-probe-error" role="alert">
           {error}
         </p>
       )}

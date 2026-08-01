@@ -3,7 +3,18 @@ import { api } from "../lib/api";
 import { setDefaultOutputDir, settings, useStore } from "../lib/stores";
 import { errorMessage, folderLabel } from "../lib/format";
 import Icon from "./Icon";
-import "./OutputDirMenu.css";
+import { cn } from "../lib/cn";
+
+const HEADING =
+  "mx-2 mt-[0.35rem] mb-1 text-[0.7rem] font-semibold tracking-[0.06em] text-muted uppercase";
+const OPTION =
+  "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-[0.4rem] text-left text-inherit hover:bg-hover focus-visible:bg-hover";
+const CHECK = "w-[0.9rem] shrink-0 text-[0.8rem] text-accent";
+const LABELS = "flex min-w-0 flex-1 flex-col";
+const LABEL_NAME = "truncate text-[0.85rem] font-semibold";
+/** RTL direction keeps the tail of a long path visible instead of its head. */
+const LABEL_PATH = "truncate text-left text-[0.72rem] text-muted [direction:rtl]";
+const POPOVER_OFFSET = "absolute top-[calc(100%+6px)] right-0 z-30";
 
 /**
  * Topbar chip for the default download folder: opens it, switches to a
@@ -66,9 +77,9 @@ export default function OutputDirMenu() {
   }
 
   return (
-    <div className="output-dir-menu" ref={rootRef}>
+    <div className="relative inline-flex" ref={rootRef}>
       <button
-        className="dir"
+        className="inline-flex max-w-[240px] cursor-pointer items-center gap-[0.4rem] overflow-hidden rounded-md px-[0.55rem] py-[0.3rem] text-[0.85rem] text-muted hover:bg-hover hover:text-inherit"
         ref={triggerRef}
         onClick={() => setOpen((prev) => !prev)}
         title={`Download folder — ${$settings.outputDir}`}
@@ -76,15 +87,21 @@ export default function OutputDirMenu() {
         aria-expanded={open}
       >
         <Icon name="folder" size={14} />
-        <span>{folderLabel($settings.outputDir)}</span>
+        <span className="truncate">{folderLabel($settings.outputDir)}</span>
         <Icon name="chevron-down" size={12} />
       </button>
 
       {open && (
-        <div className="output-dir-popover" role="menu">
-          <p className="output-dir-heading">Download folder</p>
+        <div
+          className={cn(
+            POPOVER_OFFSET,
+            "min-w-[260px] max-w-[360px] rounded-[10px] border border-border bg-panel p-[0.35rem] shadow-[0_12px_30px_rgb(0_0_0/0.18)] app-no-drag",
+          )}
+          role="menu"
+        >
+          <p className={HEADING}>Download folder</p>
           <button
-            className="output-dir-option current"
+            className={OPTION}
             role="menuitem"
             onClick={() => {
               setOpen(false);
@@ -92,31 +109,33 @@ export default function OutputDirMenu() {
             }}
             title={$settings.outputDir}
           >
-            <span className="output-dir-check" aria-hidden="true">
+            <span className={CHECK} aria-hidden="true">
               ✓
             </span>
-            <span className="output-dir-labels">
-              <strong>{folderLabel($settings.outputDir)}</strong>
-              <small>{$settings.outputDir}</small>
+            <span className={LABELS}>
+              <strong className={LABEL_NAME}>
+                {folderLabel($settings.outputDir)}
+              </strong>
+              <small className={LABEL_PATH}>{$settings.outputDir}</small>
             </span>
-            <span className="output-dir-hint">Open</span>
+            <span className="text-[0.72rem] text-muted">Open</span>
           </button>
 
           {recents.length > 0 && (
             <>
-              <p className="output-dir-heading">Recent</p>
+              <p className={HEADING}>Recent</p>
               {recents.map((dir) => (
                 <button
-                  className="output-dir-option"
+                  className={OPTION}
                   role="menuitem"
                   key={dir}
                   onClick={() => void choose(dir)}
                   title={`Use ${dir} for new downloads`}
                 >
-                  <span className="output-dir-check" aria-hidden="true" />
-                  <span className="output-dir-labels">
-                    <strong>{folderLabel(dir)}</strong>
-                    <small>{dir}</small>
+                  <span className={CHECK} aria-hidden="true" />
+                  <span className={LABELS}>
+                    <strong className={LABEL_NAME}>{folderLabel(dir)}</strong>
+                    <small className={LABEL_PATH}>{dir}</small>
                   </span>
                 </button>
               ))}
@@ -124,20 +143,29 @@ export default function OutputDirMenu() {
           )}
 
           <button
-            className="output-dir-option browse"
+            className={cn(
+              OPTION,
+              "mt-1 rounded-t-none border-t border-border pt-2",
+            )}
             role="menuitem"
             onClick={() => void browse()}
           >
-            <span className="output-dir-check" aria-hidden="true" />
-            <span className="output-dir-labels">
-              <strong>Choose folder…</strong>
+            <span className={CHECK} aria-hidden="true" />
+            <span className={LABELS}>
+              <strong className={LABEL_NAME}>Choose folder…</strong>
             </span>
           </button>
         </div>
       )}
 
       {error && (
-        <p className="output-dir-error" role="alert">
+        <p
+          className={cn(
+            POPOVER_OFFSET,
+            "m-0 max-w-[320px] rounded-md border border-border bg-panel px-[0.55rem] py-[0.4rem] text-[0.78rem] text-danger",
+          )}
+          role="alert"
+        >
           {error}
         </p>
       )}

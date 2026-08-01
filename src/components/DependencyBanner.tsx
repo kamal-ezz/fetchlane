@@ -1,11 +1,18 @@
 import type { DependencyHealth } from "../lib/types";
-import "./DependencyBanner.css";
+import { cn } from "../lib/cn";
 
 interface DependencyBannerProps {
   ffmpeg: DependencyHealth;
   onOpenSettings: () => void;
   onRefresh: () => void;
 }
+
+/** `--signal` and `--tint` are set on the root and drive every accented part,
+    so the warn/error switch stays a single decision. */
+const BUTTON =
+  "min-h-8 cursor-pointer rounded-md border border-border bg-panel px-[0.68rem] py-[0.35rem] text-[0.78rem] font-[650] whitespace-nowrap text-inherit " +
+  "enabled:hover:border-[color-mix(in_srgb,var(--signal)_55%,var(--border))] enabled:hover:bg-[color-mix(in_srgb,var(--signal)_8%,var(--panel))] " +
+  "focus-visible:outline-[var(--signal)] disabled:cursor-wait disabled:opacity-62";
 
 export default function DependencyBanner({
   ffmpeg,
@@ -31,31 +38,57 @@ export default function DependencyBanner({
 
   return (
     <section
-      className={`dependency-banner dependency-banner--${status}`}
+      className={cn(
+        isError
+          ? "[--signal:var(--danger)] [--tint:color-mix(in_srgb,var(--danger)_9%,var(--panel))]"
+          : "[--signal:var(--warn)] [--tint:color-mix(in_srgb,var(--warn)_10%,var(--panel))]",
+        "mb-4 grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.8rem]",
+        "rounded-[10px] border border-[color-mix(in_srgb,var(--signal)_48%,var(--border))] bg-[var(--tint)] px-[0.85rem] py-[0.72rem] text-inherit",
+        "max-sm:grid-cols-[auto_minmax(0,1fr)]",
+      )}
       role={isError ? "alert" : "status"}
       aria-live={isError ? "assertive" : "polite"}
       aria-busy={isChecking}
       aria-labelledby="dependency-banner-title"
     >
-      <span className="dependency-banner__signal" aria-hidden="true" />
-      <div className="dependency-banner__body">
-        <div className="dependency-banner__heading">
-          <h2 id="dependency-banner-title">{title}</h2>
-          <span className="dependency-banner__status">{statusLabel}</span>
+      <span
+        className={cn(
+          "mt-[0.38rem] size-[0.58rem] self-start rounded-full bg-[var(--signal)]",
+          "shadow-[0_0_0_4px_color-mix(in_srgb,var(--signal)_13%,transparent)]",
+          isChecking && "animate-signal-pulse motion-reduce:animate-none",
+        )}
+        aria-hidden="true"
+      />
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <h2 id="dependency-banner-title" className="text-[0.9rem] leading-tight">
+            {title}
+          </h2>
+          <span className="text-[0.68rem] leading-none font-[750] tracking-[0.08em] text-[var(--signal)] uppercase">
+            {statusLabel}
+          </span>
         </div>
-        <p>{detail}</p>
-        <p className="dependency-banner__note">
+        <p className="mt-[0.2rem] text-[0.8rem] leading-[1.4] text-muted">{detail}</p>
+        <p className="mt-[0.12rem] text-[0.8rem] leading-[1.4] text-[color-mix(in_srgb,var(--muted)_82%,var(--text))]">
           Basic downloads work without FFmpeg, but merging, conversion, and
           audio extraction may require it.
         </p>
       </div>
-      <div className="dependency-banner__actions">
-        <button type="button" onClick={onRefresh} disabled={isChecking}>
+      <div className="flex shrink-0 items-center gap-[0.35rem] max-sm:col-start-2">
+        <button
+          type="button"
+          className={BUTTON}
+          onClick={onRefresh}
+          disabled={isChecking}
+        >
           Refresh
         </button>
         <button
           type="button"
-          className="dependency-banner__settings"
+          className={cn(
+            BUTTON,
+            "border-[color-mix(in_srgb,var(--signal)_52%,var(--border))] bg-[color-mix(in_srgb,var(--signal)_13%,var(--panel))]",
+          )}
           onClick={onOpenSettings}
         >
           Open settings
