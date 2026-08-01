@@ -52,7 +52,7 @@ export default class AppErrorBoundary extends Component<
     console.error("Fetchlane renderer error:", error, errorInfo);
   }
 
-  private getDiagnostics(): string {
+  private getDiagnostics = (): string => {
     const { error, componentStack } = this.state;
     const errorName = error?.name || "Error";
     const errorMessage = error?.message || "No message provided";
@@ -71,7 +71,7 @@ export default class AppErrorBoundary extends Component<
       "",
       `User agent: ${getUserAgent()}`,
     ].join("\n");
-  }
+  };
 
   private reloadApp = () => {
     if (typeof window !== "undefined") window.location.reload();

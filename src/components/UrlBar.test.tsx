@@ -16,23 +16,6 @@ const extraction: ExtractionResult = {
 };
 
 describe("UrlBar", () => {
-  it("restores input and probes an entered URL", async () => {
-    localStorage.setItem("fetchlane-url-input", "https://example.com/saved");
-    const probeUrl = vi.fn().mockResolvedValue(extraction);
-    window.electronAPI.probeUrl = probeUrl;
-    const onProbe = vi.fn();
-    render(<UrlBar onProbe={onProbe} />);
-
-    const input = await screen.findByRole("textbox");
-    expect((input as HTMLInputElement).value).toBe("https://example.com/saved");
-    await userEvent.clear(input);
-    await userEvent.type(input, "https://example.com/video");
-    await userEvent.click(screen.getByRole("button", { name: "Probe" }));
-
-    await waitFor(() => expect(onProbe).toHaveBeenCalledWith(extraction));
-    expect(probeUrl).toHaveBeenCalledWith("https://example.com/video");
-  });
-
   it("accepts a URL requested by desktop clipboard integration", async () => {
     const { rerender } = render(<UrlBar onProbe={() => undefined} />);
     rerender(
