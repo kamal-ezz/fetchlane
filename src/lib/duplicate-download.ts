@@ -33,8 +33,6 @@ function sameArguments(left: string[], right: string[]): boolean {
   return left.length === right.length && left.every((value, i) => value === right[i]);
 }
 
-/** The output template is deliberately excluded: a renamed copy is still the
- * same source, type, quality, and destination and should prompt again. */
 export function isDuplicateDownload(existing: JobSpec, incoming: JobSpec): boolean {
   return (
     normalizeUrl(existing.url) === normalizeUrl(incoming.url) &&

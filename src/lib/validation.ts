@@ -93,7 +93,6 @@ export const settingsSchema = z.object({
   ]),
 });
 
-/** Boundary validation used by every queue entry, including retries and batch jobs. */
 export const jobSpecSchema = z
   .object({
     url: httpUrlSchema,

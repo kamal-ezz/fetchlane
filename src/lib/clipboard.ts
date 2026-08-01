@@ -21,19 +21,16 @@ function fallbackCopy(text: string): boolean {
     try {
       activeElement?.focus({ preventScroll: true });
     } catch {
-      // Restoring focus is best-effort and should not affect the copy result.
     }
   }
 }
 
-/** Copies text to the clipboard, falling back through Web Clipboard, Electron IPC, then a DOM textarea. */
 export async function copyText(text: string): Promise<boolean> {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
     } catch {
-      // Clipboard permissions can be unavailable in desktop and non-secure contexts.
     }
   }
   if (typeof window !== "undefined" && window.electronAPI?.clipboardWriteText) {
@@ -41,7 +38,6 @@ export async function copyText(text: string): Promise<boolean> {
       await window.electronAPI.clipboardWriteText(text);
       return true;
     } catch {
-      // Fall back to a DOM copy for recovery even if IPC is unavailable.
     }
   }
 

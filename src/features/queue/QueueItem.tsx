@@ -9,16 +9,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 import type { Job, JobState } from "@/lib/types";
 
-/** The action row holds ~15 icon buttons that differ only in their icon, so
-    they're styled from the container rather than repeated on each button. */
 const ACTIONS =
   "[&>button]:inline-flex [&>button]:size-8 [&>button]:cursor-pointer [&>button]:items-center " +
   "[&>button]:justify-center [&>button]:rounded-md [&>button]:text-muted " +
   "[&>button:hover]:bg-hover [&>button:hover]:text-accent";
 const STAGE =
   "rounded-full bg-accent/12 px-[0.45rem] py-[0.05rem] text-[0.75rem] font-semibold text-accent";
-/** Definition list of job settings; the term/value pairs are styled from here
-    so each of the six rows stays a plain <dt>/<dd>. */
 const RECIPE =
   "m-0 grid grid-cols-2 gap-x-4 gap-y-[0.55rem] max-sm:grid-cols-1 " +
   "[&>div]:min-w-0 " +
@@ -75,8 +71,6 @@ export function QueueItem({
     etaSeconds,
   } = job.progress;
 
-  // Every backend progress/state update starts a fresh interpolation window. Updating
-  // now and the anchor together prevents a stale clock from projecting backward.
   useEffect(() => {
     const tickAt = Date.now();
     setClock((previous) => ({

@@ -1,4 +1,8 @@
-import { useSyncExternalStore } from "react";
+import { useStore as useZustandStore } from "zustand";
+import {
+  createStore as createZustandStore,
+  type StoreApi,
+} from "zustand/vanilla";
 import { api, events } from "@/lib/api";
 import {
   copyOutputTemplate,
@@ -15,41 +19,26 @@ import type {
   YtdlpStatus,
 } from "@/lib/types";
 
-export interface Store<T> {
+export interface Store<T> extends StoreApi<T> {
   getSnapshot(): T;
-  subscribe(listener: () => void): () => void;
   set(value: T): void;
   update(fn: (value: T) => T): void;
 }
 
 function createStore<T>(initialValue: T): Store<T> {
-  let value = initialValue;
-  const listeners = new Set<() => void>();
+  const store = createZustandStore<T>()(() => initialValue);
 
-  const getSnapshot = () => value;
-  const subscribe = (listener: () => void) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  };
-  const set = (next: T) => {
-    if (Object.is(value, next)) return;
-    value = next;
-    for (const listener of [...listeners]) listener();
-  };
-  const update = (fn: (value: T) => T) => set(fn(value));
-
-  return { getSnapshot, subscribe, set, update };
+  return Object.assign(store, {
+    getSnapshot: store.getState,
+    set: (value: T) => store.setState(value, true),
+    update: (fn: (value: T) => T) => store.setState(fn, true),
+  });
 }
 
 export function useStore<T>(store: Store<T>): T {
-  return useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-    store.getSnapshot,
-  );
+  return useZustandStore(store);
 }
 
-// ──────────── Platform ────────────
 export const platform = createStore<NodeJS.Platform | null>(null);
 export const ytdlpStatus = createStore<YtdlpStatus>({
   info: null,
@@ -62,7 +51,6 @@ export const ytdlpStatus = createStore<YtdlpStatus>({
   checkedAt: null,
 });
 
-// ──────────── Jobs ────────────
 export const jobs = createStore<Map<string, Job>>(new Map());
 
 let jobsInitPromise: Promise<void> | null = null;
@@ -304,7 +292,6 @@ function addQueuedJob(id: string, spec: JobSpec) {
   });
 }
 
-// ──────────── Persistent settings & presets ────────────
 const SETTINGS_KEY = "fetchlane-settings";
 const PRESETS_KEY = "fetchlane-presets";
 
@@ -439,7 +426,6 @@ export const presets = createStore<Preset[]>(DEFAULT_PRESETS);
 
 export const MAX_RECENT_OUTPUT_DIRS = 6;
 
-/** Most-recent-first list with `dir` promoted to the front and no duplicates. */
 export function withRecentOutputDir(list: string[], dir: string): string[] {
   const trimmed = dir.trim();
   if (!trimmed) return list;
@@ -463,16 +449,11 @@ function sanitizeRecentOutputDirs(value: unknown): string[] {
   return dirs.slice(0, MAX_RECENT_OUTPUT_DIRS);
 }
 
-/**
- * Folder changes only touch the settings blob, so they skip the IPC fan-out
- * that saveSettings does for yt-dlp, queue, and network options.
- */
 async function persistSettings(next: Settings) {
   settings.set(next);
   await api.settingsSave(next);
 }
 
-/** Record a folder as recently used without changing the default. */
 export async function rememberOutputDir(dir: string) {
   const current = settings.getSnapshot();
   const recentOutputDirs = withRecentOutputDir(current.recentOutputDirs, dir);
@@ -482,7 +463,6 @@ export async function rememberOutputDir(dir: string) {
   await persistSettings({ ...current, recentOutputDirs });
 }
 
-/** Change the folder new downloads default to. */
 export async function setDefaultOutputDir(dir: string) {
   const trimmed = dir.trim();
   if (!trimmed) return;
@@ -499,7 +479,6 @@ export async function initSettings() {
 
   let stored = await api.settingsLoad<Settings>();
 
-  // One-time migration from localStorage → SQLite.
   if (!stored) {
     const legacyRaw = localStorage.getItem(SETTINGS_KEY);
     if (legacyRaw) {
@@ -507,7 +486,6 @@ export async function initSettings() {
         stored = JSON.parse(legacyRaw) as Settings;
         await api.settingsSave(stored);
       } catch {
-        /* ignore corrupt legacy value */
       }
       localStorage.removeItem(SETTINGS_KEY);
     }
@@ -545,7 +523,6 @@ export async function initSettings() {
         storedPresets = JSON.parse(legacyPresetsRaw) as Preset[];
         await api.presetsSave(storedPresets);
       } catch {
-        /* ignore */
       }
       localStorage.removeItem(PRESETS_KEY);
     }

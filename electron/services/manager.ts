@@ -49,11 +49,6 @@ export type JobState =
   | "failed"
   | "cancelled";
 
-/**
- * What the running yt-dlp process is currently working on. Absent/null for
- * the first (or only) stream; "audio" once a merged download moves on to its
- * audio stream; "processing" while ffmpeg merges or post-processes.
- */
 export type DownloadStage = "audio" | "processing";
 
 export interface Progress {
@@ -75,9 +70,7 @@ export interface JobSpec {
   extraArgs: string[];
   title: string | null;
   playlistItems: string | null;
-  /** Snapshot/overrides for this job; absent on legacy persisted jobs. */
   networkOptions?: Partial<NetworkOptions> | null;
-  /** Original collection metadata; never used directly as a filesystem path. */
   collection?: CollectionContext | null;
 }
 
@@ -164,12 +157,6 @@ export function newStreamTracker(): StreamProgressTracker {
   return { baseDownloaded: 0, baseTotal: 0, stream: null, stage: null };
 }
 
-/**
- * yt-dlp reports progress per stream, so a merged video+audio download
- * restarts at 0% when the audio stream begins and the bar appears to jump
- * backwards. Fold finished streams into a running base so the job-level
- * progress keeps moving forward across streams.
- */
 export function accumulateProgress(
   tracker: StreamProgressTracker,
   next: Progress,
@@ -183,11 +170,9 @@ export function accumulateProgress(
     tracker.baseDownloaded += prev.downloadedBytes;
     tracker.baseTotal +=
       prev.totalBytes ?? prev.totalBytesEstimate ?? prev.downloadedBytes;
-    // With "<video>+bestaudio" the second stream is the audio track.
     tracker.stage = "audio";
   }
 
-  // Carry the current stream's counters forward when a line omits them.
   const carry = isNewStream ? null : prev;
   const streamDownloaded = next.downloadedBytes ?? carry?.downloadedBytes ?? null;
   const streamTotal = next.totalBytes ?? carry?.totalBytes ?? null;
@@ -227,12 +212,6 @@ export function accumulateProgress(
   };
 }
 
-// yt-dlp emits lines like:
-//   [download] Destination: /path/to/file.mp4
-//   [Merger] Merging formats into "/path/to/file.mp4"
-//   [ExtractAudio] Destination: /path/to/file.mp3
-//   [Fixup...] ...
-// The last one wins so the final merged/extracted file is preferred.
 export function parseOutputPath(line: string): string | null {
   const m =
     /^\[(?:download|ExtractAudio|VideoConvertor)\]\s+Destination:\s+(.+)$/.exec(
@@ -290,10 +269,6 @@ function conciseFailureFallback(line: string | null): string {
   return `${FAILURE_FALLBACK_PREFIX}${shortened}`;
 }
 
-/**
- * Turn yt-dlp's recent stderr into a short message suitable for Job.error.
- * The stderr itself remains in Job.logTail; this helper only returns UI text.
- */
 export function classifyDownloadFailure(
   lastStderrLine: string | null,
   recentStderrLines: readonly string[] = [],
@@ -383,11 +358,6 @@ export function classifyDownloadFailure(
   );
 }
 
-/**
- * Overlay partial network options onto a base set, keeping the base value
- * for any field that is missing or out of range. Used both for applying
- * settings changes and for per-job snapshots over the global options.
- */
 function sanitizeNetworkOptions(
   overrides: Partial<NetworkOptions> | null | undefined,
   base: NetworkOptions,
@@ -510,7 +480,6 @@ export class Manager {
     this.tick();
   }
 
-  /** Start jobs restored from the persisted queue after startup configuration is applied. */
   start(): void {
     this.tick();
   }
@@ -523,11 +492,6 @@ export class Manager {
     return [...this.queue];
   }
 
-  /**
-   * Replace the queued order after validating it is a permutation of the
-   * currently queued jobs. The DB update is transactional, so the returned
-   * order is the same order persisted by the manager.
-   */
   reorderQueue(ids: string[]): string[] {
     if (!Array.isArray(ids)) throw new Error("Queue order must be an array");
     if (ids.some((id) => typeof id !== "string")) {
@@ -554,8 +518,6 @@ export class Manager {
     }
 
     this.queue = [...ids];
-    // The transactional helper already persisted positions; otherwise fall
-    // back to per-job upserts (test doubles and older embedders).
     this.syncQueuePositions(!persistedDb?.setQueueOrder);
     return [...this.queue];
   }
@@ -765,8 +727,6 @@ export class Manager {
     };
     this.running.set(id, rj);
     this.setJobState(id, "running", null);
-    // Resolve once per job so a settings change cannot alter a retry already
-    // in progress. Legacy specs without networkOptions use current globals.
     const jobNetwork = this.networkForSpec(job.spec);
     const retryLimit = automaticRetryAttempts(jobNetwork.retries);
 
@@ -880,7 +840,6 @@ export class Manager {
         recentStderrLines: ["Job not found"],
       };
     }
-    // Each attempt restarts yt-dlp's per-stream reporting from scratch.
     rj.tracker = newStreamTracker();
     const proc = spawn(binPath, this.buildArgs(job.spec, network), {
       stdio: ["ignore", "pipe", "pipe"],
@@ -971,16 +930,12 @@ export class Manager {
         job.outputFile = outPath;
         this.db?.upsert(job);
       }
-      // ffmpeg work emits no PROGRESS lines; surface it as a stage so the
-      // UI can say "merging" instead of sitting silently at ~100%.
       const rj = this.running.get(id);
       if (
         rj &&
         job.progress.stage !== "processing" &&
         POSTPROCESS_LINE_RE.test(line)
       ) {
-        // Keep the tracker in the same stage so stray progress lines from
-        // auxiliary downloads (thumbnails, subtitles) don't flip it back.
         rj.tracker.stage = "processing";
         job.progress = {
           ...job.progress,
@@ -995,12 +950,6 @@ export class Manager {
     return line;
   }
 
-  /**
-   * Coalesce job://progress emits per job so yt-dlp's line-per-tick output
-   * does not flood IPC. The latest progress always reaches the renderer:
-   * either immediately or via a trailing timer that reads job.progress when
-   * it fires.
-   */
   private emitProgress(id: string): void {
     let throttle = this.progressEmits.get(id);
     if (!throttle) {
@@ -1029,7 +978,6 @@ export class Manager {
     this.emit("job://progress", { id, progress: job.progress });
   }
 
-  /** Emit any pending throttled progress and drop the job's throttle state. */
   private flushProgress(id: string): void {
     const throttle = this.progressEmits.get(id);
     if (!throttle) return;

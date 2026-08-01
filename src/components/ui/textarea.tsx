@@ -1,7 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/cn";
 
-// Installed from shadcn's canonical Textarea source; tokens match Fetchlane.
 function Textarea({
   className,
   ...props

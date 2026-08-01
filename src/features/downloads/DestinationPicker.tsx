@@ -13,27 +13,17 @@ import {
 } from "@/components/ui/select";
 
 interface Props {
-  /** Absolute folder, or "" when `inheritLabel` is set and the value is inherited. */
   value: string;
   onChange: (dir: string) => void;
-  /** Adds an inherit option ("" value) with this label — used by playlist rows. */
   inheritLabel?: string;
-  /** Folder the inherit option resolves to, shown as its tooltip. */
   inheritDir?: string;
   disabled?: boolean;
   className?: string;
-  /** Extra presentation classes for the destination select trigger. */
   triggerClassName?: string;
   ariaLabel?: string;
-  /** Set when an external <label htmlFor> points at the select. */
   id?: string;
 }
 
-/**
- * Folder chooser backed by the default download folder plus recently used
- * ones, so switching where a download lands is one click and picking a brand
- * new folder is two.
- */
 export default function DestinationPicker({
   value,
   onChange,
@@ -52,7 +42,6 @@ export default function DestinationPicker({
   const options = [
     ...($settings.outputDir ? [$settings.outputDir] : []),
     ...$settings.recentOutputDirs.filter((dir) => dir !== $settings.outputDir),
-    // A folder picked moments ago may not have reached the store yet.
     ...(value &&
     value !== $settings.outputDir &&
     !$settings.recentOutputDirs.includes(value)

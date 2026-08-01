@@ -38,8 +38,6 @@ const CONTROL = cn(
   "focus:outline-2 focus:outline-offset-1 focus:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]",
 );
 const CHECKBOX = cn("size-4", FOCUS_RING);
-/** Two-column grids collapse to one below 720px; rows separate with hairlines
-    rather than card borders, matching the flat look of the original CSS. */
 const S = {
   shell: cn(
     "grid h-[min(92vh,980px)] w-[min(1120px,100%)] max-w-none grid-cols-[270px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-panel",
@@ -104,7 +102,6 @@ const S = {
   footer:
     "flex items-center justify-end gap-4 px-[1.3rem] py-[1.05rem] " +
     "bg-[color-mix(in_srgb,var(--panel)_96%,var(--bg))] max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:px-4",
-  // Preflight strips heading size/weight; these restore the UA hierarchy.
   h2: "text-[1.5em] font-bold",
   h3: "text-[1.17em] font-bold",
   h4: "text-[1em] font-bold",

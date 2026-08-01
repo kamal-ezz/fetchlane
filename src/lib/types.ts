@@ -16,7 +16,6 @@ export interface Progress {
   speedBps: number | null;
   etaSeconds: number | null;
   percent: number | null;
-  /** "audio" while the audio stream downloads, "processing" during ffmpeg work. */
   stage?: DownloadStage | null;
 }
 
@@ -42,11 +41,8 @@ export interface JobSpec {
   presetId: string | null;
   extraArgs: string[];
   title: string | null;
-  /** yt-dlp --playlist-items range; null for whole playlist or single video. */
   playlistItems: string | null;
-  /** Snapshot of per-job network behavior. Missing on legacy persisted jobs. */
   networkOptions?: JobNetworkOptions | null;
-  /** Original playlist context for naming and history. */
   collection?: CollectionContext | null;
 }
 
@@ -164,7 +160,6 @@ export type SubtitleMode =
 
 export interface SubtitleConfig {
   mode: SubtitleMode;
-  /** Comma-separated language list, e.g. "en,en.*". yt-dlp default if empty. */
   langs: string;
 }
 
@@ -195,20 +190,15 @@ export interface PostprocessingConfig {
   writeThumbnail: boolean;
   writeInfoJson: boolean;
   splitChapters: boolean;
-  /** Container to recode the video into (e.g. "mp4", "mkv"). null = no recode. */
   recodeVideo: string | null;
 }
 
 export interface Preset {
   id: string;
   name: string;
-  /** yt-dlp -f selector */
   format: string;
-  /** Override default output dir if set */
   outputDir: string | null;
-  /** Output -o template */
   outputTemplate: string | null;
-  /** Extra args, whitespace-split */
   extraArgs: string[];
   subtitles: SubtitleConfig;
   sponsorblock: SponsorBlockConfig;
@@ -217,20 +207,13 @@ export interface Preset {
 
 export interface Settings {
   outputDir: string;
-  /** Recently used download folders, most recent first. Includes outputDir. */
   recentOutputDirs: string[];
   maxConcurrent: number;
   cookiesFromBrowser: string | null;
-  /** yt-dlp --limit-rate value, e.g. "5M". Empty = unlimited. */
   rateLimit: string;
-  /** yt-dlp --retries (and --fragment-retries). */
   retries: number;
-  /** yt-dlp -N concurrent fragment downloads. */
   concurrentFragments: number;
-  /** yt-dlp --proxy URL. Empty = no proxy. */
   proxy: string;
-  /** Show native desktop notifications when jobs complete or fail. */
   desktopNotifications: boolean;
-  /** Remove terminal history older than this many days; 0 keeps it indefinitely. */
   historyRetentionDays: 0 | 7 | 30 | 90 | 180 | 365;
 }

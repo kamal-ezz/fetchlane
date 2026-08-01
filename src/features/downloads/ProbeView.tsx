@@ -26,7 +26,6 @@ import { SimpleSelect } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 
-/** Small select/input used throughout the playlist manager. */
 const SMALL_CONTROL =
   "min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit";
 const UPPER_LABEL =
@@ -35,7 +34,6 @@ const P = {
   resultHead: "flex min-w-0 items-center gap-[0.9rem] max-[720px]:items-start",
   thumb: "h-12 w-[84px] shrink-0 rounded-md border border-border object-cover",
   resultTitle: "min-w-0 flex-1",
-  // Roomy line-height so Arabic diacritics don't clip inside the clamp.
   h2: "mt-0 mb-[0.3rem] line-clamp-2 text-[1.25rem] leading-[1.4] tracking-normal",
   h3: "mt-4 mb-2 text-[0.85rem] tracking-[0.05em] text-muted uppercase",
   sub: "m-0 flex flex-wrap items-center gap-[0.45rem] text-[0.9rem] text-muted [&>span]:before:mr-[0.45rem] [&>span]:before:text-muted/70 [&>span]:before:content-['•']",
@@ -51,7 +49,6 @@ const P = {
     "mt-[0.85rem] flex flex-wrap items-center justify-between gap-[0.6rem] rounded-[10px] border border-border bg-panel px-3 py-[0.6rem]",
   destinationMain: "flex min-w-0 flex-1 items-center gap-[0.55rem]",
   destinationLabel: "text-[0.75rem] font-[650] tracking-[0.04em] text-muted uppercase",
-  /** RTL keeps the tail of a long path visible. */
   destinationPath: "min-w-0 flex-1 truncate text-left text-[0.78rem] text-muted [direction:rtl]",
   enqueueError:
     "mt-[0.85rem] mb-0 rounded-lg border border-edge-danger bg-danger/7 px-[0.8rem] py-[0.7rem] text-[0.82rem] text-danger",
@@ -132,7 +129,6 @@ const P = {
   formatSelected: "!bg-accent/16 !border-l-accent",
   formatHeader:
     "sticky top-0 z-1 cursor-default bg-panel py-[0.6rem] text-[0.7rem] tracking-[0.05em] text-muted uppercase max-sm:hidden",
-  // Inherits the header row's uppercase and tracking rather than resetting them.
   sortBtn:
     "inline-flex cursor-pointer items-center gap-[0.3em] border-none bg-transparent p-0 text-left text-inherit [letter-spacing:inherit] [text-transform:inherit] hover:text-accent",
   sortBtnActive: "text-accent",
@@ -154,7 +150,6 @@ const P = {
   ghost:
     "cursor-pointer rounded-lg border border-border bg-transparent px-[0.8rem] py-[0.4rem] text-muted",
 } as const;
-/** Capability severity → dot colour and halo. */
 const STATUS_DOT: Record<string, string> = {
   supported: "bg-ok shadow-[0_0_0_3px_color-mix(in_srgb,var(--ok)_14%,transparent)]",
   fallback: "bg-warn shadow-[0_0_0_3px_color-mix(in_srgb,var(--warn)_14%,transparent)]",
@@ -190,7 +185,6 @@ interface PlaylistChoice {
   type: PlaylistType;
   presetId: string;
   customFormat: string;
-  /** Per-item folder override; "" inherits the playlist's destination. */
   outputDir: string;
 }
 
@@ -276,8 +270,6 @@ function typeLabel(f: ProbeFormat): { container: string; codecs: string } {
 }
 
 function qualityLabel(f: ProbeFormat): string {
-  // Fallback sources (page-discovered streams) carry no codec info; show
-  // their kind (Direct/HLS/DASH) instead of a bogus dash.
   if (!hasVideo(f)) return hasAudio(f) ? "Audio" : (f.resolution ?? "—");
   const h = resHeight(f.resolution);
   if (h > 0) return `${h}p`;
@@ -331,11 +323,6 @@ function isCompatible(f: ProbeFormat): boolean {
   return f.ext === "mp4" && v === "H264" && (a === null || a === "AAC");
 }
 
-/**
- * Prefer the better of two rows that collapse to the same quality/container/
- * codec: progressive (audio already included) avoids a merge, then higher
- * bitrate or size wins.
- */
 function preferFormat(a: ProbeFormat, b: ProbeFormat): boolean {
   const aCombined = hasVideo(a) && hasAudio(a);
   const bCombined = hasVideo(b) && hasAudio(b);
@@ -380,8 +367,6 @@ export default function ProbeView({ probe, onClear }: Props) {
   const probeData = probe.probe;
 
   const [selectedFormat, setSelectedFormat] = useState<string>("");
-  // "" follows the default folder, so changing the default in Settings or the
-  // topbar still moves an untouched probe's destination.
   const [outputDirOverride, setOutputDirOverride] = useState("");
   const [playlistChoices, setPlaylistChoices] = useState<
     Record<string, PlaylistChoice>
@@ -405,8 +390,6 @@ export default function ProbeView({ probe, onClear }: Props) {
   const [queueing, setQueueing] = useState(false);
   const queueingRef = useRef(false);
 
-  // Reset playlist state when the probed playlist changes. Done during render
-  // so children never see stale choices.
   const currentPlaylistKey =
     probeData?.kind === "playlist"
       ? `${probeData.originalUrl}|${probeData.entries.length}`
@@ -484,7 +467,6 @@ export default function ProbeView({ probe, onClear }: Props) {
   }, [probe.sources]);
 
   const sourceChips = useMemo(() => {
-    // Native yt-dlp extraction is the normal case; a chip would be noise.
     if (probe.backend === "ytdlp") return [];
     const chips: string[] = [];
     const kinds = new Set(probe.sources.map((source) => source.kind));
@@ -496,7 +478,6 @@ export default function ProbeView({ probe, onClear }: Props) {
     }
     chips.push(probe.backend === "browser" ? "Browser-assisted" : backendLabel());
     return chips;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [probe.sources, probe.backend]);
 
   function choiceAt(
@@ -530,7 +511,6 @@ export default function ProbeView({ probe, onClear }: Props) {
     if (probeData?.kind !== "playlist") return 0;
     return probeData.entries.filter((_, index) => choiceAt(index).selected)
       .length;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [probeData, playlistChoices]);
 
   function setAllPlaylistSelected(selected: boolean) {
@@ -682,17 +662,11 @@ export default function ProbeView({ probe, onClear }: Props) {
     const all = probeData?.formats ?? [];
     const eligible = all.filter((f) => {
       if (f.ext === "mhtml") return false;
-      // Codec filtering only exists to drop storyboards and other junk rows
-      // from long lists. Fallback sources and single-stream extractors report
-      // no codecs at all, so never filter those away.
       return isNativeExtraction && all.length > 1
         ? hasVideo(f) || hasAudio(f)
         : true;
     });
     if (!isNativeExtraction) return eligible;
-    // Audio is merged in at download time, so a video-only row and a
-    // progressive row of the same quality/container/codec are the same
-    // offer — collapse them to one.
     const byKey = new Map<string, ProbeFormat>();
     for (const f of eligible) {
       const key = hasVideo(f)
@@ -704,8 +678,6 @@ export default function ProbeView({ probe, onClear }: Props) {
     return [...byKey.values()];
   }, [probeData, isNativeExtraction]);
 
-  // Heuristic: best ≤1080p mp4/H264, fallback to highest mp4, fallback to
-  // highest video, fallback to the first row (audio-only or page sources).
   const recommendedId = useMemo(() => {
     const video = visibleFormats.filter(hasVideo);
     if (!video.length) return visibleFormats[0]?.formatId ?? null;
@@ -764,7 +736,6 @@ export default function ProbeView({ probe, onClear }: Props) {
     return arr;
   }, [visibleFormats, formatFilter, sortCol, sortAsc, recommendedId]);
 
-  // The recommended format is preselected so probing → Download is one click.
   const activeFormat = useMemo(() => {
     const ids = new Set(sortedFormats.map((f) => f.formatId));
     if (selectedFormat && ids.has(selectedFormat)) return selectedFormat;
@@ -871,11 +842,6 @@ export default function ProbeView({ probe, onClear }: Props) {
     });
   }
 
-  /**
-   * Some extractors report a downloadable video without any selectable
-   * format rows. Let yt-dlp pick the stream itself rather than dead-ending
-   * the user on a result with no Download button.
-   */
   async function enqueueDefaultFormat() {
     if (!probeData) return;
     await runQueueAction(async () => {
@@ -907,8 +873,6 @@ export default function ProbeView({ probe, onClear }: Props) {
       const requiredBytes = bestSize(
         selected ?? { filesize: null, filesizeApprox: null },
       );
-      // Fetchlane never downloads silent video: a video-only format is
-      // paired with the best matching audio and merged by yt-dlp.
       const needsAudio = selected && hasVideo(selected) && !hasAudio(selected);
       const formatString = needsAudio
         ? `${activeFormat}+bestaudio/${activeFormat}`
@@ -984,8 +948,6 @@ export default function ProbeView({ probe, onClear }: Props) {
 
       {(!canDownload || technicalWarnings.length > 0 || hasResolvedSources) && (
         <section className={P.capability} aria-label="Probe result">
-          {/* "Ready to download" adds nothing — the format list below says it.
-              Surface the status only when something needs the user's attention. */}
           {!canDownload && (
             <div className={P.statusRow}>
               <span

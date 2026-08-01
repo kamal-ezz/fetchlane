@@ -2,24 +2,16 @@ import { spawn } from "child_process";
 import type { ChildProcess, SpawnOptions } from "child_process";
 import { findExecutableOnPath, spawnAndCapture } from "./process-utils";
 
-/** The state of a checked external dependency. */
 export type DependencyStatus = "ready" | "missing" | "error";
 
-/** A serializable FFmpeg health result suitable for sending to a renderer. */
 export interface DependencyHealth {
   name: "ffmpeg";
-  /** `status` is an alias of `phase` for consumers that use status terminology. */
   status: DependencyStatus;
   phase: DependencyStatus;
-  /** The first line printed by `ffmpeg -version`, when available. */
   version: string | null;
-  /** The executable found on PATH, if it could be resolved. */
   path: string | null;
-  /** A short message intended for display in the UI. */
   message: string;
-  /** Platform-specific instructions for installing FFmpeg. */
   installationGuidance: string;
-  /** A diagnostic suitable for logs or a details view, never an Error object. */
   error: string | null;
 }
 
@@ -39,7 +31,6 @@ export type FfmpegSpawner = (
   options: SpawnOptions,
 ) => ChildProcess;
 
-/** Dependencies that can be replaced in tests without installing FFmpeg. */
 export interface FfmpegCheckOptions {
   timeoutMs?: number;
   platform?: NodeJS.Platform;
@@ -59,10 +50,6 @@ export interface FfmpegVersionCommandResult {
 export const DEFAULT_FFMPEG_TIMEOUT_MS = 5_000;
 const MAX_CAPTURE_BYTES = 64 * 1024;
 
-/**
- * Checks the `ffmpeg` command available on PATH. This uses child_process.spawn
- * directly--never a shell--so PATH lookup is performed by the operating system.
- */
 export async function checkFfmpegDependency(
   options: FfmpegCheckOptions = {},
 ): Promise<DependencyHealth> {
@@ -71,7 +58,6 @@ export async function checkFfmpegDependency(
   const installationGuidance = ffmpegInstallationGuidance(platform);
   const resolvePath = options.resolvePath ?? resolveExecutableOnPath;
 
-  // Resolution is best effort: spawn is the authoritative PATH check.
   let executablePath: string | null = null;
   try {
     executablePath = await resolvePath("ffmpeg", { platform, env });
@@ -139,7 +125,6 @@ export async function checkFfmpegDependency(
   });
 }
 
-/** Runs `ffmpeg -version` without a shell and captures its small text output. */
 export function runFfmpegVersion(options: {
   spawn?: FfmpegSpawner;
   env?: NodeJS.ProcessEnv;
@@ -153,7 +138,6 @@ export function runFfmpegVersion(options: {
   });
 }
 
-/** Finds an executable in PATH without executing a shell command. */
 export function resolveExecutableOnPath(
   command: string,
   context: FfmpegPathResolverContext = {
@@ -164,7 +148,6 @@ export function resolveExecutableOnPath(
   return findExecutableOnPath(command, context);
 }
 
-/** Returns concise installation instructions for the given operating system. */
 export function ffmpegInstallationGuidance(platform: NodeJS.Platform = process.platform): string {
   switch (platform) {
     case "darwin":

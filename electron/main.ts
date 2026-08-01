@@ -24,12 +24,8 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-// Prevent Chromium from dlopen-ing libgtk-4 alongside libgtk-3, which causes
-// a fatal GTK version conflict on Linux (Electron 34+, Chromium 134+).
 if (process.platform === "linux") {
   app.commandLine.appendSwitch("gtk-version", "3");
-  // Fetchlane has no GPU-heavy views. Software rendering avoids recurring
-  // Chromium vsync/GPU-process crashes seen with some Wayland and Mesa setups.
   app.disableHardwareAcceleration();
 }
 import * as path from "path";
@@ -269,7 +265,7 @@ function createWindow() {
     let retries = 0;
     const tryLoad = () => mainWindow?.loadURL(DEV_ORIGIN).catch(() => {});
     mainWindow.webContents.on("did-fail-load", (_e, code) => {
-      if (code === -102 /* ERR_CONNECTION_REFUSED */ && retries++ < 30) {
+      if (code === -102 && retries++ < 30) {
         setTimeout(tryLoad, 1000);
       }
     });

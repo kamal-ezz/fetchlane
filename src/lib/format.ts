@@ -14,8 +14,6 @@ export function hostLabel(value: string): string {
   }
 }
 
-/** Accepts macOS/Linux (/path), UNC (\\server\share), and Windows (C:\path). */
-/** Last path segment, for compact folder chips. */
 export function folderLabel(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }

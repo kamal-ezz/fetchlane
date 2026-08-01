@@ -1,8 +1,5 @@
 @import "tailwindcss";
 
-/* Runtime design tokens. Dark mode is driven entirely by the OS media query
-   below — utilities resolve to these vars via `@theme inline`, so no component
-   in the app needs a `dark:` variant. */
 :root {
   color-scheme: light dark;
   --bg: #f7f7f8;
@@ -35,8 +32,6 @@
   }
 }
 
-/* `inline` emits `var(--panel)` in the generated utility instead of baking in
-   the light-mode value, which is what lets the media query above keep working. */
 @theme inline {
   --color-bg: var(--bg);
   --color-panel: var(--panel);
@@ -46,7 +41,6 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-contrast: var(--accent-contrast);
-  /* shadcn semantic tokens, mapped to Fetchlane's existing palette. */
   --color-primary: var(--accent);
   --color-primary-foreground: var(--accent-contrast);
   --color-destructive: var(--danger);
@@ -58,8 +52,6 @@
   --color-ok: var(--ok);
   --color-text: var(--text);
 
-  /* Two-token mixes have no utility form (opacity modifiers only mix with
-     transparent), so the recurring ones become their own theme colors. */
   --color-edge-accent: color-mix(in srgb, var(--accent) 50%, var(--border));
   --color-edge-accent-strong: color-mix(in srgb, var(--accent) 56%, var(--border));
   --color-edge-danger: color-mix(in srgb, var(--danger) 50%, var(--border));
@@ -68,9 +60,6 @@
   --color-accent-hover: color-mix(in srgb, var(--accent) 88%, white 12%);
   --color-focus-ring: color-mix(in srgb, var(--accent) 65%, white 35%);
 
-  /* Latin UI fonts first, then families with strong Arabic/RTL and CJK
-     coverage so foreign titles render with proper shapes instead of the
-     fontconfig default. Chromium falls back per glyph. */
   --font-sans:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Oxygen,
     Ubuntu, "Noto Sans Arabic UI", "Noto Sans Arabic", "Noto Naskh Arabic",
@@ -127,7 +116,6 @@
     font-size: 14px;
   }
 
-  /* Slim, unobtrusive scrollbars everywhere (Chromium renderer). */
   ::-webkit-scrollbar {
     width: 12px;
     height: 12px;
@@ -158,7 +146,6 @@
   }
 }
 
-/* Electron chrome: no CSS property maps to a Tailwind utility here. */
 @utility app-drag {
   -webkit-app-region: drag;
 }

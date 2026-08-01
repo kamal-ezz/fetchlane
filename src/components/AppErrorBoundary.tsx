@@ -110,7 +110,6 @@ export default class AppErrorBoundary extends Component<
             "relative w-[min(100%,38rem)] overflow-hidden rounded-[14px] bg-panel p-[clamp(1.5rem,4vw,2.5rem)]",
             "border border-[color-mix(in_srgb,var(--danger)_42%,var(--border))]",
             "shadow-[0_1.25rem_3.5rem_color-mix(in_srgb,var(--text)_13%,transparent)]",
-            // Danger rule across the top of the panel.
             "before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-danger before:content-['']",
             "max-[420px]:rounded-[10px]",
           )}

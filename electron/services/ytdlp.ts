@@ -51,7 +51,6 @@ export interface ProbeResult {
   originalUrl: string;
 }
 
-/** Runs only the yt-dlp executable supplied by the user's system PATH. */
 export class YtdlpBin {
   private cookiesFromBrowser: string | null = null;
 

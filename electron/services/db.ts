@@ -60,7 +60,6 @@ export class JobsDb {
 
       DROP TABLE IF EXISTS recent_urls;
     `);
-    // Additive migrations
     if (!this.hasColumn("jobs", "log")) {
       this.db.exec("ALTER TABLE jobs ADD COLUMN log TEXT");
     }
@@ -106,7 +105,6 @@ export class JobsDb {
     this.db.prepare("DELETE FROM kv WHERE key = ?").run(key);
   }
 
-  /** Upsert several jobs in one transaction (e.g. bulk queue-position updates). */
   upsertMany(jobs: Job[]): void {
     const transaction = this.db.transaction((batch: Job[]) => {
       for (const job of batch) this.upsert(job);
@@ -115,8 +113,6 @@ export class JobsDb {
   }
 
   upsert(job: Job): void {
-    // Persist a log tail for every non-completed state so failed and
-    // interrupted jobs keep diagnostics; drop it once a job completes.
     const log =
       job.state === "completed"
         ? null

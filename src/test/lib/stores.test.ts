@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 
 import { describe, expect, it } from "vitest";
 import { MAX_RECENT_OUTPUT_DIRS, withRecentOutputDir } from "@/lib/stores";

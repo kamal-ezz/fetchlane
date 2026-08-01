@@ -8,7 +8,6 @@ import { httpUrlSchema } from "@/lib/validation";
 import { Label } from "@/components/ui/label";
 import type { ExtractionResult } from "@/lib/types";
 
-/** Shared between the Probe and Batch import buttons; they differ only in colour. */
 const BUTTON_BASE =
   "cursor-pointer rounded-lg px-[1.2rem] py-[0.6rem] font-semibold disabled:cursor-not-allowed disabled:opacity-50 max-sm:flex-1";
 

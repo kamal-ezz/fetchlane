@@ -165,9 +165,6 @@ export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
 
 export function extractServerItems(html: string): ServerItem[] {
   const items: ServerItem[] = [];
-  // A lazy body match stops at the first </li>, same as the previous
-  // lookahead-based pattern but without its backtracking blowup on pages
-  // that never close the tag.
   for (const match of html.matchAll(/<li\b([^>]+)>([\s\S]*?)<\/li>/gi)) {
     const attrs = parseAttributes(match[1] ?? "");
     if (!EMBED_ITEM_CLASS_RE.test(attrs.class ?? "")) continue;

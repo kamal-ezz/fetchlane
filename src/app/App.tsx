@@ -29,7 +29,6 @@ import { errorMessage } from "@/lib/format";
 import type { Job, JobState } from "@/lib/types";
 import { cn } from "@/lib/cn";
 
-/** Page gutter shared by the view nav and the main scroll area. */
 const CENTERED = "mx-auto w-full max-w-[900px]";
 const A = {
   viewNav: cn(CENTERED, "flex gap-1 border-b border-border px-4 pt-2"),
@@ -38,7 +37,6 @@ const A = {
   viewTabActive: "border-b-accent text-accent",
   tabIcon: "inline-grid size-4 shrink-0 place-items-center opacity-85 [&>svg]:block",
   main: cn(CENTERED, "min-h-0 flex-1 overflow-y-auto p-5"),
-  /** Inline notices: startup error (danger), clipboard hint (accent), recovery (warn). */
   notice:
     "flex items-center justify-between gap-4 rounded-lg px-[0.85rem] py-3 max-sm:flex-col max-sm:items-stretch",
   noticeDanger: "mb-4 border border-edge-danger bg-danger/8",
@@ -67,7 +65,6 @@ const A = {
   reorderHint: "mt-[-0.25rem] mb-[0.7rem] text-[0.75rem] text-muted",
   actionError: "my-3 text-[0.82rem] text-danger",
   empty: "px-4 py-12 text-center text-muted",
-  /** Individual rows provide separation; the list itself stays borderless. */
   list: "flex flex-col [&>*:last-child>div]:border-b-0",
   historyDay:
     "sticky top-0 z-1 m-0 border-b border-border py-[0.55rem] text-[0.72rem] tracking-[0.08em] text-muted uppercase backdrop-blur-[8px] bg-[color-mix(in_srgb,var(--bg)_94%,transparent)]",

@@ -34,28 +34,20 @@ const DISALLOWED_EXTRA_ARG_OPTIONS = new Set([
   "--config-locations",
   "--plugin-dirs",
   "--use-postprocessor",
-  // Options that point yt-dlp at an arbitrary binary or feed argv to one.
   "--ffmpeg-location",
   "--downloader",
   "--external-downloader",
   "--downloader-args",
   "--external-downloader-args",
-  // Fetchlane owns destinations, formats, and duplicate handling.
   "--download-archive",
   "--output",
   "-o",
   "--paths",
   "-P",
-  // Reads arbitrary local files into the job.
   "--batch-file",
   "-a",
 ]);
 
-/**
- * yt-dlp expands unambiguous abbreviations of long options ("--exe" runs
- * "--exec"), so any proper prefix of a disallowed long option must be
- * rejected too. Short options only match exactly.
- */
 function isDisallowedExtraArgOption(optionName: string): boolean {
   if (DISALLOWED_EXTRA_ARG_OPTIONS.has(optionName)) return true;
   if (!optionName.startsWith("--") || optionName.length <= 2) return false;
@@ -171,7 +163,6 @@ export function asStringArray(value: unknown, name: string): string[] {
   });
 }
 
-/** Validate user-supplied yt-dlp arguments before passing them to spawn. */
 export function validateExtraArgs(value: unknown): string[] {
   if (!Array.isArray(value)) throw new Error("extraArgs must be an array");
   if (value.length > MAX_EXTRA_ARG_COUNT) {

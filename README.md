@@ -30,29 +30,29 @@ TypeScript.
 
 ## Requirements
 
-- Node.js and pnpm for development.
+- Bun for development.
 - `yt-dlp` and `ffmpeg` on your PATH. Fetchlane shows a clear startup error if either is missing.
 - A local browser profile if you enable "cookies from browser".
 
 ## Develop
 
 ```sh
-pnpm install
-pnpm dev
+bun install
+bun run dev
 ```
 
 ## Check
 
 ```sh
-pnpm check
-pnpm test
-pnpm build
+bun run check
+bun run test
+bun run build
 ```
 
 ## Package
 
 ```sh
-pnpm dist
+bun run dist
 ```
 
 Build outputs are written to `dist-release/`.

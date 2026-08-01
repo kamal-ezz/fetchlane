@@ -48,7 +48,6 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
   const [selectedPresetId, setSelectedPresetId] = useState(
     () => $presets[0]?.id ?? "",
   );
-  // "" follows the preset's folder, or the default when the preset has none.
   const [outputDirOverride, setOutputDirOverride] = useState("");
   const [busy, setBusy] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);

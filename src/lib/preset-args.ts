@@ -37,8 +37,6 @@ export function postprocessingArgs(p: PostprocessingConfig): string[] {
   return args;
 }
 
-/** Convert a preset's structured fields into the yt-dlp args that should
- *  augment its free-form extraArgs at enqueue time. */
 export function presetExtraArgs(p: Preset): string[] {
   return [
     ...subtitleArgs(p.subtitles),

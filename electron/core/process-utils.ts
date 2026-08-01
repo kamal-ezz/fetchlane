@@ -25,7 +25,6 @@ function executableExtensions(
   return pathExt.split(";").filter(Boolean);
 }
 
-/** Finds an executable on PATH without invoking a shell. */
 export function findExecutableOnPath(
   command: string,
   context: ExecutableLookupContext = {},
@@ -47,7 +46,6 @@ export function findExecutableOnPath(
         }
         return candidate;
       } catch (_) {
-        // Not found or not executable at this candidate — keep searching.
       }
     }
   }
@@ -61,9 +59,7 @@ export type ProcessSpawner = (
 ) => ChildProcess;
 
 export interface SpawnAndCaptureOptions {
-  /** Kills the process and resolves with `timedOut: true` after this many ms. */
   timeoutMs?: number;
-  /** Caps how much stdout/stderr text is retained; defaults to unlimited. */
   maxBytes?: number;
   env?: NodeJS.ProcessEnv;
   spawn?: ProcessSpawner;
@@ -82,11 +78,6 @@ function toErrnoError(cause: unknown): NodeJS.ErrnoException {
   return new Error(String(cause)) as NodeJS.ErrnoException;
 }
 
-/**
- * Spawns a process without a shell and captures its stdout/stderr, optionally
- * capping retained output size and enforcing a timeout. Never rejects — check
- * `result.error`/`result.exitCode`/`result.timedOut` to determine the outcome.
- */
 export function spawnAndCapture(
   bin: string,
   args: string[],
@@ -145,7 +136,6 @@ export function spawnAndCapture(
         try {
           proc.kill("SIGTERM");
         } catch (_) {
-          // Best-effort: the process may have already exited.
         }
         finish({ exitCode: null, timedOut: true, error: null });
       }, options.timeoutMs);

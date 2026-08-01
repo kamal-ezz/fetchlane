@@ -1,3 +1,25 @@
+import {
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Download,
+  Folder,
+  History,
+  Info,
+  List,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Settings2,
+  Trash2,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+
 export type IconName =
   | "pause"
   | "close"
@@ -24,34 +46,30 @@ interface IconProps {
   size?: number;
 }
 
-const icons = import.meta.glob<string>("../assets/icons/*.svg", {
-  eager: true,
-  query: "?url",
-  import: "default",
-});
+const icons: Record<IconName, LucideIcon> = {
+  pause: Pause,
+  close: X,
+  play: Play,
+  retry: RotateCcw,
+  folder: Folder,
+  trash: Trash2,
+  copy: Copy,
+  info: Info,
+  "chevron-down": ChevronDown,
+  "chevron-right": ChevronRight,
+  plus: Plus,
+  download: Download,
+  list: List,
+  history: History,
+  settings: Settings2,
+  "window-minimize": Minus,
+  "window-maximize": Maximize2,
+  "window-restore": Minimize2,
+  "window-close": X,
+};
 
 export default function Icon({ name, size = 16 }: IconProps) {
-  const source = icons[`../assets/icons/${name}.svg`];
-  if (!source) return null;
+  const Glyph = icons[name];
 
-  return (
-    <span
-      aria-hidden="true"
-      style={{
-        width: size,
-        height: size,
-        display: "inline-block",
-        flex: "none",
-        backgroundColor: "currentColor",
-        maskImage: `url("${source}")`,
-        maskPosition: "center",
-        maskRepeat: "no-repeat",
-        maskSize: "contain",
-        WebkitMaskImage: `url("${source}")`,
-        WebkitMaskPosition: "center",
-        WebkitMaskRepeat: "no-repeat",
-        WebkitMaskSize: "contain",
-      }}
-    />
-  );
+  return <Glyph aria-hidden="true" size={size} strokeWidth={1.8} />;
 }

@@ -23,7 +23,6 @@ const KICKER = cn(
   EYEBROW,
   "text-[0.69rem] font-[750] leading-tight tracking-[0.13em]",
 );
-/** Every text control in the dialog shares one look. */
 const CONTROL =
   "w-full min-w-0 rounded-lg border border-border bg-input text-inherit " +
   "placeholder:text-muted placeholder:opacity-70 disabled:opacity-66 " +
@@ -40,7 +39,6 @@ const BUTTON =
   "enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-55 " +
   "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)] " +
   "max-[520px]:w-full";
-/** label > span caption, then the control, then a muted hint. */
 const FIELD =
   "grid min-w-0 content-start gap-[0.38rem] " +
   "[&>span]:text-[0.81rem] [&>span]:font-[650] " +
@@ -281,7 +279,6 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
                 "relative mb-5 grid min-w-0 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-[0.9rem] overflow-hidden",
                 "rounded-[10px] border border-[color-mix(in_srgb,var(--accent)_30%,var(--border))]",
                 "bg-[color-mix(in_srgb,var(--accent)_6%,var(--panel))] px-[0.9rem] py-[0.78rem]",
-                // Dashed rule separating the index badge from the copy.
                 "after:pointer-events-none after:absolute after:inset-y-0 after:left-[calc(3.9rem-1px)] after:content-['']",
                 "after:border-l after:border-dashed after:border-[color-mix(in_srgb,var(--accent)_35%,var(--border))]",
                 "max-[520px]:grid-cols-[2.6rem_minmax(0,1fr)] max-[520px]:after:left-[calc(3.5rem-1px)]",

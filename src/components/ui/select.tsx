@@ -88,10 +88,6 @@ function SelectItem({
   );
 }
 
-/**
- * Adapter for legacy native-select call sites. It keeps the familiar option
- * markup while rendering the same Base UI Select underneath.
- */
 function SimpleSelect({
   children,
   className,

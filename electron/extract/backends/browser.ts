@@ -15,8 +15,6 @@ import {
 
 const PROBE_TIMEOUT_MS = 9000;
 const SETTLE_DELAY_MS = 1200;
-// The page controls this string; cap it so a hostile document cannot hand
-// the main process an arbitrarily large payload.
 const MAX_RUNTIME_HTML_CHARS = 5 * 1024 * 1024;
 
 export class BrowserProbeBackend implements ExtractionBackendModule {

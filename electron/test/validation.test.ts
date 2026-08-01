@@ -112,7 +112,7 @@ describe("validateExtraArgs", () => {
   it("still allows safe download options", () => {
     const args = [
       "--extract-audio",
-      "--downloader-output-template=x", // not a real option, but not a prefix of a blocked one
+      "--downloader-output-template=x",
     ];
     expect(validateExtraArgs(args)).toEqual(args);
   });

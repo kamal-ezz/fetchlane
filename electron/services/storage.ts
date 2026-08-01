@@ -2,21 +2,17 @@ import * as fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import * as path from "node:path";
 
-/** The result of checking an output directory. */
 export type StorageStatus = "ready" | "warning" | "error";
 
-/** A serializable output-storage health result suitable for IPC. */
 export interface StorageCheck {
   status: StorageStatus;
   directory: string;
   requiredBytes: number | null;
   freeBytes: number | null;
   message: string;
-  /** A stable, non-sensitive reason code for logs or a details view. */
   error: string | null;
 }
 
-/** Small filesystem seam used to keep storage checks deterministic in tests. */
 export interface StorageCheckInternals {
   stat(directory: string): Promise<{ isDirectory(): boolean }>;
   open(file: string, flags: string): Promise<{ close(): Promise<void> }>;
@@ -40,11 +36,6 @@ const defaultInternals: StorageCheckInternals = {
       : undefined,
 };
 
-/**
- * Checks that an output directory exists, is a directory, and can be written
- * to. A temporary file is removed before the check resolves. Free space is
- * best-effort because statfs is not available on every supported platform.
- */
 export async function checkOutputStorage(
   directory: string,
   requiredBytes?: number | null,
@@ -218,8 +209,6 @@ async function probeWritable(
     try {
       await internals.unlink(probeFile);
     } catch (cause) {
-      // A failed cleanup means the probe did not complete safely. Do not
-      // report ready while potentially leaving a probe file behind.
       if (!isCode(cause, "ENOENT")) failure ??= cause;
     }
   }

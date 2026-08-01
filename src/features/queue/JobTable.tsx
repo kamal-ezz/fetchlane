@@ -21,11 +21,9 @@ import {
 interface JobTableProps {
   jobs: Job[];
   renderRow: (job: Job, index: number) => ReactNode;
-  /** Resets to the first page when a view filter or search changes. */
   paginationKey: string;
 }
 
-/** TanStack owns stable row identity while callers retain the rich job UI. */
 export default function JobTable({ jobs, renderRow, paginationKey }: JobTableProps) {
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
