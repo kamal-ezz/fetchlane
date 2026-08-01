@@ -68,7 +68,8 @@ const A = {
   filterTab:
     "cursor-pointer rounded-lg px-[0.65rem] py-[0.35rem] text-[0.9rem] text-muted",
   filterTabActive: "bg-accent/12 text-accent",
-  queueActions: "flex flex-[1_1_220px] flex-wrap items-center justify-end gap-[0.35rem]",
+  queueActions:
+    "flex flex-[1_1_220px] flex-wrap items-center justify-end gap-[0.35rem]",
   clear:
     "min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-inherit",
   clearDanger: "hover:text-danger",
@@ -86,8 +87,6 @@ const A = {
   jobShell: "min-w-0",
   jobShellDraggable: "cursor-grab hover:bg-accent/4 active:cursor-grabbing",
 } as const;
-const CLIPBOARD_BTN =
-  "min-h-8 cursor-pointer rounded-md border border-border bg-panel px-[0.65rem] py-[0.35rem] text-[0.78rem] text-inherit";
 const YTDLP_DOT: Record<string, string> = {
   updating: "bg-accent",
   error: "bg-danger",
@@ -154,9 +153,10 @@ export default function App() {
   const [reorderAnnouncement, setReorderAnnouncement] = useState("");
   const [startupError, setStartupError] = useState<string | null>(null);
   const [view, setViewState] = useState<View>("download");
-  const [clipboardSuggestion, setClipboardSuggestion] = useState<string | null>(null);
-  const [ignoredClipboardUrl, setIgnoredClipboardUrl] = useState<string | null>(null);
-  const [urlRequest, setUrlRequest] = useState<{ url: string; id: number } | null>(null);
+  const [urlRequest, setUrlRequest] = useState<{
+    url: string;
+    id: number;
+  } | null>(null);
   const isMac = platform === "darwin";
 
   useEffect(() => {
@@ -169,13 +169,6 @@ export default function App() {
       await initJobs();
       await initYtdlpStatus();
       if (cancelled) return;
-
-      try {
-        const raw = localStorage.getItem(PROBE_KEY);
-        if (raw) setProbeState(normalizeStoredProbe(JSON.parse(raw)));
-      } catch {
-        localStorage.removeItem(PROBE_KEY);
-      }
 
       const storedView = localStorage.getItem(VIEW_KEY);
       if (
@@ -205,54 +198,14 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    if (!appSettings.detectClipboardUrls) {
-      setClipboardSuggestion(null);
-      return;
-    }
-
-    const checkClipboard = async () => {
-      try {
-        const candidate = await api.clipboardReadUrl();
-        if (!active || !candidate || candidate === ignoredClipboardUrl) return;
-        const currentInput = localStorage.getItem("fetchlane-url-input");
-        if (candidate !== currentInput) setClipboardSuggestion(candidate);
-      } catch {
-        // Clipboard integration is optional; leave the download flow unaffected.
-      }
-    };
-
-    void checkClipboard();
-    window.addEventListener("focus", checkClipboard);
-    return () => {
-      active = false;
-      window.removeEventListener("focus", checkClipboard);
-    };
-  }, [appSettings.detectClipboardUrls, ignoredClipboardUrl]);
-
   function setView(next: View) {
     setViewState(next);
     setQueueActionError(null);
     localStorage.setItem(VIEW_KEY, next);
   }
 
-  function useClipboardSuggestion() {
-    if (!clipboardSuggestion) return;
-    setUrlRequest({ url: clipboardSuggestion, id: Date.now() });
-    setIgnoredClipboardUrl(clipboardSuggestion);
-    setClipboardSuggestion(null);
-  }
-
-  function dismissClipboardSuggestion() {
-    if (clipboardSuggestion) setIgnoredClipboardUrl(clipboardSuggestion);
-    setClipboardSuggestion(null);
-  }
-
   function setProbe(next: ExtractionResult | null) {
     setProbeState(next);
-    if (next) localStorage.setItem(PROBE_KEY, JSON.stringify(next));
-    else localStorage.removeItem(PROBE_KEY);
   }
 
   const ordered = useMemo(() => {
@@ -321,7 +274,8 @@ export default function App() {
     const source = view === "history" ? historyJobs : activeJobs;
     return source.filter((job) => {
       if (view === "history") {
-        if (historyFilter !== "all" && job.state !== historyFilter) return false;
+        if (historyFilter !== "all" && job.state !== historyFilter)
+          return false;
       } else if (queueFilter !== "all") {
         if (queueFilter === "running") {
           if (job.state !== "running" && job.state !== "pausing") return false;
@@ -371,7 +325,8 @@ export default function App() {
   );
 
   async function clearHistory() {
-    if (!window.confirm(`Remove ${counts.done} finished jobs from history?`)) return;
+    if (!window.confirm(`Remove ${counts.done} finished jobs from history?`))
+      return;
     setQueueActionError(null);
     try {
       await clearTerminalHistory();
@@ -447,16 +402,51 @@ export default function App() {
         <div className={A.brand}>
           <span className={A.logo} aria-hidden="true">
             <svg viewBox="0 0 512 512" focusable="false">
-              <rect width="512" height="512" rx="112" fill="url(#fetchlane-logo-bg)" />
-              <rect x="216" y="96" width="80" height="200" rx="20" fill="url(#fetchlane-logo-arrow)" />
-              <path d="M128 260h256L256 408z" fill="url(#fetchlane-logo-arrow)" />
-              <rect x="128" y="432" width="256" height="32" rx="16" fill="#fff" opacity="0.85" />
+              <rect
+                width="512"
+                height="512"
+                rx="112"
+                fill="url(#fetchlane-logo-bg)"
+              />
+              <rect
+                x="216"
+                y="96"
+                width="80"
+                height="200"
+                rx="20"
+                fill="url(#fetchlane-logo-arrow)"
+              />
+              <path
+                d="M128 260h256L256 408z"
+                fill="url(#fetchlane-logo-arrow)"
+              />
+              <rect
+                x="128"
+                y="432"
+                width="256"
+                height="32"
+                rx="16"
+                fill="#fff"
+                opacity="0.85"
+              />
               <defs>
-                <linearGradient id="fetchlane-logo-bg" x1="0" y1="0" x2="1" y2="1">
+                <linearGradient
+                  id="fetchlane-logo-bg"
+                  x1="0"
+                  y1="0"
+                  x2="1"
+                  y2="1"
+                >
                   <stop offset="0%" stopColor="#6b78ff" />
                   <stop offset="100%" stopColor="#3b41a8" />
                 </linearGradient>
-                <linearGradient id="fetchlane-logo-arrow" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient
+                  id="fetchlane-logo-arrow"
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
                   <stop offset="0%" stopColor="#fff" />
                   <stop offset="100%" stopColor="#e0e4ff" />
                 </linearGradient>
@@ -470,23 +460,46 @@ export default function App() {
           <button
             className={A.icon}
             onClick={() => setShowSettings(true)}
-            title={ytdlpTone === "ready" ? "Settings" : `Settings — ${ytdlpHint}`}
+            title={
+              ytdlpTone === "ready" ? "Settings" : `Settings — ${ytdlpHint}`
+            }
             aria-label="Open settings"
           >
             <Icon name="settings" size={17} />
             {ytdlpTone !== "ready" && (
-              <span className={cn(A.statusDot, YTDLP_DOT[ytdlpTone] ?? "bg-warn")} aria-hidden="true" />
+              <span
+                className={cn(A.statusDot, YTDLP_DOT[ytdlpTone] ?? "bg-warn")}
+                aria-hidden="true"
+              />
             )}
           </button>
           {!isMac && (
             <div className={A.windowControls}>
-              <button className={A.wc} onClick={() => void api.windowMinimize()} title="Minimize" aria-label="Minimize">
+              <button
+                className={A.wc}
+                onClick={() => void api.windowMinimize()}
+                title="Minimize"
+                aria-label="Minimize"
+              >
                 <Icon name="window-minimize" size={10} />
               </button>
-              <button className={A.wc} onClick={() => void api.windowToggleMaximize()} title={isMaximized ? "Restore" : "Maximize"} aria-label={isMaximized ? "Restore" : "Maximize"}>
-                <Icon name={isMaximized ? "window-restore" : "window-maximize"} size={10} />
+              <button
+                className={A.wc}
+                onClick={() => void api.windowToggleMaximize()}
+                title={isMaximized ? "Restore" : "Maximize"}
+                aria-label={isMaximized ? "Restore" : "Maximize"}
+              >
+                <Icon
+                  name={isMaximized ? "window-restore" : "window-maximize"}
+                  size={10}
+                />
               </button>
-              <button className={cn(A.wc, A.wcClose)} onClick={() => void api.windowClose()} title="Close" aria-label="Close">
+              <button
+                className={cn(A.wc, A.wcClose)}
+                onClick={() => void api.windowClose()}
+                title="Close"
+                aria-label="Close"
+              >
                 <Icon name="window-close" size={10} />
               </button>
             </div>
@@ -500,14 +513,20 @@ export default function App() {
           onClick={() => setView("download")}
           aria-current={view === "download" ? "page" : undefined}
         >
-          <span className={A.tabIcon} aria-hidden="true">⬇</span> Download
+          <span className={A.tabIcon} aria-hidden="true">
+            ⬇
+          </span>{" "}
+          Download
         </button>
         <button
           className={cn(A.viewTab, view === "queue" && A.viewTabActive)}
           onClick={() => setView("queue")}
           aria-current={view === "queue" ? "page" : undefined}
         >
-          <span className={A.tabIcon} aria-hidden="true">≡</span> Queue
+          <span className={A.tabIcon} aria-hidden="true">
+            ≡
+          </span>{" "}
+          Queue
           {counts.active > 0 && (
             <span className={cn(A.badge, A.badgeActive)}>{counts.active}</span>
           )}
@@ -517,7 +536,10 @@ export default function App() {
           onClick={() => setView("history")}
           aria-current={view === "history" ? "page" : undefined}
         >
-          <span className={A.tabIcon} aria-hidden="true">◷</span> History
+          <span className={A.tabIcon} aria-hidden="true">
+            ◷
+          </span>{" "}
+          History
           {counts.done > 0 && <span className={A.badge}>{counts.done}</span>}
         </button>
       </nav>
@@ -545,27 +567,6 @@ export default function App() {
               onOpenSettings={() => setShowSettings(true)}
               onRefresh={() => void refreshDependencyHealth()}
             />
-            {clipboardSuggestion && (
-              <div className={cn(A.notice, A.noticeAccent)} role="status">
-                <div className={A.noticeBody}>
-                  <strong className="text-[0.85rem]">Use copied URL?</strong>
-                  <span className="truncate text-[0.78rem] text-muted" title={clipboardSuggestion}>
-                    {clipboardSuggestion}
-                  </span>
-                </div>
-                <div className={"flex flex-none gap-[0.35rem] max-sm:justify-end"}>
-                  <button className={CLIPBOARD_BTN} onClick={dismissClipboardSuggestion}>
-                    Dismiss
-                  </button>
-                  <button
-                    className={cn(CLIPBOARD_BTN, "!border-accent !bg-accent !text-accent-contrast")}
-                    onClick={useClipboardSuggestion}
-                  >
-                    Use URL
-                  </button>
-                </div>
-              </div>
-            )}
             <UrlBar
               onProbe={setProbe}
               urlRequest={urlRequest}
@@ -580,7 +581,8 @@ export default function App() {
             )}
             {counts.active > 0 && (
               <button className={A.gotoQueue} onClick={() => setView("queue")}>
-                {counts.active} active download{counts.active === 1 ? "" : "s"} — view queue →
+                {counts.active} active download{counts.active === 1 ? "" : "s"}{" "}
+                — view queue →
               </button>
             )}
           </>
@@ -590,32 +592,123 @@ export default function App() {
               <div className={A.tabs}>
                 {view === "queue" ? (
                   <>
-                    <button className={cn(A.filterTab, queueFilter === "all" && A.filterTabActive)} aria-pressed={queueFilter === "all"} onClick={() => setQueueFilter("all")}>All ({counts.active})</button>
-                    <button className={cn(A.filterTab, queueFilter === "running" && A.filterTabActive)} aria-pressed={queueFilter === "running"} onClick={() => setQueueFilter("running")}>Running ({counts.running})</button>
-                    <button className={cn(A.filterTab, queueFilter === "queued" && A.filterTabActive)} aria-pressed={queueFilter === "queued"} onClick={() => setQueueFilter("queued")}>Queued ({counts.queued})</button>
-                    <button className={cn(A.filterTab, queueFilter === "paused" && A.filterTabActive)} aria-pressed={queueFilter === "paused"} onClick={() => setQueueFilter("paused")}>Paused ({counts.paused})</button>
+                    <button
+                      className={cn(
+                        A.filterTab,
+                        queueFilter === "all" && A.filterTabActive,
+                      )}
+                      aria-pressed={queueFilter === "all"}
+                      onClick={() => setQueueFilter("all")}
+                    >
+                      All ({counts.active})
+                    </button>
+                    <button
+                      className={cn(
+                        A.filterTab,
+                        queueFilter === "running" && A.filterTabActive,
+                      )}
+                      aria-pressed={queueFilter === "running"}
+                      onClick={() => setQueueFilter("running")}
+                    >
+                      Running ({counts.running})
+                    </button>
+                    <button
+                      className={cn(
+                        A.filterTab,
+                        queueFilter === "queued" && A.filterTabActive,
+                      )}
+                      aria-pressed={queueFilter === "queued"}
+                      onClick={() => setQueueFilter("queued")}
+                    >
+                      Queued ({counts.queued})
+                    </button>
+                    <button
+                      className={cn(
+                        A.filterTab,
+                        queueFilter === "paused" && A.filterTabActive,
+                      )}
+                      aria-pressed={queueFilter === "paused"}
+                      onClick={() => setQueueFilter("paused")}
+                    >
+                      Paused ({counts.paused})
+                    </button>
                   </>
                 ) : (
                   <>
-                    <button className={cn(A.filterTab, historyFilter === "all" && A.filterTabActive)} aria-pressed={historyFilter === "all"} onClick={() => setHistoryFilter("all")}>All ({counts.done})</button>
-                    <button className={cn(A.filterTab, historyFilter === "completed" && A.filterTabActive)} aria-pressed={historyFilter === "completed"} onClick={() => setHistoryFilter("completed")}>Completed ({counts.completed})</button>
-                    <button className={cn(A.filterTab, historyFilter === "failed" && A.filterTabActive)} aria-pressed={historyFilter === "failed"} onClick={() => setHistoryFilter("failed")}>Failed ({counts.failed})</button>
-                    <button className={cn(A.filterTab, historyFilter === "cancelled" && A.filterTabActive)} aria-pressed={historyFilter === "cancelled"} onClick={() => setHistoryFilter("cancelled")}>Cancelled ({counts.cancelled})</button>
+                    <button
+                      className={cn(
+                        A.filterTab,
+                        historyFilter === "all" && A.filterTabActive,
+                      )}
+                      aria-pressed={historyFilter === "all"}
+                      onClick={() => setHistoryFilter("all")}
+                    >
+                      All ({counts.done})
+                    </button>
+                    <button
+                      className={cn(
+                        A.filterTab,
+                        historyFilter === "completed" && A.filterTabActive,
+                      )}
+                      aria-pressed={historyFilter === "completed"}
+                      onClick={() => setHistoryFilter("completed")}
+                    >
+                      Completed ({counts.completed})
+                    </button>
+                    <button
+                      className={cn(
+                        A.filterTab,
+                        historyFilter === "failed" && A.filterTabActive,
+                      )}
+                      aria-pressed={historyFilter === "failed"}
+                      onClick={() => setHistoryFilter("failed")}
+                    >
+                      Failed ({counts.failed})
+                    </button>
+                    <button
+                      className={cn(
+                        A.filterTab,
+                        historyFilter === "cancelled" && A.filterTabActive,
+                      )}
+                      aria-pressed={historyFilter === "cancelled"}
+                      onClick={() => setHistoryFilter("cancelled")}
+                    >
+                      Cancelled ({counts.cancelled})
+                    </button>
                   </>
                 )}
               </div>
               <div className={A.queueActions}>
                 {view === "queue" ? (
                   <>
-                    {counts.pausable > 0 && <button className={A.clear} onClick={() => void api.pauseAll()}>Pause all</button>}
-                    {counts.paused > 0 && <button className={A.clear} onClick={resumePaused}>Resume paused</button>}
+                    {counts.pausable > 0 && (
+                      <button
+                        className={A.clear}
+                        onClick={() => void api.pauseAll()}
+                      >
+                        Pause all
+                      </button>
+                    )}
+                    {counts.paused > 0 && (
+                      <button className={A.clear} onClick={resumePaused}>
+                        Resume paused
+                      </button>
+                    )}
                   </>
                 ) : (
-                  counts.done > 0 && <button className={cn(A.clear, A.clearDanger)} onClick={() => void clearHistory()}>Clear history</button>
+                  counts.done > 0 && (
+                    <button
+                      className={cn(A.clear, A.clearDanger)}
+                      onClick={() => void clearHistory()}
+                    >
+                      Clear history
+                    </button>
+                  )
                 )}
               </div>
             </div>
-            {(view === "queue" ? activeJobs.length : historyJobs.length) > 0 && (
+            {(view === "queue" ? activeJobs.length : historyJobs.length) >
+              0 && (
               <div className={A.search}>
                 <span aria-hidden="true">⌕</span>
                 <input
@@ -623,30 +716,53 @@ export default function App() {
                   dir="auto"
                   value={queueQuery}
                   onChange={(event) => setQueueQuery(event.currentTarget.value)}
-                  placeholder={view === "history" ? "Search download history" : "Search active downloads"}
-                  aria-label={view === "history" ? "Search download history" : "Search download queue"}
+                  placeholder={
+                    view === "history"
+                      ? "Search download history"
+                      : "Search active downloads"
+                  }
+                  aria-label={
+                    view === "history"
+                      ? "Search download history"
+                      : "Search download queue"
+                  }
                 />
                 {queueQuery && (
-                  <button type="button" onClick={() => setQueueQuery("")} aria-label="Clear search">Clear</button>
+                  <button
+                    type="button"
+                    onClick={() => setQueueQuery("")}
+                    aria-label="Clear search"
+                  >
+                    Clear
+                  </button>
                 )}
               </div>
             )}
             {view === "queue" && counts.queued > 1 && (
               <p className={A.reorderHint}>
-                Drag queued downloads to reorder them, or use their move buttons.
+                Drag queued downloads to reorder them, or use their move
+                buttons.
               </p>
             )}
             <p className="sr-only" aria-live="polite" aria-atomic="true">
               {reorderAnnouncement}
             </p>
             {queueActionError && (
-              <p className={A.actionError} role="alert">{queueActionError}</p>
+              <p className={A.actionError} role="alert">
+                {queueActionError}
+              </p>
             )}
             {view === "queue" && counts.recovered > 0 && (
               <div className={cn(A.notice, A.noticeWarn)} role="status">
                 <div className={A.noticeBody}>
-                  <strong className="text-[0.86rem]">{counts.recovered} interrupted download{counts.recovered === 1 ? "" : "s"} recovered</strong>
-                  <span className={A.noticeMuted}>Partial files are preserved and yt-dlp will continue them when resumed.</span>
+                  <strong className="text-[0.86rem]">
+                    {counts.recovered} interrupted download
+                    {counts.recovered === 1 ? "" : "s"} recovered
+                  </strong>
+                  <span className={A.noticeMuted}>
+                    Partial files are preserved and yt-dlp will continue them
+                    when resumed.
+                  </span>
                 </div>
                 <button
                   className="min-h-[34px] flex-none cursor-pointer rounded-[7px] border border-edge-warn bg-panel px-3 py-[0.4rem] text-[0.8rem] font-[650] text-inherit hover:bg-hover"
@@ -659,11 +775,27 @@ export default function App() {
             {filtered.length === 0 ? (
               <div className={A.empty}>
                 {view === "history" ? (
-                  historyJobs.length === 0 ? "Finished downloads will appear here." : "No history matches these filters."
+                  historyJobs.length === 0 ? (
+                    "Finished downloads will appear here."
+                  ) : (
+                    "No history matches these filters."
+                  )
                 ) : activeJobs.length === 0 ? (
-                  <>No active downloads. Switch to <button className={"cursor-pointer border-none bg-none p-0 text-accent underline"} onClick={() => setView("download")}>Download</button> to add one.</>
-                ) : "No downloads match these filters."
-                }
+                  <>
+                    No active downloads. Switch to{" "}
+                    <button
+                      className={
+                        "cursor-pointer border-none bg-none p-0 text-accent underline"
+                      }
+                      onClick={() => setView("download")}
+                    >
+                      Download
+                    </button>{" "}
+                    to add one.
+                  </>
+                ) : (
+                  "No downloads match these filters."
+                )}
               </div>
             ) : (
               <div className={A.list}>
@@ -676,7 +808,8 @@ export default function App() {
                   const showDay =
                     view === "history" &&
                     (index === 0 ||
-                      historyDayKey(filtered[index - 1]) !== historyDayKey(job));
+                      historyDayKey(filtered[index - 1]) !==
+                        historyDayKey(job));
                   return (
                     <Fragment key={job.id}>
                       {showDay && (
@@ -705,9 +838,19 @@ export default function App() {
                       >
                         <QueueItem
                           job={job}
-                          onDownloadAgain={view === "history" ? setOptionsJob : undefined}
-                          onMoveUp={canDrag && queuedIndex > 0 ? () => moveQueuedJob(job.id, -1) : undefined}
-                          onMoveDown={canDrag && queuedIndex < queuedIds.length - 1 ? () => moveQueuedJob(job.id, 1) : undefined}
+                          onDownloadAgain={
+                            view === "history" ? setOptionsJob : undefined
+                          }
+                          onMoveUp={
+                            canDrag && queuedIndex > 0
+                              ? () => moveQueuedJob(job.id, -1)
+                              : undefined
+                          }
+                          onMoveDown={
+                            canDrag && queuedIndex < queuedIds.length - 1
+                              ? () => moveQueuedJob(job.id, 1)
+                              : undefined
+                          }
                         />
                       </div>
                     </Fragment>

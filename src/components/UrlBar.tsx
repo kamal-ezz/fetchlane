@@ -20,27 +20,11 @@ export interface UrlBarProps {
   onBatchImport?: () => void;
 }
 
-const URL_KEY = "fetchlane-url-input";
-
 export function UrlBar({ onProbe, urlRequest, onBatchImport }: UrlBarProps) {
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hydrated, setHydrated] = useState(false);
   const urlRef = useRef(url);
-
-  useEffect(() => {
-    const storedUrl = localStorage.getItem(URL_KEY) ?? "";
-    urlRef.current = storedUrl;
-    setUrl(storedUrl);
-    setHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    if (url) localStorage.setItem(URL_KEY, url);
-    else localStorage.removeItem(URL_KEY);
-  }, [hydrated, url]);
 
   useEffect(() => {
     if (!urlRequest) return;
@@ -130,7 +114,11 @@ export function UrlBar({ onProbe, urlRequest, onBatchImport }: UrlBarProps) {
         />
       )}
       {error && (
-        <p className="mt-2 mb-0 text-[0.9rem] text-danger" id="url-probe-error" role="alert">
+        <p
+          className="mt-2 mb-0 text-[0.9rem] text-danger"
+          id="url-probe-error"
+          role="alert"
+        >
           {error}
         </p>
       )}
