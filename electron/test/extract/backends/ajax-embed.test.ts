@@ -2,6 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExtractionResult } from "../../../extract/types";
 import { AjaxEmbedProbeBackend, discoverAjaxPattern, extractServerItems } from "../../../extract/backends/ajax-embed";
 
+vi.mock("../../../core/url-security", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../core/url-security")>()),
+  assertSafeProbeUrl: async (url: string) => url,
+}));
+
 describe("AjaxEmbedProbeBackend", () => {
   const originalFetch = globalThis.fetch;
 

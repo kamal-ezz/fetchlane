@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { readBodyCapped } from "../../extract/http";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { probeFetch, readBodyCapped } from "../../extract/http";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function responseFromChunks(chunks: string[]): Response {
   const encoder = new TextEncoder();
@@ -31,5 +35,39 @@ describe("readBodyCapped", () => {
 
   it("handles empty bodies", async () => {
     await expect(readBodyCapped(new Response(null))).resolves.toBe("");
+  });
+});
+
+describe("probeFetch", () => {
+  it("blocks redirects into a private network", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(null, {
+        status: 302,
+        headers: { location: "http://127.0.0.1/admin" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(probeFetch("https://93.184.216.34/video")).rejects.toThrow(
+      /local and private network/i,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows redirects between public addresses", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://1.1.1.1/video" },
+        }),
+      )
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await probeFetch("https://93.184.216.34/video");
+    await expect(response.text()).resolves.toBe("ok");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

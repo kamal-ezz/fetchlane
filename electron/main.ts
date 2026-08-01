@@ -41,6 +41,7 @@ import { checkFfmpegDependency } from "./core/dependencies";
 import { notificationForJob } from "./core/desktop";
 import { checkOutputStorage } from "./services/storage";
 import { createProbePipeline } from "./extract/create-pipeline";
+import { assertSafeProbeUrl } from "./core/url-security";
 import type { ExtractionPipeline } from "./extract/pipeline";
 import {
   isPathInside,
@@ -579,9 +580,11 @@ function registerIpcHandlers(): void {
   ipcMain.handle("probe-url", (_, url: unknown) =>
     extractionPipeline.probe(asUrl(url)),
   );
-  ipcMain.handle("enqueue", (_, spec: unknown) =>
-    manager.enqueue(validateJobSpec(spec)),
-  );
+  ipcMain.handle("enqueue", async (_, spec: unknown) => {
+    const validated = validateJobSpec(spec);
+    const url = await assertSafeProbeUrl(validated.url);
+    return manager.enqueue({ ...validated, url });
+  });
   ipcMain.handle("pause", (_, id: unknown) => manager.pause(asId(id)));
   ipcMain.handle("pause-all", () => manager.pauseAll());
   ipcMain.handle("reorder-queue", (_, ids: unknown) => {

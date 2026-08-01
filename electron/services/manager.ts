@@ -827,6 +827,7 @@ export class Manager {
     network: NetworkOptions = this.networkForSpec(spec),
   ): string[] {
     const args: string[] = [
+      "--ignore-config",
       "--newline",
       "--no-colors",
       "--progress",

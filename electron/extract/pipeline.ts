@@ -5,9 +5,15 @@ import {
   type ExtractionResult,
   type ExtractionBackendModule,
 } from "./types";
+import { assertSafeProbeUrl } from "../core/url-security";
+
+type UrlGuard = (url: string) => Promise<string>;
 
 export class ExtractionPipeline {
-  constructor(private readonly backends: readonly ExtractionBackendModule[]) {}
+  constructor(
+    private readonly backends: readonly ExtractionBackendModule[],
+    private readonly guardUrl: UrlGuard = assertSafeProbeUrl,
+  ) {}
 
   get backendOrder(): readonly ExtractionBackend[] {
     return this.backends.map((backend) => backend.id);
@@ -25,14 +31,15 @@ export class ExtractionPipeline {
     if (depth > 3) {
       throw new Error("Extraction nesting went too deep while following embeds.");
     }
-    const parsed = new URL(url);
+    const safeUrl = await this.guardUrl(url);
+    const parsed = new URL(safeUrl);
     const backendErrors: string[] = [];
     const classifiedFailures: ExtractionFailure[] = [];
     for (const backend of this.backends) {
       if (skipBackends.has(backend.id)) continue;
       if (!(await backend.canHandle(parsed))) continue;
       try {
-        const result = await backend.probe(url, {
+        const result = await backend.probe(safeUrl, {
           cookiesArgs: () => [],
           depth,
           probeNested: (nestedUrl, options = {}) =>
@@ -62,7 +69,7 @@ export class ExtractionPipeline {
     if (classifiedFailures.length) {
       const best = pickBestFailure(classifiedFailures);
       return {
-        requestedUrl: url,
+        requestedUrl: safeUrl,
         backend: best.capability.backend ?? "generic",
         capability: best.capability,
         probe: null,

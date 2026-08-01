@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createProbePipeline, DEFAULT_PROBE_ORDER } from "../../extract/create-pipeline";
 import { ExtractionPipeline } from "../../extract/pipeline";
 import type { ExtractionBackendModule } from "../../extract/types";
@@ -19,7 +19,7 @@ describe("ExtractionPipeline", () => {
           warnings: [],
         }),
       } satisfies ExtractionBackendModule,
-    ]);
+    ], async (url) => url);
 
     const result = await pipeline.probe("https://example.com/video");
     expect(result.backend).toBe("ytdlp");
@@ -45,11 +45,53 @@ describe("ExtractionPipeline", () => {
           warnings: ["Fallback result"],
         }),
       } satisfies ExtractionBackendModule,
-    ]);
+    ], async (url) => url);
 
     const result = await pipeline.probe("https://example.com/video");
     expect(result.backend).toBe("ytdlp");
     expect(result.warnings).toContain("Fallback result");
+  });
+
+  it("guards the initial URL before invoking a backend", async () => {
+    const probe = vi.fn();
+    const pipeline = new ExtractionPipeline(
+      [{ id: "generic", canHandle: () => true, probe }],
+      async () => {
+        throw new Error("Local and private network URLs are blocked.");
+      },
+    );
+
+    await expect(pipeline.probe("http://127.0.0.1/video")).rejects.toThrow(
+      /local and private network/i,
+    );
+    expect(probe).not.toHaveBeenCalled();
+  });
+
+  it("guards URLs discovered during nested probing", async () => {
+    const guard = vi.fn(async (url: string) => {
+      if (url.includes("127.0.0.1")) {
+        throw new Error("Local and private network URLs are blocked.");
+      }
+      return url;
+    });
+    const pipeline = new ExtractionPipeline(
+      [
+        {
+          id: "ajax",
+          canHandle: () => true,
+          probe: async (_url, context) =>
+            context.probeNested("http://127.0.0.1/embed", {
+              skipBackends: ["ajax"],
+            }),
+        },
+      ],
+      guard,
+    );
+
+    await expect(pipeline.probe("https://example.com/video")).rejects.toThrow(
+      /local and private network/i,
+    );
+    expect(guard).toHaveBeenCalledTimes(2);
   });
 
   it("uses the declared backend order", () => {

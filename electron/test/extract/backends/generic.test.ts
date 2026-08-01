@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GenericProbeBackend } from "../../../extract/backends/generic";
 
+vi.mock("../../../core/url-security", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../core/url-security")>()),
+  assertSafeProbeUrl: async (url: string) => url,
+}));
+
 describe("GenericProbeBackend", () => {
   const originalFetch = globalThis.fetch;
   const ctx = {

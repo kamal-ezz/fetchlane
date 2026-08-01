@@ -139,7 +139,7 @@ function asHttpUrl(value: unknown, name: string): string {
 }
 
 export function asUrl(value: unknown): string {
-  return asNamedUrl(value, "url");
+  return asHttpUrl(value, "url");
 }
 
 export function asPlaylistItems(value: unknown): string | null {

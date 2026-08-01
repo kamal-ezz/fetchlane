@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   asBrowser,
   asPlaylistItems,
+  asUrl,
   validateExtraArgs,
   validateJobSpec,
   validateNetworkOptions,
@@ -40,6 +41,14 @@ describe("validateJobSpec", () => {
         extraArgs: [],
       }),
     ).toThrow("outputDir must be an absolute path");
+  });
+});
+
+describe("asUrl", () => {
+  it("allows only HTTP and HTTPS URLs at the IPC boundary", () => {
+    expect(asUrl("https://example.com/video")).toBe("https://example.com/video");
+    expect(() => asUrl("file:///etc/passwd")).toThrow(/http or https/i);
+    expect(() => asUrl("javascript:alert(1)")).toThrow(/http or https/i);
   });
 });
 

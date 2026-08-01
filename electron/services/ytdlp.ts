@@ -96,6 +96,7 @@ export class YtdlpBin {
   async probeUrl(url: string): Promise<ProbeResult> {
     const info = await this.ensure();
     const stdout = await runCapture(info.path, [
+      "--ignore-config",
       "-J",
       "--flat-playlist",
       "--no-warnings",

@@ -1,5 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { jobFormSchema, settingsSchema } from "@/lib/validation";
+import { httpUrlSchema, jobFormSchema, settingsSchema } from "@/lib/validation";
+
+describe("httpUrlSchema", () => {
+  it.each([
+    "http://localhost/video",
+    "http://127.0.0.1/video",
+    "http://10.0.0.1/video",
+    "http://169.254.169.254/latest/meta-data",
+    "http://192.168.1.2/video",
+    "http://device.local/video",
+    "https://user:secret@example.com/video",
+  ])("rejects unsafe probe URL %s", (url) => {
+    expect(httpUrlSchema.safeParse(url).success).toBe(false);
+  });
+
+  it("accepts a normal public web URL", () => {
+    expect(httpUrlSchema.safeParse("https://example.com/video").success).toBe(true);
+  });
+});
 
 describe("jobFormSchema", () => {
   it("validates and parses optional numeric controls once", () => {

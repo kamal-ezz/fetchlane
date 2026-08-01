@@ -1,5 +1,6 @@
 import { BrowserWindow, session } from "electron";
 import { isHttpOrHttpsUrl } from "../../core/security";
+import { assertSafeProbeUrl, parseProbeUrl } from "../../core/url-security";
 import type {
   ExtractionBackendModule,
   ExtractionContext,
@@ -97,13 +98,35 @@ function guardSession(
   isolatedSession: Electron.Session,
   sources: SourceCollector,
 ): () => void {
+  const checkedHosts = new Map<string, Promise<string>>();
   const onBeforeRequest = (
     details: Electron.OnBeforeRequestListenerDetails,
     callback: (response: Electron.CallbackResponse) => void,
   ) => {
     const isNavigation =
       details.resourceType === "mainFrame" || details.resourceType === "subFrame";
-    callback({ cancel: isNavigation && !isHttpOrHttpsUrl(details.url) });
+    if (!isHttpOrHttpsUrl(details.url)) {
+      callback({ cancel: isNavigation });
+      return;
+    }
+
+    let parsed: URL;
+    try {
+      parsed = parseProbeUrl(details.url);
+    } catch {
+      callback({ cancel: true });
+      return;
+    }
+    const hostname = parsed.hostname;
+    let check = checkedHosts.get(hostname);
+    if (!check) {
+      check = assertSafeProbeUrl(details.url);
+      checkedHosts.set(hostname, check);
+    }
+    void check.then(
+      () => callback({ cancel: false }),
+      () => callback({ cancel: true }),
+    );
   };
   const onHeaders = (
     details: Electron.OnHeadersReceivedListenerDetails,
@@ -156,12 +179,20 @@ function guardWebContents(contents: Electron.WebContents): () => void {
   const blockNonHttpNavigation = (
     event: Electron.Event<Electron.WebContentsWillFrameNavigateEventParams>,
   ) => {
-    if (!isHttpOrHttpsUrl(event.url)) event.preventDefault();
+    try {
+      parseProbeUrl(event.url);
+    } catch {
+      event.preventDefault();
+    }
   };
   const blockRedirect = (
     event: Electron.Event<Electron.WebContentsWillRedirectEventParams>,
   ) => {
-    if (!isHttpOrHttpsUrl(event.url)) event.preventDefault();
+    try {
+      parseProbeUrl(event.url);
+    } catch {
+      event.preventDefault();
+    }
   };
   const blockWebview = (event: Electron.Event) => event.preventDefault();
 
