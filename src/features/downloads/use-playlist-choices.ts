@@ -25,19 +25,19 @@ function playlistKey(index: number): string {
   return String(index);
 }
 
+function readChoice(
+  source: Record<string, PlaylistChoice>,
+  index: number,
+): PlaylistChoice {
+  return normalizePlaylistRule(
+    source[playlistKey(index)] ?? createPlaylistChoice(),
+  );
+}
+
 export function usePlaylistChoices(count: number): PlaylistChoices {
   const [choices, setChoices] = useState<Record<string, PlaylistChoice>>(() =>
     createPlaylistChoices(count),
   );
-
-  function read(
-    index: number,
-    source: Record<string, PlaylistChoice> = choices,
-  ): PlaylistChoice {
-    return normalizePlaylistRule(
-      source[playlistKey(index)] ?? createPlaylistChoice(),
-    );
-  }
 
   function patchSelected(
     patch: (choice: PlaylistChoice) => PlaylistChoice,
@@ -45,7 +45,7 @@ export function usePlaylistChoices(count: number): PlaylistChoices {
     setChoices((previous) => {
       const next = { ...previous };
       for (let index = 0; index < count; index++) {
-        const current = read(index, previous);
+        const current = readChoice(previous, index);
         if (!current.selected) continue;
         next[playlistKey(index)] = patch(current);
       }
@@ -56,19 +56,19 @@ export function usePlaylistChoices(count: number): PlaylistChoices {
   const selectedCount = useMemo(() => {
     let total = 0;
     for (let index = 0; index < count; index++) {
-      if (read(index).selected) total++;
+      if (readChoice(choices, index).selected) total++;
     }
     return total;
   }, [choices, count]);
 
   return {
-    choiceAt: (index) => read(index),
+    choiceAt: (index) => readChoice(choices, index),
     selectedCount,
     updateChoice: (index, patch) => {
       setChoices((previous) => ({
         ...previous,
         [playlistKey(index)]: normalizePlaylistRule({
-          ...read(index, previous),
+          ...readChoice(previous, index),
           ...patch,
         }),
       }));
@@ -77,7 +77,10 @@ export function usePlaylistChoices(count: number): PlaylistChoices {
       setChoices((previous) => {
         const next = { ...previous };
         for (let index = 0; index < count; index++) {
-          next[playlistKey(index)] = { ...read(index, previous), selected };
+          next[playlistKey(index)] = {
+            ...readChoice(previous, index),
+            selected,
+          };
         }
         return next;
       });

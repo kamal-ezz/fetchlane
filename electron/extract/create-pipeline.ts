@@ -3,10 +3,7 @@ import { BrowserProbeBackend } from "./backends/browser";
 import { GenericProbeBackend } from "./backends/generic";
 import { YtdlpProbeBackend } from "./backends/ytdlp";
 import { ExtractionPipeline } from "./pipeline";
-import type {
-  ExtractionBackend,
-  ExtractionBackendModule,
-} from "./types";
+import type { ExtractionBackend, ExtractionBackendModule } from "./types";
 import type { YtdlpBin } from "../services/ytdlp";
 
 const PROBE_ORDER = [

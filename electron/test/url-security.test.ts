@@ -21,9 +21,9 @@ describe("probe URL security", () => {
   });
 
   it("rejects credential-bearing URLs", () => {
-    expect(() => parseProbeUrl("https://user:secret@example.com/video")).toThrow(
-      /usernames or passwords/i,
-    );
+    expect(() =>
+      parseProbeUrl("https://user:secret@example.com/video"),
+    ).toThrow(/usernames or passwords/i);
   });
 
   it("accepts public IP address families", () => {

@@ -32,7 +32,9 @@ export function QueueItem({
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const progress = useLiveJobProgress(job);
-  const timestampLabel = jobTimeFormatter.format(job.finishedAt ?? job.createdAt);
+  const timestampLabel = jobTimeFormatter.format(
+    job.finishedAt ?? job.createdAt,
+  );
   const recovered =
     job.state === "paused" &&
     job.error?.startsWith("Interrupted before completion");
@@ -51,7 +53,7 @@ export function QueueItem({
             {job.spec.title ?? job.spec.url}
           </div>
 
-          <div className="mt-[0.2rem] flex flex-wrap gap-3 text-[0.85rem] text-muted">
+          <div className="mt-[0.2rem] flex flex-wrap gap-3 text-compact text-muted">
             <span
               className="font-medium"
               style={{ color: progressColor(job.state) }}
@@ -59,16 +61,16 @@ export function QueueItem({
               ● {job.state}
             </span>
             {progress.stage === "audio" && (
-              <span className="rounded-full bg-accent/12 px-[0.45rem] py-[0.05rem] text-[0.75rem] font-semibold text-accent">
+              <span className="rounded-full bg-accent/12 px-[0.45rem] py-[0.05rem] text-mini font-semibold text-accent">
                 audio track
               </span>
             )}
             {progress.processing && (
-              <span className="rounded-full bg-accent/12 px-[0.45rem] py-[0.05rem] text-[0.75rem] font-semibold text-accent">
+              <span className="rounded-full bg-accent/12 px-[0.45rem] py-[0.05rem] text-mini font-semibold text-accent">
                 merging…
               </span>
             )}
-            <span className="text-[0.78rem] text-muted/82" title={timestampLabel}>
+            <span className="text-compact text-muted/82" title={timestampLabel}>
               {job.finishedAt ? "Finished" : "Added"} {timestampLabel}
             </span>
             {progress.percent !== null &&
@@ -139,14 +141,14 @@ export function QueueItem({
       )}
 
       {actionError && (
-        <p className="m-0 text-[0.8rem] text-danger" role="alert">
+        <p className="m-0 text-compact text-danger" role="alert">
           {actionError}
         </p>
       )}
       {detailsVisible && <QueueItemDetails job={job} />}
       {logVisible && job.logTail.length > 0 && (
         <pre
-          className="m-0 max-h-[180px] overflow-auto rounded-lg bg-[color-mix(in_srgb,#000_78%,var(--panel))] px-3 py-[0.65rem] text-[0.75rem] text-[#ccc]"
+          className="m-0 max-h-[180px] overflow-auto rounded-lg bg-[color-mix(in_srgb,#000_78%,var(--panel))] px-3 py-[0.65rem] text-mini text-[#ccc]"
           id={`${job.id}-log`}
         >
           {job.logTail.slice(-30).join("\n")}

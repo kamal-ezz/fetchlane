@@ -67,16 +67,16 @@ export class JobsDb {
   }
 
   private hasColumn(table: string, col: string): boolean {
-    const rows = this.db
-      .prepare(`PRAGMA table_info(${table})`)
-      .all() as { name: string }[];
+    const rows = this.db.prepare(`PRAGMA table_info(${table})`).all() as {
+      name: string;
+    }[];
     return rows.some((r) => r.name === col);
   }
 
   kvGet<T = unknown>(key: string): T | null {
-    const row = this.db.prepare("SELECT value FROM kv WHERE key = ?").get(key) as
-      | { value: string }
-      | undefined;
+    const row = this.db
+      .prepare("SELECT value FROM kv WHERE key = ?")
+      .get(key) as { value: string } | undefined;
     if (!row) return null;
     try {
       return JSON.parse(row.value) as T;
@@ -163,53 +163,33 @@ export class JobsDb {
   }
 
   deleteTerminalJobs(): number {
-    const transaction = this.db.transaction(() => {
-      const result = this.db
-        .prepare(
-          `DELETE FROM jobs
-           WHERE state IN ('completed', 'failed', 'cancelled')`,
-        )
-        .run();
-      return result.changes;
-    });
-    return transaction();
+    return this.db
+      .prepare(
+        `DELETE FROM jobs
+         WHERE state IN ('completed', 'failed', 'cancelled')`,
+      )
+      .run().changes;
   }
 
   deleteTerminalJobsBefore(cutoffMs: number): number {
-    if (!Number.isFinite(cutoffMs)) {
-      throw new Error("cutoffMs must be a finite number");
-    }
-    const transaction = this.db.transaction(() => {
-      const result = this.db
-        .prepare(
-          `DELETE FROM jobs
-           WHERE state IN ('completed', 'failed', 'cancelled')
-             AND finished_at < ?`,
-        )
-        .run(cutoffMs);
-      return result.changes;
-    });
-    return transaction();
+    return this.db
+      .prepare(
+        `DELETE FROM jobs
+         WHERE state IN ('completed', 'failed', 'cancelled')
+           AND finished_at < ?`,
+      )
+      .run(cutoffMs).changes;
   }
 
   setQueueOrder(orderedIds: string[]): void {
-    const transaction = this.db.transaction(() => {
-      const requestedIds = new Set(orderedIds);
-      if (
-        !orderedIds.every((id) => typeof id === "string") ||
-        requestedIds.size !== orderedIds.length
-      ) {
-        throw new Error("Queue order must contain unique job ids");
-      }
-
-      const update = this.db.prepare(
-        "UPDATE jobs SET queue_position = ? WHERE id = ? AND state = 'queued'",
-      );
+    const update = this.db.prepare(
+      "UPDATE jobs SET queue_position = ? WHERE id = ? AND state = 'queued'",
+    );
+    this.db.transaction(() => {
       for (const [position, id] of orderedIds.entries()) {
         update.run(position, id);
       }
-    });
-    transaction();
+    })();
   }
 
   loadAll(): Job[] {
@@ -246,11 +226,12 @@ export class JobsDb {
         outputFile: r.output_file,
         queuePosition: restored.error ? null : r.queue_position,
         createdAt: r.created_at,
-        finishedAt: restored.error ? (r.finished_at ?? r.created_at) : r.finished_at,
+        finishedAt: restored.error
+          ? (r.finished_at ?? r.created_at)
+          : r.finished_at,
       } satisfies Job;
     });
   }
-
 
   close(): void {
     this.db.close();

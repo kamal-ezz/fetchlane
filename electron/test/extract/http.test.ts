@@ -40,11 +40,12 @@ describe("readBodyCapped", () => {
 
 describe("probeFetch", () => {
   it("blocks redirects into a private network", async () => {
-    const fetchMock = vi.fn(async () =>
-      new Response(null, {
-        status: 302,
-        headers: { location: "http://127.0.0.1/admin" },
-      }),
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "http://127.0.0.1/admin" },
+        }),
     );
     vi.stubGlobal("fetch", fetchMock);
 

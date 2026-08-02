@@ -1,7 +1,7 @@
 import { assertSafeProbeUrl } from "../core/url-security";
 
-export const PROBE_FETCH_TIMEOUT_MS = 10_000;
-export const PROBE_MAX_BODY_BYTES = 5 * 1024 * 1024;
+const PROBE_FETCH_TIMEOUT_MS = 10_000;
+const PROBE_MAX_BODY_BYTES = 5 * 1024 * 1024;
 const MAX_PROBE_REDIRECTS = 5;
 
 export type ProbeRequestInit = Omit<RequestInit, "redirect" | "signal">;
@@ -13,7 +13,11 @@ export async function probeFetch(
   let currentUrl = await assertSafeProbeUrl(url);
   let requestInit: ProbeRequestInit = { ...init };
 
-  for (let redirectCount = 0; redirectCount <= MAX_PROBE_REDIRECTS; redirectCount++) {
+  for (
+    let redirectCount = 0;
+    redirectCount <= MAX_PROBE_REDIRECTS;
+    redirectCount++
+  ) {
     const response = await fetch(currentUrl, {
       ...requestInit,
       redirect: "manual",
@@ -24,12 +28,21 @@ export async function probeFetch(
     const location = response.headers.get("location");
     if (!location) return response;
     if (redirectCount === MAX_PROBE_REDIRECTS) {
-      throw new Error(`Probe followed more than ${MAX_PROBE_REDIRECTS} redirects.`);
+      throw new Error(
+        `Probe followed more than ${MAX_PROBE_REDIRECTS} redirects.`,
+      );
     }
 
     await response.body?.cancel();
-    const nextUrl = await assertSafeProbeUrl(new URL(location, currentUrl).toString());
-    requestInit = redirectedRequest(requestInit, response.status, currentUrl, nextUrl);
+    const nextUrl = await assertSafeProbeUrl(
+      new URL(location, currentUrl).toString(),
+    );
+    requestInit = redirectedRequest(
+      requestInit,
+      response.status,
+      currentUrl,
+      nextUrl,
+    );
     currentUrl = nextUrl;
   }
 
@@ -49,7 +62,10 @@ function redirectedRequest(
     headers.delete("proxy-authorization");
   }
   const method = (init.method ?? "GET").toUpperCase();
-  if (status === 303 || ((status === 301 || status === 302) && method === "POST")) {
+  if (
+    status === 303 ||
+    ((status === 301 || status === 302) && method === "POST")
+  ) {
     headers.delete("content-length");
     headers.delete("content-type");
     return { ...init, method: "GET", body: undefined, headers };

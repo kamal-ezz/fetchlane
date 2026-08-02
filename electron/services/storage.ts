@@ -53,17 +53,6 @@ export async function checkOutputStorage(
     );
   }
 
-  if (typeof directory !== "string" || directory.trim().length === 0) {
-    return result(
-      directory,
-      "error",
-      normalizedRequired,
-      null,
-      "Choose an output folder.",
-      "invalid-directory",
-    );
-  }
-
   let stats: { isDirectory(): boolean };
   try {
     stats = await internals.stat(directory);
@@ -189,7 +178,10 @@ async function probeWritable(
   directory: string,
   internals: StorageCheckInternals,
 ): Promise<unknown | null> {
-  const probeFile = path.join(directory, `.fetchlane-write-test-${randomUUID()}`);
+  const probeFile = path.join(
+    directory,
+    `.fetchlane-write-test-${randomUUID()}`,
+  );
   let handle: { close(): Promise<void> } | null = null;
   let failure: unknown = null;
 
@@ -265,7 +257,11 @@ function statFailureCode(cause: unknown): string {
 }
 
 function writableFailureMessage(cause: unknown): string {
-  if (isCode(cause, "EACCES") || isCode(cause, "EPERM") || isCode(cause, "EROFS")) {
+  if (
+    isCode(cause, "EACCES") ||
+    isCode(cause, "EPERM") ||
+    isCode(cause, "EROFS")
+  ) {
     return "Output folder is not writable. Choose a writable folder or update its permissions.";
   }
   return "Could not write to the output folder. Check the path and permissions.";

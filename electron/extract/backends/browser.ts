@@ -37,7 +37,10 @@ export class BrowserProbeBackend implements ExtractionBackendModule {
     return true;
   }
 
-  async probe(url: string, _ctx: ExtractionContext): Promise<ExtractionResult | null> {
+  async probe(
+    url: string,
+    _ctx: ExtractionContext,
+  ): Promise<ExtractionResult | null> {
     if (!isHttpOrHttpsUrl(url)) {
       throw new Error("Browser probing only supports HTTP and HTTPS URLs.");
     }
@@ -104,7 +107,8 @@ function guardSession(
     callback: (response: Electron.CallbackResponse) => void,
   ) => {
     const isNavigation =
-      details.resourceType === "mainFrame" || details.resourceType === "subFrame";
+      details.resourceType === "mainFrame" ||
+      details.resourceType === "subFrame";
     if (!isHttpOrHttpsUrl(details.url)) {
       callback({ cancel: isNavigation });
       return;
@@ -209,7 +213,10 @@ function guardWebContents(contents: Electron.WebContents): () => void {
   };
 }
 
-async function renderPage(win: BrowserWindow, requestedUrl: string): Promise<RenderedPage> {
+async function renderPage(
+  win: BrowserWindow,
+  requestedUrl: string,
+): Promise<RenderedPage> {
   await loadWithTimeout(win, requestedUrl);
   await delay(SETTLE_DELAY_MS);
   const contents = win.webContents;
@@ -247,7 +254,8 @@ function browserFallbackResult(
     capability: {
       kind: "fallback",
       backend: "browser",
-      reason: "Fetchlane rendered the page in Chromium and discovered media requests at runtime.",
+      reason:
+        "Fetchlane rendered the page in Chromium and discovered media requests at runtime.",
     },
     warnings: [
       "Browser-assisted probing was needed because static probing did not find a usable source.",
@@ -256,7 +264,9 @@ function browserFallbackResult(
   };
 }
 
-async function clearProbeSession(isolatedSession: Electron.Session): Promise<void> {
+async function clearProbeSession(
+  isolatedSession: Electron.Session,
+): Promise<void> {
   await Promise.allSettled([
     isolatedSession.clearStorageData(),
     isolatedSession.clearCache(),

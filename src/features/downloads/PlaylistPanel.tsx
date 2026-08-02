@@ -96,7 +96,9 @@ function PlaylistChoiceFields({
         className="col-span-2 min-h-[34px] w-full min-w-0 rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit max-sm:col-span-full"
         value={choice.customFormat}
         placeholder="yt-dlp format, e.g. bv*[height<=720]+ba/b"
-        onInput={(event) => onChange({ customFormat: event.currentTarget.value })}
+        onInput={(event) =>
+          onChange({ customFormat: event.currentTarget.value })
+        }
       />
     );
   }
@@ -147,7 +149,8 @@ export default function PlaylistPanel({
   function setBulkType(type: PlaylistType) {
     setBulkTypeState(type);
     if (isAudioPlaylistType(type)) setBulkQuality("audio");
-    else setBulkQuality((previous) => (previous === "audio" ? "1080" : previous));
+    else
+      setBulkQuality((previous) => (previous === "audio" ? "1080" : previous));
   }
 
   function queueSelected() {
@@ -188,10 +191,10 @@ export default function PlaylistPanel({
     <section className="mt-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h3 className="mt-4 mb-2 text-[0.85rem] tracking-[0.05em] text-muted uppercase">
+          <h3 className="mt-4 mb-2 text-compact tracking-[0.05em] text-muted uppercase">
             Playlist items
           </h3>
-          <p className="m-0 text-[0.8rem] text-muted">
+          <p className="m-0 text-compact text-muted">
             {choices.selectedCount} of {playlist.entries.length} selected
           </p>
         </div>
@@ -217,7 +220,7 @@ export default function PlaylistPanel({
 
       <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-lg border border-border bg-input/72 p-3 max-sm:items-stretch">
         <div className="flex flex-wrap items-end gap-[0.45rem] max-sm:items-stretch">
-          <Label className="text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
+          <Label className="text-mini font-semibold tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
             Quality
             <PlaylistSelect
               className="min-h-[34px]"
@@ -225,11 +228,13 @@ export default function PlaylistPanel({
               options={qualityOptionsForType(bulkType)}
               disabled={isAudioPlaylistType(bulkType)}
               onValueChange={(quality) =>
-                setBulkQuality(isAudioPlaylistType(bulkType) ? "audio" : quality)
+                setBulkQuality(
+                  isAudioPlaylistType(bulkType) ? "audio" : quality,
+                )
               }
             />
           </Label>
-          <Label className="text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
+          <Label className="text-mini font-semibold tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
             Type
             <PlaylistSelect
               className="min-h-[34px]"
@@ -253,7 +258,7 @@ export default function PlaylistPanel({
           </Button>
         </div>
         <div className="flex flex-wrap items-end gap-[0.45rem] max-sm:items-stretch">
-          <Label className="text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
+          <Label className="text-mini font-semibold tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
             Preset
             <PlaylistSelect
               className="min-h-[34px]"
@@ -282,17 +287,17 @@ export default function PlaylistPanel({
             onCheckedChange={setUseSubfolder}
           />
           <span className="grid gap-[0.16rem]">
-            <strong className="text-[0.82rem] text-text">
+            <strong className="text-compact text-text">
               Save in a playlist subfolder
             </strong>
-            <small className="text-[0.74rem] text-muted">
+            <small className="text-mini text-muted">
               Keep this collection together inside the output directory.
             </small>
           </span>
         </Label>
         <div className="grid grid-cols-2 gap-[0.65rem] max-sm:grid-cols-1">
           {useSubfolder && (
-            <Label className="grid gap-1 text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase">
+            <Label className="grid gap-1 text-mini font-semibold tracking-[0.04em] text-muted uppercase">
               Folder name
               <Input
                 className="min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] min-w-0 w-full normal-case tracking-normal text-text"
@@ -303,7 +308,7 @@ export default function PlaylistPanel({
               />
             </Label>
           )}
-          <Label className="grid gap-1 text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase">
+          <Label className="grid gap-1 text-mini font-semibold tracking-[0.04em] text-muted uppercase">
             File template
             <Input
               className="min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] min-w-0 w-full normal-case tracking-normal text-text"
@@ -313,7 +318,7 @@ export default function PlaylistPanel({
             />
           </Label>
         </div>
-        <p className="m-0 min-w-0 truncate text-[0.74rem] text-muted">
+        <p className="m-0 min-w-0 truncate text-mini text-muted">
           Preview:{" "}
           <code className="text-text">
             {playlistOutputTemplate({
@@ -330,6 +335,7 @@ export default function PlaylistPanel({
 
       <div
         className="mt-3 max-h-[min(46vh,520px)] overflow-auto rounded-lg border border-border bg-input [scrollbar-gutter:stable]"
+        role="group"
         aria-label="Playlist items"
       >
         {playlist.entries.map((entry, index) => {
@@ -340,9 +346,10 @@ export default function PlaylistPanel({
                 "grid grid-cols-[48px_minmax(0,1fr)] gap-x-3 gap-y-2 border-b border-border px-3 py-[0.65rem] last:border-b-0 [grid-template-areas:'check_main''thumb_main'] has-[.playlist-thumb]:grid-cols-[48px_84px_minmax(0,1fr)] has-[.playlist-thumb]:[grid-template-areas:'check_thumb_main'] max-sm:!grid-cols-[42px_minmax(0,1fr)] max-sm:![grid-template-areas:'check_main']",
                 !choice.selected && "opacity-55",
               )}
+              // biome-ignore lint/suspicious/noArrayIndexKey: playlist position is the item identity
               key={entry.url + index}
             >
-              <Label className="flex min-h-[34px] items-center gap-[0.45rem] text-[0.78rem] tabular-nums text-muted [grid-area:check]">
+              <Label className="flex min-h-[34px] items-center gap-[0.45rem] text-compact tabular-nums text-muted [grid-area:check]">
                 <Checkbox
                   checked={choice.selected}
                   onCheckedChange={(selected) =>
@@ -359,10 +366,13 @@ export default function PlaylistPanel({
                 />
               )}
               <div className="min-w-0 [grid-area:main]">
-                <div className="truncate leading-[1.35] font-[650]" dir="auto">
+                <div
+                  className="truncate leading-[1.35] font-semibold"
+                  dir="auto"
+                >
                   {entry.title ?? summarizeUrl(entry.url)}
                 </div>
-                <div className="mt-[0.2rem] flex flex-wrap gap-2 text-[0.78rem] text-muted">
+                <div className="mt-[0.2rem] flex flex-wrap gap-2 text-compact text-muted">
                   {entry.duration != null && (
                     <span>{formatDuration(entry.duration)}</span>
                   )}
@@ -408,7 +418,7 @@ export default function PlaylistPanel({
       </div>
 
       <div className="sticky bottom-0 z-2 mt-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-[color-mix(in_srgb,var(--panel)_94%,transparent)] px-3 py-[0.65rem] shadow-[0_-10px_24px_color-mix(in_srgb,#000_12%,transparent)]">
-        <span className="text-[0.8rem] font-[650] text-muted">
+        <span className="text-compact font-semibold text-muted">
           {choices.selectedCount} selected
         </span>
         <Button

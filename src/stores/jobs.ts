@@ -1,8 +1,15 @@
 import { api, events } from "@/lib/api";
+import { historyJobs as selectHistoryJobs } from "@/app/job-workspace-model";
 import { isTerminal, type Job, type JobSpec } from "@/lib/types";
 import { createStore } from "@/stores/store";
 
 export const jobs = createStore<Map<string, Job>>(new Map());
+
+export const historyJobs = createStore<Job[]>([]);
+
+function refreshHistory(): void {
+  historyJobs.set(selectHistoryJobs(jobs.getSnapshot()));
+}
 
 let initPromise: Promise<void> | null = null;
 
@@ -17,13 +24,18 @@ export function initJobs(): Promise<void> {
 }
 
 function patchJob(id: string, patch: Partial<Job> | ((job: Job) => Job)): void {
+  let touchedHistory = false;
   jobs.update((current) => {
     const job = current.get(id);
     if (!job) return current;
+    const updated =
+      typeof patch === "function" ? patch(job) : { ...job, ...patch };
+    touchedHistory = isTerminal(job.state) || isTerminal(updated.state);
     const next = new Map(current);
-    next.set(id, typeof patch === "function" ? patch(job) : { ...job, ...patch });
+    next.set(id, updated);
     return next;
   });
+  if (touchedHistory) refreshHistory();
 }
 
 function applyQueuePositions(
@@ -90,6 +102,7 @@ async function initialize(): Promise<void> {
 
     const list = await api.listJobs();
     jobs.set(new Map(list.map((job) => [job.id, job])));
+    refreshHistory();
     snapshotApplied = true;
     for (const apply of buffered) apply();
     buffered.length = 0;
@@ -101,12 +114,16 @@ async function initialize(): Promise<void> {
 
 export async function removeJob(id: string): Promise<void> {
   await api.remove(id);
+  let removedTerminal = false;
   jobs.update((current) => {
-    if (!current.has(id)) return current;
+    const job = current.get(id);
+    if (!job) return current;
+    removedTerminal = isTerminal(job.state);
     const next = new Map(current);
     next.delete(id);
     return next;
   });
+  if (removedTerminal) refreshHistory();
 }
 
 export async function reorderJobs(ids: string[]): Promise<string[]> {
@@ -135,7 +152,9 @@ export async function applyHistoryRetention(
   await api.setHistoryRetention(days);
   if (days === 0) return;
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-  removeTerminalJobs((job) => job.finishedAt !== null && job.finishedAt < cutoff);
+  removeTerminalJobs(
+    (job) => job.finishedAt !== null && job.finishedAt < cutoff,
+  );
 }
 
 function removeTerminalJobs(shouldRemove: (job: Job) => boolean): void {
@@ -148,6 +167,7 @@ function removeTerminalJobs(shouldRemove: (job: Job) => boolean): void {
     }
     return next;
   });
+  refreshHistory();
 }
 
 export function addQueuedJob(id: string, spec: JobSpec): void {

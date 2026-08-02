@@ -22,12 +22,16 @@
     "dist": "bun run build && electron-builder",
     "check:renderer": "tsc --noEmit",
     "check:electron": "tsc -p electron/tsconfig.json --noEmit && tsc -p electron/tsconfig.preload.json --noEmit",
-    "check": "bun run check:renderer && bun run check:electron",
+    "check": "bun run lint && bun run check:renderer && bun run check:electron",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
     "test": "vitest run",
     "check:watch": "tsc --noEmit --watch --preserveWatchOutput"
   },
   "license": "MIT",
   "devDependencies": {
+    "@biomejs/biome": "^2.5.6",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",

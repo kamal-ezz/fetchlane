@@ -10,10 +10,20 @@ import { addQueuedJob, jobs } from "@/stores/jobs";
 import { settings } from "@/stores/settings";
 
 const STORAGE_CHECK_TTL_MS = 5_000;
+const MAX_STORAGE_CHECKS = 32;
 const storageChecks = new Map<
   string,
   { checkedAt: number; result: StorageCheck }
 >();
+
+function rememberStorageCheck(key: string, result: StorageCheck): void {
+  storageChecks.delete(key);
+  storageChecks.set(key, { checkedAt: Date.now(), result });
+  for (const [oldest] of storageChecks) {
+    if (storageChecks.size <= MAX_STORAGE_CHECKS) break;
+    storageChecks.delete(oldest);
+  }
+}
 
 export async function checkJobStorage(
   outputDir: string,
@@ -26,7 +36,7 @@ export async function checkJobStorage(
   }
   const result = await api.storageCheck(outputDir, requiredBytes);
   if (result.status === "error") storageChecks.delete(key);
-  else storageChecks.set(key, { checkedAt: Date.now(), result });
+  else rememberStorageCheck(key, result);
   return result;
 }
 
@@ -36,7 +46,9 @@ export async function enqueueJob(
 ): Promise<string | null> {
   const validation = jobSpecSchema.safeParse(spec);
   if (!validation.success) {
-    throw new Error(validation.error.issues[0]?.message ?? "Invalid download options.");
+    throw new Error(
+      validation.error.issues[0]?.message ?? "Invalid download options.",
+    );
   }
   const storage = await checkJobStorage(spec.outputDir, requiredBytes);
   if (storage.status === "error") throw new Error(storage.message);
@@ -55,7 +67,10 @@ export async function enqueueJob(
   };
   const duplicates = duplicateCount(jobs.getSnapshot().values(), resolvedSpec);
   if (duplicates > 0) {
-    const confirmed = await requestDuplicateConfirmation(resolvedSpec, duplicates + 1);
+    const confirmed = await requestDuplicateConfirmation(
+      resolvedSpec,
+      duplicates + 1,
+    );
     if (!confirmed) return null;
     resolvedSpec.outputTemplate = copyOutputTemplate(
       resolvedSpec.outputTemplate,

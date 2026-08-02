@@ -1,5 +1,5 @@
-import { Fragment, useMemo, useState } from "react";
-import QueueItem from "@/features/queue/QueueItem";
+import { useMemo, useState } from "react";
+import JobRow from "@/features/queue/JobRow";
 import SettingsModal from "@/features/settings/SettingsModal";
 import BatchImportModal from "@/features/downloads/BatchImportModal";
 import JobOptionsModal from "@/features/downloads/JobOptionsModal";
@@ -9,7 +9,6 @@ import DownloadView from "@/features/downloads/DownloadView";
 import QueueView from "@/features/queue/QueueView";
 import HistoryView from "@/features/history/HistoryView";
 import JobTable from "@/features/queue/JobTable";
-import { TableCell, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -21,11 +20,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { api } from "@/lib/api";
-import { clearTerminalHistory, jobs } from "@/stores/jobs";
+import { clearTerminalHistory, historyJobs, jobs } from "@/stores/jobs";
 import { useStore } from "@/stores/store";
-import { errorMessage } from "@/lib/format";
+import { errorMessage } from "@/lib/errors";
 import type { Job } from "@/lib/types";
-import { cn } from "@/lib/cn";
 import { useDesktopWindow } from "@/app/use-desktop-window";
 import PrimaryNavigation, { type AppView } from "@/app/PrimaryNavigation";
 import {
@@ -39,8 +37,6 @@ import {
   countJobs,
   filterJobs,
   historyDayKey,
-  historyDayLabel,
-  historyJobs as selectHistoryJobs,
   orderJobs,
   queuedJobIds,
   type HistoryFilter,
@@ -83,6 +79,7 @@ function EmptyWorkspace({
 
 export default function App() {
   const jobMap = useStore(jobs);
+  const history = useStore(historyJobs);
   const { isMaximized, platform, startupError } = useDesktopWindow();
   const [showSettings, setShowSettings] = useState(false);
   const [showBatchImport, setShowBatchImport] = useState(false);
@@ -94,7 +91,9 @@ export default function App() {
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
   const [view, setViewState] = useState<AppView>(() => {
     const storedView = localStorage.getItem(VIEW_KEY);
-    return storedView === "download" || storedView === "queue" || storedView === "history"
+    return storedView === "download" ||
+      storedView === "queue" ||
+      storedView === "history"
       ? storedView
       : "download";
   });
@@ -107,22 +106,21 @@ export default function App() {
 
   const ordered = useMemo(() => orderJobs(jobMap), [jobMap]);
   const activeJobs = useMemo(() => selectActiveJobs(ordered), [ordered]);
-  const historyJobs = useMemo(() => selectHistoryJobs(jobMap), [jobMap]);
   const filtered = useMemo(
     () =>
       filterJobs({
         view,
         active: activeJobs,
-        history: historyJobs,
+        history: history,
         queueFilter,
         historyFilter,
         query: queueQuery,
       }),
-    [activeJobs, historyFilter, historyJobs, queueFilter, queueQuery, view],
+    [activeJobs, historyFilter, history, queueFilter, queueQuery, view],
   );
   const counts = useMemo(
-    () => countJobs(activeJobs, historyJobs),
-    [activeJobs, historyJobs],
+    () => countJobs(activeJobs, history),
+    [activeJobs, history],
   );
   const queuedIds = useMemo(() => queuedJobIds(activeJobs), [activeJobs]);
   const reorder = useQueueReorder(queuedIds, jobMap, setQueueActionError);
@@ -217,7 +215,7 @@ export default function App() {
                 onClearHistory={() => setConfirmClearHistory(true)}
               />
             )}
-            {(view === "queue" ? activeJobs.length : historyJobs.length) > 0 && (
+            {(view === "queue" ? activeJobs.length : history.length) > 0 && (
               <WorkspaceSearch
                 value={queueQuery}
                 isHistory={view === "history"}
@@ -225,7 +223,7 @@ export default function App() {
               />
             )}
             {view === "queue" && counts.queued > 1 && (
-              <p className="mt-[-0.25rem] mb-[0.7rem] text-[0.75rem] text-muted">
+              <p className="mt-[-0.25rem] mb-[0.7rem] text-mini text-muted">
                 Drag queued downloads to reorder them, or use their move
                 buttons.
               </p>
@@ -241,7 +239,12 @@ export default function App() {
               </Alert>
             )}
             {view === "queue" && counts.recovered > 0 && (
-              <Alert variant="warn" layout="split" role="status" className="my-3">
+              <Alert
+                variant="warn"
+                layout="split"
+                role="status"
+                className="my-3"
+              >
                 <div className="grid min-w-0 gap-[0.2rem]">
                   <AlertTitle>
                     {counts.recovered} interrupted download
@@ -255,7 +258,7 @@ export default function App() {
                 <Button
                   variant="outline"
                   size="toolbar"
-                  className="flex-none border-edge-warn font-[650]"
+                  className="flex-none border-edge-warn font-semibold"
                   onClick={() => void resumePaused()}
                 >
                   Resume recovered
@@ -266,7 +269,7 @@ export default function App() {
               <div className="px-4 py-12 text-center text-muted">
                 <EmptyWorkspace
                   view={view}
-                  hasHistory={historyJobs.length > 0}
+                  hasHistory={history.length > 0}
                   hasActive={activeJobs.length > 0}
                   onShowDownload={() => setView("download")}
                 />
@@ -275,66 +278,27 @@ export default function App() {
               <JobTable
                 jobs={filtered}
                 paginationKey={`${view}:${queueFilter}:${historyFilter}:${queueQuery}`}
-                renderRow={(job, index, firstOnPage) => {
-                  const canDrag =
-                    view === "queue" &&
-                    job.state === "queued" &&
-                    job.queuePosition !== null;
-                  const showDay =
-                    view === "history" &&
-                    (firstOnPage ||
-                      historyDayKey(filtered[index - 1]) !==
-                        historyDayKey(job));
-                  return (
-                    <Fragment key={job.id}>
-                      {showDay && (
-                        <TableRow className="hover:!bg-transparent">
-                          <TableCell><h3 className="sticky top-0 z-1 m-0 border-b border-border py-[0.55rem] text-[0.72rem] tracking-[0.08em] text-muted uppercase backdrop-blur-[8px] bg-[color-mix(in_srgb,var(--bg)_94%,transparent)]">{historyDayLabel(job)}</h3></TableCell>
-                        </TableRow>
-                      )}
-                      <TableRow
-                        className={cn(
-                          "min-w-0",
-                          canDrag && "cursor-grab hover:bg-accent/4 active:cursor-grabbing",
-                          reorder.draggingJobId === job.id && "opacity-45",
-                        )}
-                        draggable={canDrag}
-                        onDragStart={(event) => {
-                          if (!canDrag) return;
-                          event.dataTransfer.effectAllowed = "move";
-                          reorder.startDrag(job.id);
-                        }}
-                        onDragOver={(event) => {
-                          if (canDrag && reorder.draggingJobId) event.preventDefault();
-                        }}
-                        onDrop={(event) => {
-                          event.preventDefault();
-                          if (canDrag) reorder.dropOn(job.id);
-                        }}
-                        onDragEnd={reorder.endDrag}
-                      >
-                        <TableCell>
-                          <QueueItem
-                            job={job}
-                            onDownloadAgain={
-                              view === "history" ? setOptionsJob : undefined
-                            }
-                            onMoveUp={
-                              canDrag && reorder.canMoveUp(job.id)
-                                ? () => reorder.move(job.id, -1)
-                                : undefined
-                            }
-                            onMoveDown={
-                              canDrag && reorder.canMoveDown(job.id)
-                                ? () => reorder.move(job.id, 1)
-                                : undefined
-                            }
-                          />
-                        </TableCell>
-                      </TableRow>
-                    </Fragment>
-                  );
-                }}
+                renderRow={(job, index, firstOnPage) => (
+                  <JobRow
+                    key={job.id}
+                    job={job}
+                    reorder={reorder}
+                    draggable={
+                      view === "queue" &&
+                      job.state === "queued" &&
+                      job.queuePosition !== null
+                    }
+                    dayLabel={
+                      view === "history" &&
+                      (firstOnPage ||
+                        historyDayKey(filtered[index - 1]) !==
+                          historyDayKey(job))
+                    }
+                    onDownloadAgain={
+                      view === "history" ? setOptionsJob : undefined
+                    }
+                  />
+                )}
               />
             )}
           </JobWorkspace>

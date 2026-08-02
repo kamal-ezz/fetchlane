@@ -20,8 +20,7 @@ function fallbackCopy(text: string): boolean {
     textarea.remove();
     try {
       activeElement?.focus({ preventScroll: true });
-    } catch {
-    }
+    } catch {}
   }
 }
 
@@ -30,15 +29,13 @@ export async function copyText(text: string): Promise<boolean> {
     try {
       await navigator.clipboard.writeText(text);
       return true;
-    } catch {
-    }
+    } catch {}
   }
   if (typeof window !== "undefined" && window.electronAPI?.clipboardWriteText) {
     try {
       await window.electronAPI.clipboardWriteText(text);
       return true;
-    } catch {
-    }
+    } catch {}
   }
 
   return fallbackCopy(text);

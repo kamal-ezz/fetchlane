@@ -80,19 +80,21 @@ describe("extra argument validation", () => {
 
   it("rejects empty and non-string arguments", () => {
     expect(() => validateExtraArgs(["  "])).toThrow("cannot be empty");
-    expect(() => validateExtraArgs(["--format", 123])).toThrow("must be a string");
+    expect(() => validateExtraArgs(["--format", 123])).toThrow(
+      "must be a string",
+    );
     expect(() => validateExtraArgs("--format")).toThrow("must be an array");
   });
 
   it("caps count, individual length, and aggregate length", () => {
-    expect(() => validateExtraArgs(new Array(257).fill("--no-playlist"))).toThrow(
-      "more than 256 arguments",
-    );
+    expect(() =>
+      validateExtraArgs(new Array(257).fill("--no-playlist")),
+    ).toThrow("more than 256 arguments");
     expect(() => validateExtraArgs(["x".repeat(8193)])).toThrow(
       "maximum length of 8192",
     );
-    expect(() => validateExtraArgs(new Array(17).fill("x".repeat(8192)))).toThrow(
-      "maximum total length of 131072",
-    );
+    expect(() =>
+      validateExtraArgs(new Array(17).fill("x".repeat(8192))),
+    ).toThrow("maximum total length of 131072");
   });
 });

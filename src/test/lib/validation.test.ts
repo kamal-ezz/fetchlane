@@ -15,7 +15,9 @@ describe("httpUrlSchema", () => {
   });
 
   it("accepts a normal public web URL", () => {
-    expect(httpUrlSchema.safeParse("https://example.com/video").success).toBe(true);
+    expect(httpUrlSchema.safeParse("https://example.com/video").success).toBe(
+      true,
+    );
   });
 });
 

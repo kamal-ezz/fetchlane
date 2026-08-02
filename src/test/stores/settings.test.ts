@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  MAX_RECENT_OUTPUT_DIRS,
-  withRecentOutputDir,
-} from "@/stores/settings";
+import { MAX_RECENT_OUTPUT_DIRS, withRecentOutputDir } from "@/stores/settings";
 
 describe("withRecentOutputDir", () => {
   it("puts the folder first without duplicating it", () => {

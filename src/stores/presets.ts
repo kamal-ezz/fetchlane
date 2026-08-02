@@ -58,7 +58,9 @@ function createVideoPreset(id: string, name: string, height: string): Preset {
   };
 }
 
-function normalizePreset(preset: Partial<Preset> & { id: string; name: string }): Preset {
+function normalizePreset(
+  preset: Partial<Preset> & { id: string; name: string },
+): Preset {
   return {
     id: preset.id,
     name: preset.name,
@@ -104,8 +106,7 @@ export async function initPresets(): Promise<void> {
       try {
         stored = JSON.parse(legacy) as Preset[];
         await api.presetsSave(stored);
-      } catch {
-      }
+      } catch {}
       localStorage.removeItem(LEGACY_STORAGE_KEY);
     }
   }

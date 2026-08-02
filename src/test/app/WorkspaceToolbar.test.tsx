@@ -99,7 +99,9 @@ describe("HistoryToolbar", () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Clear history" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Clear history" }),
+    );
 
     expect(onClearHistory).toHaveBeenCalledOnce();
   });

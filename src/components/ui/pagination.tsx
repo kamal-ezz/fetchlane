@@ -4,7 +4,6 @@ import { cn } from "@/lib/cn";
 function Pagination({ className, ...props }: ComponentProps<"nav">) {
   return (
     <nav
-      role="navigation"
       aria-label="Pagination"
       className={cn("mx-auto flex w-full justify-center", className)}
       {...props}
@@ -35,7 +34,7 @@ function PaginationLink({
       type="button"
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "inline-flex size-8 items-center justify-center rounded-md text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex size-8 items-center justify-center rounded-md text-compact transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:pointer-events-none disabled:opacity-50",
         isActive
           ? "bg-hover font-medium text-text"
           : "text-muted hover:bg-hover hover:text-text",
@@ -46,7 +45,10 @@ function PaginationLink({
   );
 }
 
-function PaginationPrevious({ children = "Previous", ...props }: ComponentProps<"button">) {
+function PaginationPrevious({
+  children = "Previous",
+  ...props
+}: ComponentProps<"button">) {
   return (
     <PaginationLink className="w-auto gap-1 px-2" {...props}>
       <span aria-hidden="true">‹</span>
@@ -55,7 +57,10 @@ function PaginationPrevious({ children = "Previous", ...props }: ComponentProps<
   );
 }
 
-function PaginationNext({ children = "Next", ...props }: ComponentProps<"button">) {
+function PaginationNext({
+  children = "Next",
+  ...props
+}: ComponentProps<"button">) {
   return (
     <PaginationLink className="w-auto gap-1 px-2" {...props}>
       {children}
@@ -64,7 +69,10 @@ function PaginationNext({ children = "Next", ...props }: ComponentProps<"button"
   );
 }
 
-function PaginationEllipsis({ children, ...props }: ComponentProps<"span"> & { children?: ReactNode }) {
+function PaginationEllipsis({
+  children,
+  ...props
+}: ComponentProps<"span"> & { children?: ReactNode }) {
   return (
     <span
       aria-hidden="true"

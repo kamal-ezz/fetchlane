@@ -3,7 +3,9 @@ import { asBrowser, asId, asUrl } from "../../core/validation/primitives";
 
 describe("URL validation", () => {
   it("allows only credential-free HTTP and HTTPS URLs", () => {
-    expect(asUrl("https://example.com/video")).toBe("https://example.com/video");
+    expect(asUrl("https://example.com/video")).toBe(
+      "https://example.com/video",
+    );
     expect(() => asUrl("file:///etc/passwd")).toThrow(/http or https/i);
     expect(() => asUrl("javascript:alert(1)")).toThrow(/http or https/i);
     expect(() => asUrl("https://user:secret@example.com/video")).toThrow(

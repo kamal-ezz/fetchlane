@@ -20,7 +20,11 @@ export default function PresetsSection({ presets, onChange }: Props) {
   }
 
   function updatePreset(index: number, preset: Preset) {
-    onChange(presets.map((current, position) => (position === index ? preset : current)));
+    onChange(
+      presets.map((current, position) =>
+        position === index ? preset : current,
+      ),
+    );
   }
 
   function removePreset(index: number) {
@@ -34,12 +38,7 @@ export default function PresetsSection({ presets, onChange }: Props) {
   return (
     <section className="grid gap-4">
       <div className="flex justify-end">
-        <Button
-          type="button"
-          variant="accent"
-          size="cta"
-          onClick={addPreset}
-        >
+        <Button type="button" variant="accent" size="cta" onClick={addPreset}>
           Add preset
         </Button>
       </div>

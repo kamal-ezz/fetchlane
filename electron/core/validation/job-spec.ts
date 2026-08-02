@@ -67,7 +67,11 @@ function validateCollection(value: unknown): JobSpec["collection"] {
   if (value === null) return null;
   const raw = asRecord(value, "collection");
   rejectUnknownFields(raw, "collection", COLLECTION_KEYS);
-  const total = asPositiveInt(raw.total, "collection.total", MAX_COLLECTION_TOTAL);
+  const total = asPositiveInt(
+    raw.total,
+    "collection.total",
+    MAX_COLLECTION_TOTAL,
+  );
   return {
     sourceUrl: asHttpUrl(raw.sourceUrl, "collection.sourceUrl"),
     title: asLimitedOptionalString(raw.title, "collection.title", 4 * 1024),

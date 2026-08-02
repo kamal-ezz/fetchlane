@@ -61,7 +61,9 @@ export function registerIpcHandlers(
     if (!Array.isArray(ids)) throw new Error("Queue order must be an array");
     return manager.reorderQueue(ids.map((id) => asId(id)));
   });
-  ipcMain.handle("clear-terminal-history", () => manager.clearTerminalHistory());
+  ipcMain.handle("clear-terminal-history", () =>
+    manager.clearTerminalHistory(),
+  );
   ipcMain.handle("set-history-retention", (_, value) => {
     const days = retentionDays(value);
     return days > 0
@@ -164,9 +166,15 @@ function sanitizeOpenDialogOptions(value: unknown) {
     throw new Error("Dialog options must be an object");
   }
   const options = value as Record<string, unknown>;
-  const allowed = new Set(["title", "defaultPath", "buttonLabel", "properties"]);
+  const allowed = new Set([
+    "title",
+    "defaultPath",
+    "buttonLabel",
+    "properties",
+  ]);
   for (const key of Object.keys(options)) {
-    if (!allowed.has(key)) throw new Error(`Dialog option is not supported: ${key}`);
+    if (!allowed.has(key))
+      throw new Error(`Dialog option is not supported: ${key}`);
   }
   const properties = options.properties;
   if (
@@ -176,7 +184,10 @@ function sanitizeOpenDialogOptions(value: unknown) {
     throw new Error("Only directory selection is supported");
   }
   return {
-    title: typeof options.title === "string" ? options.title.slice(0, 256) : undefined,
+    title:
+      typeof options.title === "string"
+        ? options.title.slice(0, 256)
+        : undefined,
     defaultPath:
       typeof options.defaultPath === "string"
         ? asPath(options.defaultPath, "defaultPath")

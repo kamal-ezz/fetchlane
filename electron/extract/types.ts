@@ -34,7 +34,10 @@ export interface ExtractionResult {
 
 export interface ExtractionContext {
   depth: number;
-  probeNested(url: string, options?: { skipBackends?: ExtractionBackend[] }): Promise<ExtractionResult>;
+  probeNested(
+    url: string,
+    options?: { skipBackends?: ExtractionBackend[] },
+  ): Promise<ExtractionResult>;
 }
 
 export interface ExtractionBackendModule {

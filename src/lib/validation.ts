@@ -3,87 +3,36 @@ import {
   COOKIE_BROWSERS,
   HISTORY_RETENTION_DAYS,
 } from "../../electron/core/preferences.types";
+import { isBlockedHostname } from "../../electron/core/host-security";
 
 const absolutePathPattern = /^(?:[a-zA-Z]:[\\/]|[\\/]{1,2})/;
-const blockedHostSuffixes = [
-  ".localhost",
-  ".local",
-  ".internal",
-  ".home.arpa",
-  ".arpa",
-];
-
-function isObviouslyPrivateHostname(value: string): boolean {
-  const hostname = value
-    .replace(/^\[|\]$/g, "")
-    .replace(/\.$/, "")
-    .toLowerCase();
-  if (
-    hostname === "localhost" ||
-    (!hostname.includes(".") && !hostname.includes(":")) ||
-    blockedHostSuffixes.some((suffix) => hostname.endsWith(suffix))
-  ) {
-    return true;
-  }
-  if (hostname.includes(":")) {
-    return (
-      hostname === "::" ||
-      hostname === "::1" ||
-      /^f[cd]/.test(hostname) ||
-      /^fe[89ab]/.test(hostname) ||
-      /^ff/.test(hostname) ||
-      /^::ffff:(?:0?127\.|10\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.168\.)/i.test(hostname)
-    );
-  }
-  const parts = hostname.split(".").map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part))) return false;
-  const [a, b] = parts;
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && (b === 0 || b === 168)) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    a >= 224
-  );
-}
 
 export const httpUrlSchema = z
   .string()
   .trim()
-  .url("Enter a complete HTTP or HTTPS URL.")
-  .refine(
-    (value) => {
-      try {
-        const protocol = new URL(value).protocol;
-        return protocol === "http:" || protocol === "https:";
-      } catch {
-        return false;
-      }
-    },
-    "Enter a complete HTTP or HTTPS URL.",
-  )
-  .refine(
-    (value) => {
-      try {
-        const parsed = new URL(value);
-        return (
-          !parsed.username &&
-          !parsed.password &&
-          value.length <= 8 * 1024 &&
-          !isObviouslyPrivateHostname(parsed.hostname)
-        );
-      } catch {
-        return false;
-      }
-    },
-    "Use a public URL. Local, private-network, and credential-bearing URLs are blocked.",
-  );
+  .refine((value) => {
+    try {
+      const protocol = new URL(value).protocol;
+      return protocol === "http:" || protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Enter a complete HTTP or HTTPS URL.")
+  .refine((value) => {
+    try {
+      const parsed = new URL(value);
+      return (
+        !parsed.username &&
+        !parsed.password &&
+        value.length <= 8 * 1024 &&
+        !isBlockedHostname(parsed.hostname)
+      );
+    } catch {
+      return false;
+    }
+  }, "Use a public URL. Local, private-network, and credential-bearing URLs are blocked.");
 
-export const absolutePathSchema = z
+const absolutePathSchema = z
   .string()
   .trim()
   .min(1, "Choose an output folder.")
@@ -92,37 +41,42 @@ export const absolutePathSchema = z
     "Use an absolute folder path.",
   );
 
-export const optionalIntegerInput = (min: number, max: number, message: string) =>
+const optionalIntegerInput = (min: number, max: number, message: string) =>
   z
     .string()
     .trim()
     .refine(
       (value) =>
-        !value || (Number.isInteger(Number(value)) && Number(value) >= min && Number(value) <= max),
+        !value ||
+        (Number.isInteger(Number(value)) &&
+          Number(value) >= min &&
+          Number(value) <= max),
       message,
     )
     .transform((value) => (value ? Number(value) : undefined));
 
-export const proxySchema = z
+const proxySchema = z
   .string()
   .trim()
-  .refine(
-    (value) => {
-      if (!value) return true;
-      try {
-        const parsed = new URL(value);
-        return (
-          Boolean(parsed.hostname) &&
-          ["http:", "https:", "socks4:", "socks4a:", "socks5:", "socks5h:"].includes(
-            parsed.protocol,
-          )
-        );
-      } catch {
-        return false;
-      }
-    },
-    "Use an HTTP, HTTPS, SOCKS4, or SOCKS5 proxy URL.",
-  );
+  .refine((value) => {
+    if (!value) return true;
+    try {
+      const parsed = new URL(value);
+      return (
+        Boolean(parsed.hostname) &&
+        [
+          "http:",
+          "https:",
+          "socks4:",
+          "socks4a:",
+          "socks5:",
+          "socks5h:",
+        ].includes(parsed.protocol)
+      );
+    } catch {
+      return false;
+    }
+  }, "Use an HTTP, HTTPS, SOCKS4, or SOCKS5 proxy URL.");
 
 export const jobFormSchema = z.object({
   url: httpUrlSchema,
@@ -149,18 +103,20 @@ export const settingsSchema = z.object({
   historyRetentionDays: z.literal(HISTORY_RETENTION_DAYS),
 });
 
-export const jobSpecSchema = z
-  .object({
-    url: httpUrlSchema,
-    outputDir: absolutePathSchema,
-    networkOptions: z
-      .object({
-        rateLimit: z.string().optional(),
-        retries: z.number().int().min(0).max(100).optional(),
-        concurrentFragments: z.number().int().min(1).max(16).optional(),
-        proxy: proxySchema.optional(),
-      })
-      .nullable()
-      .optional(),
-  })
-  .passthrough();
+export const jobSpecSchema = z.looseObject({
+  url: httpUrlSchema,
+  outputDir: absolutePathSchema,
+  networkOptions: z
+    .object({
+      rateLimit: z.string().optional(),
+      retries: z.number().int().min(0).max(100).optional(),
+      concurrentFragments: z.number().int().min(1).max(16).optional(),
+      proxy: proxySchema.optional(),
+    })
+    .nullable()
+    .optional(),
+});
+
+export function isHttpUrl(value: string): boolean {
+  return httpUrlSchema.safeParse(value).success;
+}

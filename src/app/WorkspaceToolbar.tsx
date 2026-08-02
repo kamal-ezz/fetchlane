@@ -31,7 +31,7 @@ function FilterGroup<Value extends string>({
         <ToggleGroupItem
           key={option.key}
           value={option.key}
-          className="text-[0.9rem]"
+          className="text-body"
         >
           {option.label} ({option.count})
         </ToggleGroupItem>

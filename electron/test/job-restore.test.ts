@@ -65,7 +65,11 @@ describe("restorePersistedSpec", () => {
 
     expect(
       restorePersistedSpec(
-        JSON.stringify({ ...validSpec, title: null, url: "file:///etc/passwd" }),
+        JSON.stringify({
+          ...validSpec,
+          title: null,
+          url: "file:///etc/passwd",
+        }),
       ).spec.title,
     ).toBe("file:///etc/passwd");
   });

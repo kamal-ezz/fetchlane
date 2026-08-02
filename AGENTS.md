@@ -16,6 +16,7 @@
   - icons thats should have been lucid's
   - UI/UX issues
   - overly defensive code
+  - flaky tests
 - do not run bun dev unless necessary
 - run linting, formating and typecheck after each feature/fix/refactor
 - do not run tests unless its asked
@@ -27,7 +28,7 @@
 - avoid mixing resposabilities
 - avoid over-splitting
 - avoid documentaion unless asked
-- only add high value tests
+- only add high value tests, and only detemenistic ones
 - use parametrized tests when needed
 - respect code conventions unless its proven they are wrong/bad
 - avoid redundant helpers
@@ -49,3 +50,4 @@
 - do not kill processes you didnt run unless asked to
 - avoid patterns like min-w-[132px] if possible
 - prefer flattened JSX over complicated branching
+- use import aliases

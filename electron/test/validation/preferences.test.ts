@@ -48,7 +48,10 @@ describe("settings validation", () => {
       validateSettings({ ...settings, desktopNotifications: "yes" }),
     ).toThrow("must be a boolean");
     expect(() =>
-      validateSettings({ ...settings, recentOutputDirs: new Array(7).fill("/tmp") }),
+      validateSettings({
+        ...settings,
+        recentOutputDirs: new Array(7).fill("/tmp"),
+      }),
     ).toThrow("more than 6 paths");
   });
 });

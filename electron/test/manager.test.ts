@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Manager } from "../services/manager";
+import type { JobsDb } from "../services/db";
 import type { Job } from "../services/manager.types";
 import {
   accumulateProgress,
@@ -32,6 +33,23 @@ function testYtdlp(): YtdlpBin {
     ensure: async () => ({ path: "yt-dlp", version: "test" }),
     setCookiesFromBrowser: () => {},
   } as unknown as YtdlpBin;
+}
+
+function fakeDb(overrides: Partial<JobsDb> = {}): JobsDb {
+  return {
+    loadAll: () => [],
+    upsert: () => {},
+    upsertMany: () => {},
+    delete: () => {},
+    deleteTerminalJobs: () => 0,
+    deleteTerminalJobsBefore: () => 0,
+    setQueueOrder: () => {},
+    kvGet: () => null,
+    kvSet: () => {},
+    kvSetMany: () => {},
+    close: () => {},
+    ...overrides,
+  } as JobsDb;
 }
 
 function cloneJob(job: Job): Job {
@@ -194,7 +212,11 @@ describe("retry helpers", () => {
 
   it("retries transient network failures", () => {
     expect(
-      retryableFailureReason(1, "ERROR: HTTP Error 503: Service Unavailable", []),
+      retryableFailureReason(
+        1,
+        "ERROR: HTTP Error 503: Service Unavailable",
+        [],
+      ),
     ).toBe("temporary network issue");
   });
 
@@ -283,15 +305,22 @@ describe("classifyDownloadFailure", () => {
         "[youtube] Extracting URL",
         "ERROR: This video is not available in your country",
       ]),
-    ).toBe("This video is restricted in your region. Try a permitted region or another video.");
+    ).toBe(
+      "This video is restricted in your region. Try a permitted region or another video.",
+    );
   });
 
   it("prefers the final attempt's lines and does not mutate the input", () => {
     const recent = ["ERROR: HTTP Error 503: Service Unavailable"];
     const snapshot = [...recent];
     expect(
-      classifyDownloadFailure("ERROR: Video unavailable. This video is private", recent),
-    ).toBe("This video is private, unavailable, or deleted. Verify the URL and access permissions.");
+      classifyDownloadFailure(
+        "ERROR: Video unavailable. This video is private",
+        recent,
+      ),
+    ).toBe(
+      "This video is private, unavailable, or deleted. Verify the URL and access permissions.",
+    );
     expect(recent).toEqual(snapshot);
   });
 
@@ -328,7 +357,7 @@ describe("Manager shutdown helpers", () => {
 
   it("restores unfinished persisted jobs as paused", () => {
     const saved: Job[] = [];
-    const db = {
+    const db = fakeDb({
       loadAll: () => [
         jobFixture({
           state: "running",
@@ -343,9 +372,9 @@ describe("Manager shutdown helpers", () => {
         }),
       ],
       upsert: (job: Job) => saved.push(cloneJob(job)),
-    };
+    });
 
-    const manager = new Manager(testYtdlp(), 1, () => {}, db as never);
+    const manager = new Manager(testYtdlp(), 1, () => {}, db);
     const [job] = manager.listJobs();
 
     expect(job.state).toBe("paused");
@@ -355,15 +384,25 @@ describe("Manager shutdown helpers", () => {
   });
 
   it("restores persisted queued jobs in saved queue order", () => {
-    const db = {
+    const db = fakeDb({
       loadAll: () => [
-        jobFixture({ id: "job-a", state: "queued", queuePosition: 1, createdAt: 1 }),
-        jobFixture({ id: "job-b", state: "queued", queuePosition: 0, createdAt: 2 }),
+        jobFixture({
+          id: "job-a",
+          state: "queued",
+          queuePosition: 1,
+          createdAt: 1,
+        }),
+        jobFixture({
+          id: "job-b",
+          state: "queued",
+          queuePosition: 0,
+          createdAt: 2,
+        }),
       ],
       upsert: () => {},
-    };
+    });
 
-    const manager = new Manager(testYtdlp(), 0, () => {}, db as never);
+    const manager = new Manager(testYtdlp(), 0, () => {}, db);
 
     expect(manager.queuedIds()).toEqual(["job-b", "job-a"]);
   });
@@ -378,11 +417,11 @@ describe("Manager shutdown helpers", () => {
       },
       setCookiesFromBrowser: () => {},
     } as unknown as YtdlpBin;
-    const db = {
+    const db = fakeDb({
       loadAll: () => [jobFixture({ state: "queued", queuePosition: 0 })],
       upsert: () => {},
-    };
-    const manager = new Manager(ytdlp, 1, () => {}, db as never);
+    });
+    const manager = new Manager(ytdlp, 1, () => {}, db);
 
     expect(manager.queuedIds()).toEqual(["job-1"]);
     manager.start();
@@ -393,12 +432,12 @@ describe("Manager shutdown helpers", () => {
 
   it("normalizes persisted pausing jobs back to paused on startup", () => {
     const saved: Job[] = [];
-    const db = {
+    const db = fakeDb({
       loadAll: () => [jobFixture({ state: "pausing" })],
       upsert: (job: Job) => saved.push(cloneJob(job)),
-    };
+    });
 
-    const manager = new Manager(testYtdlp(), 1, () => {}, db as never);
+    const manager = new Manager(testYtdlp(), 1, () => {}, db);
 
     expect(manager.listJobs()[0]?.state).toBe("paused");
     expect(saved[0]?.state).toBe("paused");
@@ -428,11 +467,11 @@ describe("Manager shutdown helpers", () => {
 
   it("resumes paused jobs by requeueing the same job", () => {
     const saved: Job[] = [];
-    const db = {
+    const db = fakeDb({
       loadAll: () => [jobFixture({ state: "paused" })],
       upsert: (job: Job) => saved.push(cloneJob(job)),
-    };
-    const manager = new Manager(testYtdlp(), 0, () => {}, db as never);
+    });
+    const manager = new Manager(testYtdlp(), 0, () => {}, db);
 
     manager.resume("job-1");
 
@@ -446,11 +485,11 @@ describe("Manager shutdown helpers", () => {
 
   it("clears queue position when pausing a queued job", () => {
     const saved: Job[] = [];
-    const db = {
+    const db = fakeDb({
       loadAll: () => [],
       upsert: (job: Job) => saved.push(cloneJob(job)),
-    };
-    const manager = new Manager(testYtdlp(), 0, () => {}, db as never);
+    });
+    const manager = new Manager(testYtdlp(), 0, () => {}, db);
     const id = manager.enqueue({ ...baseSpec, extraArgs: [] });
 
     manager.pause(id);
@@ -470,8 +509,12 @@ describe("Manager shutdown helpers", () => {
 
     manager.pauseAll();
 
-    expect(manager.listJobs().find((j) => j.id === first)?.state).toBe("paused");
-    expect(manager.listJobs().find((j) => j.id === second)?.state).toBe("paused");
+    expect(manager.listJobs().find((j) => j.id === first)?.state).toBe(
+      "paused",
+    );
+    expect(manager.listJobs().find((j) => j.id === second)?.state).toBe(
+      "paused",
+    );
     expect(manager.queuedIds()).toEqual([]);
   });
 
@@ -525,12 +568,12 @@ describe("Manager queue and history APIs", () => {
   it("reorders exactly the queued set and persists authoritative positions", () => {
     const savedOrders: string[][] = [];
     const saved: Job[] = [];
-    const db = {
+    const db = fakeDb({
       loadAll: () => [],
       upsert: (job: Job) => saved.push(cloneJob(job)),
       setQueueOrder: (ids: string[]) => savedOrders.push([...ids]),
-    };
-    const manager = new Manager(testYtdlp(), 0, () => {}, db as never);
+    });
+    const manager = new Manager(testYtdlp(), 0, () => {}, db);
     const ids = [
       manager.enqueue({ ...baseSpec, extraArgs: [] }),
       manager.enqueue({ ...baseSpec, extraArgs: [] }),
@@ -543,7 +586,9 @@ describe("Manager queue and history APIs", () => {
       ids[1],
     ]);
     expect(manager.queuedIds()).toEqual([ids[2], ids[0], ids[1]]);
-    expect(manager.listJobs().map((job) => job.queuePosition)).toEqual([1, 2, 0]);
+    expect(manager.listJobs().map((job) => job.queuePosition)).toEqual([
+      1, 2, 0,
+    ]);
     expect(savedOrders).toEqual([[ids[2], ids[0], ids[1]]]);
   });
 
@@ -564,7 +609,10 @@ describe("Manager queue and history APIs", () => {
     const third = manager.enqueue({ ...baseSpec, extraArgs: [] });
     manager.pause(second);
 
-    expect(manager.reorderQueue([third, second, first])).toEqual([third, first]);
+    expect(manager.reorderQueue([third, second, first])).toEqual([
+      third,
+      first,
+    ]);
     expect(manager.queuedIds()).toEqual([third, first]);
   });
 
@@ -583,7 +631,7 @@ describe("Manager queue and history APIs", () => {
 
   it("clears and prunes only terminal history", () => {
     const dbCalls = { clear: 0, prune: 0 };
-    const db = {
+    const db = fakeDb({
       loadAll: () => [
         jobFixture({ id: "done-old", state: "completed", finishedAt: 10 }),
         jobFixture({ id: "done-new", state: "failed", finishedAt: 200 }),
@@ -598,8 +646,8 @@ describe("Manager queue and history APIs", () => {
         dbCalls.prune++;
         return 1;
       },
-    };
-    const manager = new Manager(testYtdlp(), 0, () => {}, db as never);
+    });
+    const manager = new Manager(testYtdlp(), 0, () => {}, db);
 
     expect(manager.pruneTerminalHistory(100)).toBe(1);
     expect(manager.listJobs().map((job) => job.id)).toEqual([
@@ -620,9 +668,13 @@ describe("Manager queue and history APIs", () => {
       concurrentFragments: 2,
       proxy: "http://global-proxy",
     });
-    const buildArgs = (manager as unknown as {
-      buildArgs: (spec: typeof baseSpec & { networkOptions?: object }) => string[];
-    }).buildArgs.bind(manager);
+    const buildArgs = (
+      manager as unknown as {
+        buildArgs: (
+          spec: typeof baseSpec & { networkOptions?: object },
+        ) => string[];
+      }
+    ).buildArgs.bind(manager);
     const args = buildArgs({
       ...baseSpec,
       extraArgs: [],

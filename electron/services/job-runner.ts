@@ -1,7 +1,10 @@
-import { spawn, type ChildProcess } from "child_process";
+import type { ChildProcess } from "child_process";
+import { createLineReader } from "./line-reader";
 import { parseProgressLine } from "./download-progress";
+import { spawnInOwnGroup } from "./process-tree";
 
 const RECENT_STDERR_MAX_LINES = 20;
+const PIPE_DRAIN_GRACE_MS = 2_000;
 
 export interface AttemptResult {
   exitCode: number | null;
@@ -9,36 +12,25 @@ export interface AttemptResult {
   recentStderrLines: string[];
 }
 
+export type AttemptSpawner = (command: string, args: string[]) => ChildProcess;
+
 export interface AttemptOptions {
   binPath: string;
   args: string[];
   onSpawn: (proc: ChildProcess) => void;
   onLine: (line: string) => string | null;
+  spawn?: AttemptSpawner;
 }
 
-function lineReader(handle: (line: string) => void) {
-  let buffered = "";
-  return {
-    push(chunk: Buffer): void {
-      buffered += chunk.toString();
-      const lines = buffered.split("\n");
-      buffered = lines.pop()!;
-      for (const line of lines) handle(line);
-    },
-    flush(): void {
-      if (!buffered) return;
-      const remainder = buffered;
-      buffered = "";
-      handle(remainder);
-    },
-  };
-}
+const defaultSpawner: AttemptSpawner = (command, args) =>
+  spawnInOwnGroup(command, args, { stdio: ["ignore", "pipe", "pipe"] });
 
 export function runYtdlpAttempt({
   binPath,
   args,
   onSpawn,
   onLine,
+  spawn = defaultSpawner,
 }: AttemptOptions): Promise<AttemptResult> {
   let lastStderrLine: string | null = null;
   const recentStderrLines: string[] = [];
@@ -56,23 +48,34 @@ export function runYtdlpAttempt({
     }
   };
 
-  const stdout = lineReader((line) => {
+  const stdout = createLineReader((line) => {
     onLine(line);
   });
-  const stderr = lineReader(handleStderrLine);
+  const stderr = createLineReader(handleStderrLine);
 
-  const proc = spawn(binPath, args, { stdio: ["ignore", "pipe", "pipe"] });
+  const proc = spawn(binPath, args);
   onSpawn(proc);
-  proc.stdout!.on("data", (chunk: Buffer) => stdout.push(chunk));
-  proc.stderr!.on("data", (chunk: Buffer) => stderr.push(chunk));
+  proc.stdout?.on("data", (chunk: Buffer) => stdout.push(chunk));
+  proc.stderr?.on("data", (chunk: Buffer) => stderr.push(chunk));
 
   return new Promise<AttemptResult>((resolve) => {
+    let settled = false;
+    let drainTimer: NodeJS.Timeout | null = null;
+
     const finish = (exitCode: number | null) => {
+      if (settled) return;
+      settled = true;
+      if (drainTimer) clearTimeout(drainTimer);
       stdout.flush();
       stderr.flush();
       resolve({ exitCode, lastStderrLine, recentStderrLines });
     };
+
     proc.on("close", (code) => finish(code));
     proc.on("error", () => finish(null));
+    proc.on("exit", (code) => {
+      if (settled || drainTimer) return;
+      drainTimer = setTimeout(() => finish(code), PIPE_DRAIN_GRACE_MS);
+    });
   });
 }

@@ -1,6 +1,7 @@
 import logoUrl from "@/assets/logo.svg";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { Maximize2, Minimize2, Minus, Settings2, X } from "lucide-react";
 import Icon from "@/components/Icon";
 import { Button } from "@/components/ui/button";
 
@@ -27,9 +28,13 @@ export default function AppHeader({
       {isMac ? (
         <div aria-hidden="true" />
       ) : (
-        <div className="flex min-w-0 items-center gap-2 px-4 text-base font-bold">
+        <div className="flex min-w-0 items-center gap-2 px-4 text-lead font-bold">
           <span className="inline-flex size-5 shrink-0" aria-hidden="true">
-            <img className="block size-full rounded-[5px]" src={logoUrl} alt="" />
+            <img
+              className="block size-full rounded-[5px]"
+              src={logoUrl}
+              alt=""
+            />
           </span>
           <span>Fetchlane</span>
         </div>
@@ -43,7 +48,7 @@ export default function AppHeader({
           title="Settings"
           aria-label="Open settings"
         >
-          <Icon name="settings" size={18} />
+          <Icon icon={Settings2} size={18} />
         </Button>
         {!isMac && (
           <div className="flex h-full">
@@ -55,7 +60,7 @@ export default function AppHeader({
               title="Minimize"
               aria-label="Minimize"
             >
-              <Icon name="window-minimize" size={10} />
+              <Icon icon={Minus} size={10} />
             </Button>
             <Button
               variant="ghost"
@@ -65,10 +70,7 @@ export default function AppHeader({
               title={isMaximized ? "Restore" : "Maximize"}
               aria-label={isMaximized ? "Restore" : "Maximize"}
             >
-              <Icon
-                name={isMaximized ? "window-restore" : "window-maximize"}
-                size={10}
-              />
+              <Icon icon={isMaximized ? Minimize2 : Maximize2} size={10} />
             </Button>
             <Button
               variant="ghost"
@@ -78,7 +80,7 @@ export default function AppHeader({
               title="Close"
               aria-label="Close"
             >
-              <Icon name="window-close" size={10} />
+              <Icon icon={X} size={10} />
             </Button>
           </div>
         )}

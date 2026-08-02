@@ -22,15 +22,16 @@ export default function QueueItemDetails({ job }: { job: Job }) {
           </Detail>
           {job.spec.collection && (
             <Detail label="Collection">
-              {job.spec.collection.title ?? "Playlist"} · {job.spec.collection.index}/
-              {job.spec.collection.total}
+              {job.spec.collection.title ?? "Playlist"} ·{" "}
+              {job.spec.collection.index}/{job.spec.collection.total}
             </Detail>
           )}
           {job.spec.networkOptions && (
             <Detail label="Network">
               {job.spec.networkOptions.rateLimit || "Unlimited"} ·{" "}
               {job.spec.networkOptions.retries ?? "default"} retries ·{" "}
-              {job.spec.networkOptions.concurrentFragments ?? "default"} fragments
+              {job.spec.networkOptions.concurrentFragments ?? "default"}{" "}
+              fragments
             </Detail>
           )}
         </dl>
@@ -50,10 +51,10 @@ function Detail({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="mb-[0.15rem] text-[0.68rem] font-bold tracking-[0.06em] text-muted uppercase">
+      <dt className="mb-[0.15rem] text-micro font-bold tracking-[0.06em] text-muted uppercase">
         {label}
       </dt>
-      <dd className="m-0 truncate text-[0.78rem]" title={title}>
+      <dd className="m-0 truncate text-compact" title={title}>
         {children}
       </dd>
     </div>

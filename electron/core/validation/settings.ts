@@ -7,10 +7,7 @@ import {
   rejectUnknownFields,
 } from "./primitives";
 import { validateNetworkOptions } from "./network";
-import {
-  isHistoryRetentionDays,
-  type Preferences,
-} from "../preferences.types";
+import { isHistoryRetentionDays, type Preferences } from "../preferences.types";
 
 const SETTINGS_KEYS = new Set([
   "outputDir",
@@ -33,7 +30,9 @@ export function validateSettings(value: unknown): ValidatedSettings {
     throw new Error("settings.recentOutputDirs must be an array");
   }
   if (record.recentOutputDirs.length > 6) {
-    throw new Error("settings.recentOutputDirs cannot contain more than 6 paths");
+    throw new Error(
+      "settings.recentOutputDirs cannot contain more than 6 paths",
+    );
   }
   const outputDir = limitedPath(record.outputDir, "settings.outputDir");
   const recentOutputDirs = record.recentOutputDirs.map((path, index) =>
@@ -54,7 +53,11 @@ export function validateSettings(value: unknown): ValidatedSettings {
   return {
     outputDir,
     recentOutputDirs,
-    maxConcurrent: asPositiveInt(record.maxConcurrent, "settings.maxConcurrent", 16),
+    maxConcurrent: asPositiveInt(
+      record.maxConcurrent,
+      "settings.maxConcurrent",
+      16,
+    ),
     cookiesFromBrowser: asBrowser(record.cookiesFromBrowser),
     ...network,
     desktopNotifications: record.desktopNotifications,

@@ -52,7 +52,8 @@ async function persist(next: Settings): Promise<void> {
 export async function rememberOutputDir(dir: string): Promise<void> {
   const current = settings.getSnapshot();
   const recentOutputDirs = withRecentOutputDir(current.recentOutputDirs, dir);
-  if (recentOutputDirs.join("\n") === current.recentOutputDirs.join("\n")) return;
+  if (recentOutputDirs.join("\n") === current.recentOutputDirs.join("\n"))
+    return;
   await persist({ ...current, recentOutputDirs });
 }
 
@@ -100,8 +101,7 @@ async function loadSettings(): Promise<Settings | null> {
   try {
     stored = JSON.parse(legacy) as Settings;
     await api.settingsSave(stored);
-  } catch {
-  }
+  } catch {}
   localStorage.removeItem(LEGACY_STORAGE_KEY);
   return stored;
 }

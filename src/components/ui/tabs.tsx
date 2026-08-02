@@ -1,4 +1,4 @@
-import * as React from "react";
+import type * as React from "react";
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import { cn } from "@/lib/cn";
 
@@ -8,7 +8,9 @@ function Tabs({
 }: Omit<React.ComponentProps<typeof TabsPrimitive.Root>, "className"> & {
   className?: string;
 }) {
-  return <TabsPrimitive.Root data-slot="tabs" className={cn(className)} {...props} />;
+  return (
+    <TabsPrimitive.Root data-slot="tabs" className={cn(className)} {...props} />
+  );
 }
 
 function TabsList({
@@ -17,7 +19,13 @@ function TabsList({
 }: Omit<React.ComponentProps<typeof TabsPrimitive.List>, "className"> & {
   className?: string;
 }) {
-  return <TabsPrimitive.List data-slot="tabs-list" className={cn(className)} {...props} />;
+  return (
+    <TabsPrimitive.List
+      data-slot="tabs-list"
+      className={cn(className)}
+      {...props}
+    />
+  );
 }
 
 function TabsTrigger({
@@ -44,7 +52,13 @@ function TabsContent({
 }: Omit<React.ComponentProps<typeof TabsPrimitive.Panel>, "className"> & {
   className?: string;
 }) {
-  return <TabsPrimitive.Panel data-slot="tabs-content" className={cn(className)} {...props} />;
+  return (
+    <TabsPrimitive.Panel
+      data-slot="tabs-content"
+      className={cn(className)}
+      {...props}
+    />
+  );
 }
 
 export { Tabs, TabsContent, TabsList, TabsTrigger };

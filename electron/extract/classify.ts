@@ -27,7 +27,9 @@ export function detectRestrictionKind(
   return null;
 }
 
-export function detectDocumentRestriction(html: string): RestrictionKind | null {
+export function detectDocumentRestriction(
+  html: string,
+): RestrictionKind | null {
   if (DOCUMENT_DRM_PATTERN.test(html)) return "drm";
   if (DOCUMENT_AUTH_PATTERN.test(html)) return "auth";
   if (DOCUMENT_BLOCKED_PATTERN.test(html)) return "blocked";

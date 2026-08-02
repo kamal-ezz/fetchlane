@@ -12,7 +12,12 @@ const DEV_ORIGIN = "http://localhost:1420";
 
 describe("renderer URL trust", () => {
   it("allows only the exact development origin and app origin", () => {
-    expect(isTrustedRendererUrl("http://localhost:1420/queue?tab=active", DEV_ORIGIN)).toBe(true);
+    expect(
+      isTrustedRendererUrl(
+        "http://localhost:1420/queue?tab=active",
+        DEV_ORIGIN,
+      ),
+    ).toBe(true);
     expect(isTrustedRendererUrl("app://localhost/settings", null)).toBe(true);
     expect(isTrustedAppUrl("app://LOCALHOST/assets/app.js")).toBe(true);
   });
@@ -53,7 +58,10 @@ describe("app protocol path resolution", () => {
       path.join(buildDir, "index.html"),
     );
     expect(
-      resolveAppProtocolPath("app://localhost/assets/My%20File.js?v=1", buildDir),
+      resolveAppProtocolPath(
+        "app://localhost/assets/My%20File.js?v=1",
+        buildDir,
+      ),
     ).toBe(path.join(buildDir, "assets", "My File.js"));
   });
 
@@ -72,8 +80,12 @@ describe("app protocol path resolution", () => {
   });
 
   it("recognizes containment without prefix-confusion", () => {
-    expect(isPathInside(buildDir, path.join(buildDir, "assets", "app.js"))).toBe(true);
+    expect(
+      isPathInside(buildDir, path.join(buildDir, "assets", "app.js")),
+    ).toBe(true);
     expect(isPathInside(buildDir, `${buildDir}-backup/app.js`)).toBe(false);
-    expect(isPathInside(buildDir, path.resolve(buildDir, "..", "secret"))).toBe(false);
+    expect(isPathInside(buildDir, path.resolve(buildDir, "..", "secret"))).toBe(
+      false,
+    );
   });
 });

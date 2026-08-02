@@ -1,7 +1,7 @@
 import type { ChildProcess } from "child_process";
 import { randomUUID } from "crypto";
 import type { YtdlpBin } from "./ytdlp";
-import { JobsDb } from "./db";
+import type { JobsDb } from "./db";
 import {
   DEFAULT_NETWORK_OPTIONS,
   MAX_CONCURRENT_FRAGMENTS,
@@ -22,6 +22,7 @@ import {
 } from "./download-progress";
 import { buildDownloadArgs } from "./ytdlp-args";
 import { runYtdlpAttempt, type AttemptResult } from "./job-runner";
+import { terminateProcessTree, type TerminationSignal } from "./process-tree";
 import {
   automaticRetryAttempts,
   classifyDownloadFailure,
@@ -31,6 +32,7 @@ import {
 
 const LOG_TAIL_MAX = 200;
 const PROGRESS_EMIT_INTERVAL_MS = 150;
+const FORCE_KILL_GRACE_MS = 5_000;
 const POSTPROCESS_LINE_RE =
   /^\[(?:Merger|ExtractAudio|VideoConvertor|VideoRemuxer|Fixup[^\]]*|EmbedThumbnail|EmbedSubtitle|Metadata|SponsorBlock|ModifyChapters|SplitChapters)\]/;
 
@@ -42,6 +44,7 @@ interface RunningJob {
   cancelRequested: boolean;
   retryTimer: NodeJS.Timeout | null;
   wakeRetryWait: (() => void) | null;
+  forceKillTimer: NodeJS.Timeout | null;
   attempt: number;
   tracker: StreamProgressTracker;
 }
@@ -172,11 +175,6 @@ export class Manager {
   }
 
   reorderQueue(ids: string[]): string[] {
-    if (!Array.isArray(ids)) throw new Error("Queue order must be an array");
-    if (ids.some((id) => typeof id !== "string")) {
-      throw new Error("Queue order must contain job ids");
-    }
-
     const requestedSet = new Set(ids);
     if (requestedSet.size !== ids.length) {
       throw new Error("Queue order cannot repeat the same job");
@@ -197,25 +195,18 @@ export class Manager {
       reordered[slot] = requested[index]!;
     });
 
-    const persistedDb = this.db as
-      | (JobsDb & { setQueueOrder?: (orderedIds: string[]) => void })
-      | null;
-    if (persistedDb?.setQueueOrder) {
-      persistedDb.setQueueOrder([...reordered]);
-    }
-
+    this.db?.setQueueOrder([...reordered]);
     this.queue = reordered;
-    this.syncQueuePositions(!persistedDb?.setQueueOrder);
+    this.syncQueuePositions(false);
     return [...this.queue];
   }
 
+  private unfinishedJobs(): Job[] {
+    return this.listJobs().filter((j) => !isTerminal(j.state));
+  }
+
   unfinishedCount(): number {
-    return this.listJobs().filter((j) =>
-      j.state === "running" ||
-      j.state === "pausing" ||
-      j.state === "paused" ||
-      j.state === "queued"
-    ).length;
+    return this.unfinishedJobs().length;
   }
 
   enqueue(spec: JobSpec): string {
@@ -252,9 +243,7 @@ export class Manager {
       if (rj.retryTimer && rj.wakeRetryWait) {
         rj.wakeRetryWait();
       }
-      if (rj.proc) {
-        rj.proc.kill("SIGTERM");
-      }
+      this.stopProcess(rj, "SIGTERM");
       this.setJobState(id, "pausing", null);
       return;
     }
@@ -275,7 +264,7 @@ export class Manager {
 
   resume(id: string): void {
     const job = this.jobs.get(id);
-    if (!job || job.state !== "paused") return;
+    if (job?.state !== "paused") return;
     job.finishedAt = null;
     job.error = null;
     job.progress.speedBps = null;
@@ -299,7 +288,7 @@ export class Manager {
         rj.wakeRetryWait = null;
       }
       if (rj.proc) {
-        rj.proc.kill("SIGKILL");
+        this.stopProcess(rj, "SIGKILL");
       } else {
         this.setJobState(id, "cancelled", null);
       }
@@ -314,15 +303,7 @@ export class Manager {
   }
 
   async cancelUnfinishedAndWait(): Promise<void> {
-    const ids = this.listJobs()
-      .filter((j) =>
-        j.state === "running" ||
-        j.state === "pausing" ||
-        j.state === "paused" ||
-        j.state === "queued"
-      )
-      .map((j) => j.id);
-    for (const id of ids) this.cancel(id);
+    for (const job of this.unfinishedJobs()) this.cancel(job.id);
     await Promise.allSettled([...this.jobRuns.values()]);
   }
 
@@ -338,10 +319,7 @@ export class Manager {
     const terminalIds = [...this.jobs.values()]
       .filter((job) => isTerminal(job.state))
       .map((job) => job.id);
-    const historyDb = this.db as
-      | (JobsDb & { deleteTerminalJobs?: () => number })
-      | null;
-    historyDb?.deleteTerminalJobs?.();
+    this.db?.deleteTerminalJobs();
     for (const id of terminalIds) this.jobs.delete(id);
     return terminalIds.length;
   }
@@ -358,10 +336,7 @@ export class Manager {
           job.finishedAt < cutoffMs,
       )
       .map((job) => job.id);
-    const historyDb = this.db as
-      | (JobsDb & { deleteTerminalJobsBefore?: (cutoff: number) => number })
-      | null;
-    historyDb?.deleteTerminalJobsBefore?.(cutoffMs);
+    this.db?.deleteTerminalJobsBefore(cutoffMs);
     for (const id of terminalIds) this.jobs.delete(id);
     return terminalIds.length;
   }
@@ -392,7 +367,12 @@ export class Manager {
 
   private async prepareJobRun(id: string): Promise<JobRunPreparation | null> {
     const job = this.jobs.get(id);
-    if (!job || job.state === "cancelled" || job.state === "pausing" || job.state === "paused") {
+    if (
+      !job ||
+      job.state === "cancelled" ||
+      job.state === "pausing" ||
+      job.state === "paused"
+    ) {
       return null;
     }
 
@@ -410,6 +390,7 @@ export class Manager {
       cancelRequested: false,
       retryTimer: null,
       wakeRetryWait: null,
+      forceKillTimer: null,
       attempt: 0,
       tracker: newStreamTracker(),
     };
@@ -459,7 +440,11 @@ export class Manager {
         const job = this.jobs.get(id);
         const retryReason =
           attempt < retryLimit
-            ? retryableFailureReason(exitCode, lastStderrLine, job?.logTail ?? [])
+            ? retryableFailureReason(
+                exitCode,
+                lastStderrLine,
+                job?.logTail ?? [],
+              )
             : null;
         if (!retryReason) {
           state = "failed";
@@ -525,7 +510,22 @@ export class Manager {
       onLine: (line) => this.handleLine(id, line),
     });
     rj.proc = null;
+    if (rj.forceKillTimer) {
+      clearTimeout(rj.forceKillTimer);
+      rj.forceKillTimer = null;
+    }
     return result;
+  }
+
+  private stopProcess(rj: RunningJob, signal: TerminationSignal): void {
+    const proc = rj.proc;
+    if (!proc) return;
+    terminateProcessTree(proc, signal);
+    if (signal === "SIGKILL" || rj.forceKillTimer) return;
+    rj.forceKillTimer = setTimeout(() => {
+      rj.forceKillTimer = null;
+      if (rj.proc) terminateProcessTree(rj.proc, "SIGKILL");
+    }, FORCE_KILL_GRACE_MS);
   }
 
   private waitForRetryDelay(rj: RunningJob, delayMs: number): Promise<boolean> {
@@ -666,16 +666,7 @@ export class Manager {
       changed.push(job);
     }
     if (!changed.length) return;
-    if (persist) {
-      const batchDb = this.db as
-        | (JobsDb & { upsertMany?: (jobs: Job[]) => void })
-        | null;
-      if (batchDb?.upsertMany) {
-        batchDb.upsertMany(changed);
-      } else {
-        for (const job of changed) this.db?.upsert(job);
-      }
-    }
+    if (persist) this.db?.upsertMany(changed);
     this.emit("job://positions", {
       positions: changed.map(
         (job) => [job.id, job.queuePosition] as [string, number | null],

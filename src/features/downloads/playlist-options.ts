@@ -31,7 +31,7 @@ export interface ResolvedPlaylistRule {
   presetId: string | null;
 }
 
-export const PLAYLIST_QUALITIES: Array<{
+const PLAYLIST_QUALITIES: Array<{
   value: PlaylistQuality;
   label: string;
 }> = [
@@ -75,7 +75,9 @@ export function createPlaylistChoice(): PlaylistChoice {
   };
 }
 
-export function createPlaylistChoices(count: number): Record<string, PlaylistChoice> {
+export function createPlaylistChoices(
+  count: number,
+): Record<string, PlaylistChoice> {
   return Object.fromEntries(
     Array.from({ length: count }, (_, index) => [
       String(index),
@@ -106,7 +108,8 @@ export function resolvePlaylistRule(
 ): ResolvedPlaylistRule {
   if (choice.mode === "preset") {
     const preset =
-      presets.find((candidate) => candidate.id === choice.presetId) ?? presets[0];
+      presets.find((candidate) => candidate.id === choice.presetId) ??
+      presets[0];
     return {
       format: preset?.format ?? "best",
       extraArgs: preset ? presetExtraArgs(preset) : [],
@@ -138,13 +141,17 @@ export function resolvePlaylistRule(
   const fallback = height ? `best${cap}/best` : "best";
   if (choice.type === "mp4") {
     return {
-      ...baseRule(`bv*${cap}[ext=mp4]+ba[ext=m4a]/b${cap}[ext=mp4]/${fallback}`),
+      ...baseRule(
+        `bv*${cap}[ext=mp4]+ba[ext=m4a]/b${cap}[ext=mp4]/${fallback}`,
+      ),
       extraArgs: ["--merge-output-format", "mp4"],
     };
   }
   if (choice.type === "webm") {
     return {
-      ...baseRule(`bv*${cap}[ext=webm]+ba[ext=webm]/b${cap}[ext=webm]/${fallback}`),
+      ...baseRule(
+        `bv*${cap}[ext=webm]+ba[ext=webm]/b${cap}[ext=webm]/${fallback}`,
+      ),
       extraArgs: ["--merge-output-format", "webm"],
     };
   }

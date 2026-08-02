@@ -1,8 +1,21 @@
 import type { ButtonHTMLAttributes } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Folder,
+  Info,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Trash2,
+  X,
+} from "lucide-react";
 import Icon from "@/components/Icon";
 import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { errorMessage } from "@/lib/format";
+import { errorMessage } from "@/lib/errors";
 import { isTerminal, type Job } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { retryJob } from "@/stores/downloads";
@@ -77,20 +90,32 @@ export default function QueueItemActions({
   return (
     <div className="flex flex-wrap justify-end gap-1 max-sm:self-end">
       {job.state === "queued" && onMoveUp && (
-        <ActionButton onClick={onMoveUp} title="Move up" aria-label="Move queued job up">
+        <ActionButton
+          onClick={onMoveUp}
+          title="Move up"
+          aria-label="Move queued job up"
+        >
           ↑
         </ActionButton>
       )}
       {job.state === "queued" && onMoveDown && (
-        <ActionButton onClick={onMoveDown} title="Move down" aria-label="Move queued job down">
+        <ActionButton
+          onClick={onMoveDown}
+          title="Move down"
+          aria-label="Move queued job down"
+        >
           ↓
         </ActionButton>
       )}
 
       {job.state === "running" && (
         <>
-          <ActionButton onClick={() => void api.pause(job.id)} title="Pause" aria-label="Pause download">
-            <Icon name="pause" />
+          <ActionButton
+            onClick={() => void api.pause(job.id)}
+            title="Pause"
+            aria-label="Pause download"
+          >
+            <Icon icon={Pause} />
           </ActionButton>
           <CancelButton job={job} />
         </>
@@ -98,53 +123,85 @@ export default function QueueItemActions({
       {job.state === "pausing" && (
         <>
           <ActionButton disabled title="Pausing" aria-label="Pausing download">
-            <Icon name="pause" />
+            <Icon icon={Pause} />
           </ActionButton>
           <CancelButton job={job} />
         </>
       )}
       {job.state === "paused" && (
         <>
-          <ActionButton onClick={() => void api.resume(job.id)} title="Resume" aria-label="Resume download">
-            <Icon name="play" />
+          <ActionButton
+            onClick={() => void api.resume(job.id)}
+            title="Resume"
+            aria-label="Resume download"
+          >
+            <Icon icon={Play} />
           </ActionButton>
           <CancelButton job={job} />
         </>
       )}
       {job.state === "queued" && (
-        <ActionButton onClick={() => void api.cancel(job.id)} title="Remove from queue" aria-label="Remove from queue">
-          <Icon name="close" />
+        <ActionButton
+          onClick={() => void api.cancel(job.id)}
+          title="Remove from queue"
+          aria-label="Remove from queue"
+        >
+          <Icon icon={X} />
         </ActionButton>
       )}
       {isTerminal(job.state) && (
         <>
           {(job.state === "failed" || job.state === "cancelled") && (
-            <ActionButton onClick={() => void retry()} title="Retry" aria-label="Retry download">
-              <Icon name="retry" />
+            <ActionButton
+              onClick={() => void retry()}
+              title="Retry"
+              aria-label="Retry download"
+            >
+              <Icon icon={RotateCcw} />
             </ActionButton>
           )}
           {onDownloadAgain && (
-            <ActionButton onClick={() => onDownloadAgain(job)} title="Download again with options" aria-label="Download again with options">
-              <Icon name="plus" />
+            <ActionButton
+              onClick={() => onDownloadAgain(job)}
+              title="Download again with options"
+              aria-label="Download again with options"
+            >
+              <Icon icon={Plus} />
             </ActionButton>
           )}
           {job.state === "completed" && job.outputFile && (
-            <ActionButton onClick={() => void play()} title="Play" aria-label="Play downloaded file">
-              <Icon name="play" />
+            <ActionButton
+              onClick={() => void play()}
+              title="Play"
+              aria-label="Play downloaded file"
+            >
+              <Icon icon={Play} />
             </ActionButton>
           )}
           {(job.outputFile || job.spec.outputDir) && (
-            <ActionButton onClick={() => void openFolder()} title="Show in folder" aria-label="Show download in folder">
-              <Icon name="folder" />
+            <ActionButton
+              onClick={() => void openFolder()}
+              title="Show in folder"
+              aria-label="Show download in folder"
+            >
+              <Icon icon={Folder} />
             </ActionButton>
           )}
           {job.state === "failed" && job.logTail.length > 0 && (
-            <ActionButton onClick={() => void copyDiagnostics()} title="Copy diagnostics" aria-label="Copy diagnostics">
-              <Icon name="copy" />
+            <ActionButton
+              onClick={() => void copyDiagnostics()}
+              title="Copy diagnostics"
+              aria-label="Copy diagnostics"
+            >
+              <Icon icon={Copy} />
             </ActionButton>
           )}
-          <ActionButton onClick={() => void removeJob(job.id)} title="Remove" aria-label="Remove from history">
-            <Icon name="trash" />
+          <ActionButton
+            onClick={() => void removeJob(job.id)}
+            title="Remove"
+            aria-label="Remove from history"
+          >
+            <Icon icon={Trash2} />
           </ActionButton>
         </>
       )}
@@ -156,7 +213,7 @@ export default function QueueItemActions({
         aria-expanded={detailsVisible}
         aria-controls={`${job.id}-details`}
       >
-        <Icon name="info" />
+        <Icon icon={Info} />
       </ActionButton>
       <ActionButton
         onClick={onToggleLog}
@@ -165,7 +222,7 @@ export default function QueueItemActions({
         aria-expanded={logVisible}
         aria-controls={`${job.id}-log`}
       >
-        <Icon name={logVisible ? "chevron-down" : "chevron-right"} />
+        <Icon icon={logVisible ? ChevronDown : ChevronRight} />
       </ActionButton>
     </div>
   );
@@ -173,8 +230,12 @@ export default function QueueItemActions({
 
 function CancelButton({ job }: { job: Job }) {
   return (
-    <ActionButton onClick={() => void api.cancel(job.id)} title="Cancel" aria-label="Cancel download">
-      <Icon name="close" />
+    <ActionButton
+      onClick={() => void api.cancel(job.id)}
+      title="Cancel"
+      aria-label="Cancel download"
+    >
+      <Icon icon={X} />
     </ActionButton>
   );
 }
