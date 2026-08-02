@@ -26,6 +26,21 @@ function patchJob(id: string, patch: Partial<Job> | ((job: Job) => Job)): void {
   });
 }
 
+function applyQueuePositions(
+  positions: ReadonlyArray<[string, number | null]>,
+): void {
+  jobs.update((current) => {
+    let next: Map<string, Job> | null = null;
+    for (const [id, queuePosition] of positions) {
+      const job = current.get(id);
+      if (!job || job.queuePosition === queuePosition) continue;
+      next ??= new Map(current);
+      next.set(id, { ...job, queuePosition });
+    }
+    return next ?? current;
+  });
+}
+
 async function initialize(): Promise<void> {
   const buffered: Array<() => void> = [];
   let snapshotApplied = false;
@@ -55,6 +70,11 @@ async function initialize(): Promise<void> {
             })),
           );
         },
+      ),
+    );
+    unlisten.push(
+      await events.onPositions(({ positions }) =>
+        afterSnapshot(() => applyQueuePositions(positions)),
       ),
     );
     unlisten.push(

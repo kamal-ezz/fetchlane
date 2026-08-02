@@ -497,6 +497,29 @@ describe("Manager shutdown helpers", () => {
 });
 
 describe("Manager queue and history APIs", () => {
+  it("reports shifted queue positions as one batched event", () => {
+    const events: Array<{ channel: string; data: unknown }> = [];
+    const manager = new Manager(testYtdlp(), 0, (channel, data) =>
+      events.push({ channel, data }),
+    );
+    const ids = Array.from({ length: 20 }, () =>
+      manager.enqueue({ ...baseSpec, extraArgs: [] }),
+    );
+    events.length = 0;
+
+    manager.reorderQueue([ids[19]!, ...ids.slice(0, 19)]);
+
+    const positionEvents = events.filter(
+      (event) => event.channel === "job://positions",
+    );
+    expect(events).toHaveLength(1);
+    expect(positionEvents).toHaveLength(1);
+    expect(
+      (positionEvents[0]!.data as { positions: Array<[string, number]> })
+        .positions,
+    ).toHaveLength(20);
+  });
+
   it("reorders exactly the queued set and persists authoritative positions", () => {
     const savedOrders: string[][] = [];
     const saved: Job[] = [];

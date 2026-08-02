@@ -41,6 +41,7 @@ export interface ProbeResult {
 
 export class YtdlpBin {
   private cookiesFromBrowser: string | null = null;
+  private resolved: Promise<YtdlpInfo> | null = null;
 
   setCookiesFromBrowser(browser: string | null): void {
     this.cookiesFromBrowser = browser;
@@ -52,18 +53,14 @@ export class YtdlpBin {
       : [];
   }
 
-  async ensure(): Promise<YtdlpInfo> {
-    const binPath = findExecutableOnPath("yt-dlp");
-    if (!binPath) {
-      throw new Error(
-        "yt-dlp was not found on PATH. Install yt-dlp, add it to PATH, then restart Fetchlane.",
-      );
+  ensure(): Promise<YtdlpInfo> {
+    if (!this.resolved) {
+      this.resolved = resolveBinary().catch((error: unknown) => {
+        this.resolved = null;
+        throw error;
+      });
     }
-    return {
-      path: binPath,
-      version: await versionOf(binPath),
-      source: "system",
-    };
+    return this.resolved;
   }
 
   async probeUrl(url: string): Promise<ProbeResult> {
@@ -140,6 +137,20 @@ export function parseProbe(
     formats,
     entries,
     originalUrl,
+  };
+}
+
+async function resolveBinary(): Promise<YtdlpInfo> {
+  const binPath = findExecutableOnPath("yt-dlp");
+  if (!binPath) {
+    throw new Error(
+      "yt-dlp was not found on PATH. Install yt-dlp, add it to PATH, then restart Fetchlane.",
+    );
+  }
+  return {
+    path: binPath,
+    version: await versionOf(binPath),
+    source: "system",
   };
 }
 

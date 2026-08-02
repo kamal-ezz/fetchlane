@@ -1,7 +1,8 @@
 import Database from "better-sqlite3";
 import * as path from "path";
 import * as fs from "fs";
-import type { Job, JobSpec, JobState } from "./manager";
+import type { Job, JobState } from "./manager";
+import { restorePersistedSpec } from "./job-restore";
 
 interface Row {
   id: string;
@@ -229,30 +230,17 @@ export class JobsDb {
       .prepare("SELECT * FROM jobs ORDER BY created_at ASC")
       .all() as Row[];
     return rows.map((r) => {
-      let spec: JobSpec;
-      try {
-        spec = JSON.parse(r.spec) as JobSpec;
-      } catch {
-        spec = {
-          url: "",
-          format: null,
-          outputTemplate: null,
-          outputDir: "",
-          presetId: null,
-          extraArgs: [],
-          title: null,
-          playlistItems: null,
-        };
-      }
-      const completed = r.state === "completed";
+      const restored = restorePersistedSpec(r.spec);
+      const state = restored.state ?? (r.state as JobState);
+      const completed = state === "completed";
       const total = r.total_bytes ?? r.total_bytes_estimate;
       const downloaded = completed
         ? (r.total_bytes ?? r.downloaded_bytes)
         : r.downloaded_bytes;
       return {
         id: r.id,
-        spec,
-        state: r.state as JobState,
+        spec: restored.spec,
+        state,
         progress: {
           downloadedBytes: downloaded,
           totalBytes: r.total_bytes,
@@ -266,12 +254,12 @@ export class JobsDb {
                 ? 100
                 : null,
         },
-        error: r.error,
+        error: restored.error ?? r.error,
         logTail: r.log ? r.log.split("\n") : [],
         outputFile: r.output_file,
-        queuePosition: r.queue_position,
+        queuePosition: restored.error ? null : r.queue_position,
         createdAt: r.created_at,
-        finishedAt: r.finished_at,
+        finishedAt: restored.error ? (r.finished_at ?? r.created_at) : r.finished_at,
       } satisfies Job;
     });
   }
