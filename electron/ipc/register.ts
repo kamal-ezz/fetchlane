@@ -18,6 +18,10 @@ import {
   asUrl,
 } from "../core/validation/primitives";
 import { validateSettings } from "../core/validation/settings";
+import {
+  HISTORY_RETENTION_DAYS,
+  isHistoryRetentionDays,
+} from "../core/preferences.types";
 import type { ExtractionPipeline } from "../extract/pipeline";
 import type { JobsDb } from "../services/db";
 import type { Manager } from "../services/manager";
@@ -149,10 +153,10 @@ function optionalRequiredBytes(value: unknown): number | null {
 }
 
 function retentionDays(value: unknown): number {
-  if ([0, 7, 30, 90, 180, 365].includes(value as number)) {
-    return value as number;
-  }
-  throw new Error("History retention must be 0, 7, 30, 90, 180, or 365 days");
+  if (isHistoryRetentionDays(value)) return value;
+  throw new Error(
+    `History retention must be one of ${HISTORY_RETENTION_DAYS.join(", ")} days`,
+  );
 }
 
 function sanitizeOpenDialogOptions(value: unknown) {

@@ -1,43 +1,19 @@
 import { useMemo, useRef, useState } from "react";
 import type { ExtractionResult, ProbeFormat, JobSpec } from "@/lib/types";
-import { errorMessage, folderLabel, formatDuration, hostLabel } from "@/lib/format";
+import { errorMessage, formatDuration, hostLabel } from "@/lib/format";
 import { enqueueJob } from "@/stores/downloads";
-import { presets } from "@/stores/presets";
 import { setDefaultOutputDir, settings } from "@/stores/settings";
 import { useStore } from "@/stores/store";
 import { api } from "@/lib/api";
 import DestinationPicker from "@/features/downloads/DestinationPicker";
+import PlaylistPanel from "@/features/downloads/PlaylistPanel";
 import { cn } from "@/lib/cn";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { bestSize, displaySourceLabel, hasAudio, hasVideo, isCompatible, preferFormat, resolutionHeight as resHeight, summarizeUrl, vcodecShort, acodecShort } from "@/features/downloads/probe-format";
+import { audioCodecLabel, bestSize, displaySourceLabel, hasAudio, hasVideo, isCompatible, preferFormat, resolutionHeight as resHeight, summarizeUrl, videoCodecLabel } from "@/features/downloads/probe-format";
 import FormatChooser, {
   type FormatFilter,
   type FormatSort,
 } from "@/features/downloads/FormatChooser";
-import {
-  createPlaylistChoice,
-  createPlaylistChoices,
-  isAudioPlaylistType,
-  normalizePlaylistRule,
-  playlistOutputTemplate,
-  PLAYLIST_TYPES,
-  qualityOptionsForType,
-  resolvePlaylistRule,
-  type PlaylistChoice,
-  type PlaylistMode,
-  type PlaylistQuality,
-  type PlaylistType,
-} from "@/features/downloads/playlist-options";
 function capabilityDotColor(kind: string): string {
   if (kind === "supported") {
     return "bg-ok shadow-[0_0_0_3px_color-mix(in_srgb,var(--ok)_14%,transparent)]";
@@ -54,42 +30,7 @@ interface Props {
   probe: ExtractionResult;
   onClear: () => void;
 }
-function playlistKey(index: number): string {
-  return String(index);
-}
 
-function PlaylistSelect<T extends string>({
-  value,
-  options,
-  disabled,
-  className,
-  onValueChange,
-}: {
-  value: T;
-  options: ReadonlyArray<{ value: T; label: string }>;
-  disabled?: boolean;
-  className?: string;
-  onValueChange: (value: T) => void;
-}) {
-  return (
-    <Select
-      value={value}
-      disabled={disabled}
-      onValueChange={(next) => onValueChange((next ?? "") as T)}
-    >
-      <SelectTrigger className={className}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
 export default function ProbeView({
   probe,
   onClear
@@ -99,24 +40,10 @@ export default function ProbeView({
 }
 
 function ProbeSession({ probe, onClear }: Props) {
-  const $presets = useStore(presets);
   const $settings = useStore(settings);
   const probeData = probe.probe;
   const [selectedFormat, setSelectedFormat] = useState<string>("");
   const [outputDirOverride, setOutputDirOverride] = useState("");
-  const [playlistChoices, setPlaylistChoices] = useState<Record<string, PlaylistChoice>>(
-    () => createPlaylistChoices(probeData?.kind === "playlist" ? probeData.entries.length : 0),
-  );
-  const [bulkQuality, setBulkQuality] = useState<PlaylistQuality>("1080");
-  const [bulkType, setBulkTypeState] = useState<PlaylistType>("mp4");
-  const [bulkPresetId, setBulkPresetId] = useState("");
-  const [playlistSubfolder, setPlaylistSubfolder] = useState(false);
-  const [playlistFolderName, setPlaylistFolderName] = useState(() =>
-    probeData?.kind === "playlist" && probeData.title?.trim()
-      ? probeData.title.trim()
-      : "Playlist",
-  );
-  const [playlistFileTemplate, setPlaylistFileTemplate] = useState("{index} - %(title)s [%(id)s].%(ext)s");
   const [sortCol, setSortCol] = useState<FormatSort>("default");
   const [sortAsc, setSortAsc] = useState(false);
   const [formatFilter, setFormatFilter] = useState<FormatFilter>("all");
@@ -171,83 +98,6 @@ function ProbeSession({ probe, onClear }: Props) {
     chips.push(probe.backend === "browser" ? "Browser-assisted" : backendLabel());
     return chips;
   }, [probe.sources, probe.backend]);
-  function choiceAt(index: number, choices: Record<string, PlaylistChoice> = playlistChoices): PlaylistChoice {
-    return normalizePlaylistRule(choices[playlistKey(index)] ?? createPlaylistChoice());
-  }
-  function updatePlaylistChoice(index: number, patch: Partial<PlaylistChoice>) {
-    const key = playlistKey(index);
-    setPlaylistChoices(prev => ({
-      ...prev,
-      [key]: normalizePlaylistRule({
-        ...choiceAt(index, prev),
-        ...patch
-      })
-    }));
-  }
-  function setBulkType(type: PlaylistType) {
-    setBulkTypeState(type);
-    if (isAudioPlaylistType(type)) setBulkQuality("audio");else setBulkQuality(prev => prev === "audio" ? "1080" : prev);
-  }
-  function handleBulkQuality(quality: PlaylistQuality) {
-    setBulkQuality(isAudioPlaylistType(bulkType) ? "audio" : quality);
-  }
-  const selectedPlaylistCount = useMemo(() => {
-    if (probeData?.kind !== "playlist") return 0;
-    return probeData.entries.filter((_, index) => choiceAt(index).selected).length;
-  }, [probeData, playlistChoices]);
-  function setAllPlaylistSelected(selected: boolean) {
-    if (probeData?.kind !== "playlist") return;
-    setPlaylistChoices(prev => {
-      const next = {
-        ...prev
-      };
-      probeData.entries.forEach((_, index) => {
-        const key = playlistKey(index);
-        next[key] = {
-          ...choiceAt(index, prev),
-          selected
-        };
-      });
-      return next;
-    });
-  }
-  function applyBulkPlaylistRule() {
-    if (probeData?.kind !== "playlist") return;
-    setPlaylistChoices(prev => {
-      const next = {
-        ...prev
-      };
-      probeData.entries.forEach((_, index) => {
-        const current = choiceAt(index, prev);
-        if (!current.selected) return;
-        next[playlistKey(index)] = {
-          ...current,
-          mode: "rule",
-          quality: isAudioPlaylistType(bulkType) ? "audio" : bulkQuality,
-          type: bulkType
-        };
-      });
-      return next;
-    });
-  }
-  function applyBulkPlaylistPreset() {
-    if (probeData?.kind !== "playlist" || !bulkPresetId) return;
-    setPlaylistChoices(prev => {
-      const next = {
-        ...prev
-      };
-      probeData.entries.forEach((_, index) => {
-        const current = choiceAt(index, prev);
-        if (!current.selected) return;
-        next[playlistKey(index)] = {
-          ...current,
-          mode: "preset",
-          presetId: bulkPresetId
-        };
-      });
-      return next;
-    });
-  }
   const visibleFormats = useMemo(() => {
     const all = probeData?.formats ?? [];
     const eligible = all.filter(f => {
@@ -257,7 +107,7 @@ function ProbeSession({ probe, onClear }: Props) {
     if (!isNativeExtraction) return eligible;
     const byKey = new Map<string, ProbeFormat>();
     for (const f of eligible) {
-      const key = hasVideo(f) ? `v|${resHeight(f.resolution)}|${f.ext}|${vcodecShort(f)}|${f.fps ?? ""}` : `a|${f.ext}|${acodecShort(f)}`;
+      const key = hasVideo(f) ? `v|${resHeight(f.resolution)}|${f.ext}|${videoCodecLabel(f)}|${f.fps ?? ""}` : `a|${f.ext}|${audioCodecLabel(f)}`;
       const current = byKey.get(key);
       if (!current || preferFormat(f, current)) byKey.set(key, f);
     }
@@ -325,59 +175,6 @@ function ProbeSession({ probe, onClear }: Props) {
     const fallbackUrl = probeData?.originalUrl ?? probe.requestedUrl;
     return probe.backend === "ytdlp" ? fallbackUrl : probe.sources[0]?.url ?? fallbackUrl;
   }
-  function enqueuePlaylistTargets() {
-    if (probeData?.kind !== "playlist") return [];
-    return probeData.entries.flatMap((e, index) => {
-      const choice = choiceAt(index);
-      if (!choice.selected) return [];
-      const resolved = resolvePlaylistRule(choice, $presets);
-      return [{
-        url: e.url,
-        title: e.title,
-        range: null as string | null,
-        format: resolved.format,
-        outputTemplate: playlistOutputTemplate({
-          fallbackTemplate: resolved.outputTemplate,
-          requestedTemplate: playlistFileTemplate,
-          folderName: playlistFolderName,
-          useSubfolder: playlistSubfolder,
-          index,
-          total: probeData.entries.length,
-        }),
-        outputDir: choice.outputDir || outputDir,
-        presetId: resolved.presetId,
-        extraArgs: resolved.extraArgs,
-        collection: {
-          sourceUrl: probeData.originalUrl,
-          title: probeData.title,
-          index: index + 1,
-          total: probeData.entries.length
-        }
-      }];
-    });
-  }
-  function enqueueLegacyTargets() {
-    if (!probeData) return [];
-    if (probeData.kind === "playlist") {
-      return probeData.entries.map((e, index) => ({
-        url: e.url,
-        title: e.title,
-        range: null as string | null,
-        collection: {
-          sourceUrl: probeData.originalUrl,
-          title: probeData.title,
-          index: index + 1,
-          total: probeData.entries.length
-        }
-      }));
-    }
-    return [{
-      url: preferredDownloadUrl(),
-      title: probeData.title,
-      range: null,
-      collection: null
-    }];
-  }
   async function runQueueAction(action: () => Promise<void>) {
     if (queueingRef.current) return;
     queueingRef.current = true;
@@ -392,22 +189,9 @@ function ProbeSession({ probe, onClear }: Props) {
       setQueueing(false);
     }
   }
-  async function enqueueSelectedPlaylist() {
-    await runQueueAction(async () => {
-      for (const t of enqueuePlaylistTargets()) {
-        const spec: JobSpec = {
-          url: t.url,
-          format: t.format,
-          outputTemplate: t.outputTemplate,
-          outputDir: t.outputDir,
-          presetId: t.presetId,
-          extraArgs: t.extraArgs,
-          title: t.title,
-          playlistItems: t.range,
-          collection: t.collection
-        };
-        await enqueueJob(spec);
-      }
+  function queueSpecs(specs: JobSpec[]) {
+    return runQueueAction(async () => {
+      for (const spec of specs) await enqueueJob(spec);
     });
   }
   async function enqueueDefaultFormat() {
@@ -438,20 +222,18 @@ function ProbeSession({ probe, onClear }: Props) {
       });
       const needsAudio = selected && hasVideo(selected) && !hasAudio(selected);
       const formatString = needsAudio ? `${activeFormat}+bestaudio/${activeFormat}` : activeFormat;
-      for (const t of enqueueLegacyTargets()) {
-        const spec: JobSpec = {
-          url: probeData.kind === "playlist" ? t.url : selectedUrl,
-          format: probe.backend === "ytdlp" ? formatString : null,
-          outputTemplate: "%(title)s [%(id)s].%(ext)s",
-          outputDir,
-          presetId: null,
-          extraArgs: [],
-          title: t.title,
-          playlistItems: t.range,
-          collection: t.collection
-        };
-        await enqueueJob(spec, requiredBytes);
-      }
+      const spec: JobSpec = {
+        url: selectedUrl,
+        format: probe.backend === "ytdlp" ? formatString : null,
+        outputTemplate: "%(title)s [%(id)s].%(ext)s",
+        outputDir,
+        presetId: null,
+        extraArgs: [],
+        title: probeData.title,
+        playlistItems: null,
+        collection: null
+      };
+      await enqueueJob(spec, requiredBytes);
     });
   }
   async function setCurrentOutputDirAsDefault() {
@@ -486,7 +268,7 @@ function ProbeSession({ probe, onClear }: Props) {
               {sourceChips.map(chip => <span key={chip} className="rounded-full bg-hover/75 px-[0.55rem] py-[0.18rem] text-[0.74rem] font-[650] text-muted">{chip}</span>)}
             </div>}
         </div>
-        <Button variant="ghost" className="cursor-pointer rounded-lg border border-border bg-transparent px-[0.8rem] py-[0.4rem] text-muted" onClick={onClear}>
+        <Button variant="outline" size="toolbar" onClick={onClear}>
           Cancel
         </Button>
       </header>
@@ -535,11 +317,11 @@ function ProbeSession({ probe, onClear }: Props) {
             </span>
           </div>
           <div className="flex gap-[0.4rem]">
-            {isCustomOutputDir && <Button variant="ghost" type="button" className="inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={() => void setCurrentOutputDirAsDefault()}>
+            {isCustomOutputDir && <Button variant="chip" size="toolbar" type="button" onClick={() => void setCurrentOutputDirAsDefault()}>
 
                 Make default
               </Button>}
-            <Button variant="ghost" type="button" className="inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50" disabled={!outputDir} onClick={() => void openCurrentOutputDir()}>
+            <Button variant="chip" size="toolbar" type="button" disabled={!outputDir} onClick={() => void openCurrentOutputDir()}>
 
               Open
             </Button>
@@ -548,196 +330,14 @@ function ProbeSession({ probe, onClear }: Props) {
 
       {enqueueError && <p className="mt-[0.85rem] mb-0 rounded-lg border border-edge-danger bg-danger/7 px-[0.8rem] py-[0.7rem] text-[0.82rem] text-danger" role="alert">{enqueueError}</p>}
 
-      {probeData?.kind === "playlist" && <section className="mt-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h3 className="mt-4 mb-2 text-[0.85rem] tracking-[0.05em] text-muted uppercase">Playlist items</h3>
-              <p className="m-0 text-[0.8rem] text-muted">
-                {selectedPlaylistCount} of {probeData.entries.length} selected
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-[0.45rem]">
-              <Button variant="ghost" type="button" className="inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={() => setAllPlaylistSelected(true)}>
-
-                Select all
-              </Button>
-              <Button variant="ghost" type="button" className="inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={() => setAllPlaylistSelected(false)}>
-
-                Clear
-              </Button>
-            </div>
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-lg border border-border bg-input/72 p-3 max-sm:items-stretch">
-            <div className="flex flex-wrap items-end gap-[0.45rem] max-sm:items-stretch">
-              <Label className="text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
-                Quality
-                <PlaylistSelect
-                  className="min-h-[34px]"
-                  value={bulkQuality}
-                  options={qualityOptionsForType(bulkType)}
-                  disabled={isAudioPlaylistType(bulkType)}
-                  onValueChange={handleBulkQuality}
-                />
-              </Label>
-              <Label className="text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
-                Type
-                <PlaylistSelect
-                  className="min-h-[34px]"
-                  value={bulkType}
-                  options={PLAYLIST_TYPES}
-                  onValueChange={setBulkType}
-                />
-              </Label>
-              <Button variant="ghost" type="button" className={cn("inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50", "!border-[color-mix(in_srgb,var(--accent)_45%,var(--border))] !bg-[color-mix(in_srgb,var(--accent)_12%,var(--input-bg))] !text-accent")} onClick={applyBulkPlaylistRule}>
-
-                Apply to selected
-              </Button>
-            </div>
-            <div className="flex flex-wrap items-end gap-[0.45rem] max-sm:items-stretch">
-              <Label className="text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
-                Preset
-                <PlaylistSelect
-                  className="min-h-[34px]"
-                  value={bulkPresetId}
-                  options={[
-                    { value: "", label: "Choose preset" },
-                    ...$presets.map((preset) => ({
-                      value: preset.id,
-                      label: preset.name,
-                    })),
-                  ]}
-                  onValueChange={setBulkPresetId}
-                />
-              </Label>
-              <Button variant="ghost" type="button" className={cn("inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50", "!border-[color-mix(in_srgb,var(--accent)_45%,var(--border))] !bg-[color-mix(in_srgb,var(--accent)_12%,var(--input-bg))] !text-accent")} onClick={applyBulkPlaylistPreset} disabled={!bulkPresetId}>
-
-                Apply preset
-              </Button>
-            </div>
-          </div>
-
-          <div className="mt-3 grid gap-[0.7rem] rounded-lg border border-border bg-input/72 p-3">
-            <Label className="flex cursor-pointer items-start gap-[0.55rem] text-muted">
-              <Checkbox className="mt-[0.2rem]" checked={playlistSubfolder} onCheckedChange={setPlaylistSubfolder} />
-
-              <span className="grid gap-[0.16rem]">
-                <strong className="text-[0.82rem] text-text">Save in a playlist subfolder</strong>
-                <small className="text-[0.74rem] text-muted">Keep this collection together inside the output directory.</small>
-              </span>
-            </Label>
-            <div className="grid grid-cols-2 gap-[0.65rem] max-sm:grid-cols-1">
-              {playlistSubfolder && <Label className="grid gap-1 text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase">
-                  Folder name
-                  <Input className="min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] min-w-0 w-full normal-case tracking-normal text-text" dir="auto" value={playlistFolderName} onChange={event => setPlaylistFolderName(event.currentTarget.value)} placeholder="Playlist title" />
-
-                </Label>}
-              <Label className="grid gap-1 text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase">
-                File template
-                <Input className="min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] min-w-0 w-full normal-case tracking-normal text-text" value={playlistFileTemplate} onChange={event => setPlaylistFileTemplate(event.currentTarget.value)} placeholder="{index} - %(title)s [%(id)s].%(ext)s" />
-
-              </Label>
-            </div>
-            <p className="m-0 min-w-0 truncate text-[0.74rem] text-muted">
-              Preview: <code className="text-text">{playlistOutputTemplate({
-                fallbackTemplate: null,
-                requestedTemplate: playlistFileTemplate,
-                folderName: playlistFolderName,
-                useSubfolder: playlistSubfolder,
-                index: 0,
-                total: probeData.entries.length,
-              })}</code>
-            </p>
-          </div>
-
-          <div className="mt-3 max-h-[min(46vh,520px)] overflow-auto rounded-lg border border-border bg-input [scrollbar-gutter:stable]" aria-label="Playlist items">
-            {probeData.entries.map((entry, index) => {
-          const choice = choiceAt(index);
-          return <article className={cn("grid grid-cols-[48px_minmax(0,1fr)] gap-x-3 gap-y-2 border-b border-border px-3 py-[0.65rem] last:border-b-0 [grid-template-areas:'check_main''thumb_main'] has-[.playlist-thumb]:grid-cols-[48px_84px_minmax(0,1fr)] has-[.playlist-thumb]:[grid-template-areas:'check_thumb_main'] max-sm:!grid-cols-[42px_minmax(0,1fr)] max-sm:![grid-template-areas:'check_main']", !choice.selected && "opacity-55")} key={entry.url + index}>
-
-                  <Label className="flex min-h-[34px] items-center gap-[0.45rem] text-[0.78rem] tabular-nums text-muted [grid-area:check]">
-                    <Checkbox checked={choice.selected} onCheckedChange={checked => updatePlaylistChoice(index, {
-                selected: checked
-              })} />
-
-                    <span>{index + 1}</span>
-                  </Label>
-                  {entry.thumbnail && <img className="playlist-thumb h-12 w-[84px] rounded-md border border-border object-cover [grid-area:thumb] max-sm:hidden" src={entry.thumbnail} alt="" />}
-                  <div className="min-w-0 [grid-area:main]">
-                    <div className="truncate leading-[1.35] font-[650]" dir="auto">
-                      {entry.title ?? summarizeUrl(entry.url)}
-                    </div>
-                    <div className="mt-[0.2rem] flex flex-wrap gap-2 text-[0.78rem] text-muted">
-                      {entry.duration != null && <span>{formatDuration(entry.duration)}</span>}
-                      {entry.uploader && <span>{entry.uploader}</span>}
-                    </div>
-                    <div className="mt-2 grid max-w-[540px] grid-cols-[minmax(135px,1.2fr)_minmax(88px,0.7fr)_minmax(88px,0.7fr)] items-center gap-[0.45rem] max-sm:max-w-none max-sm:grid-cols-2">
-                      <PlaylistSelect
-                        className="min-h-[34px] w-full min-w-0"
-                        value={choice.mode}
-                        options={[
-                          { value: "rule", label: "Quality/type" },
-                          { value: "preset", label: "Preset" },
-                          { value: "custom", label: "Custom format" },
-                        ]}
-                        onValueChange={(mode: PlaylistMode) =>
-                          updatePlaylistChoice(index, { mode })
-                        }
-                      />
-
-                      {choice.mode === "rule" ? <>
-                          <PlaylistSelect
-                            className="min-h-[34px] w-full min-w-0"
-                            value={choice.quality}
-                            options={qualityOptionsForType(choice.type)}
-                            disabled={isAudioPlaylistType(choice.type)}
-                            onValueChange={(quality: PlaylistQuality) =>
-                              updatePlaylistChoice(index, { quality })
-                            }
-                          />
-                          <PlaylistSelect
-                            className="min-h-[34px] w-full min-w-0"
-                            value={choice.type}
-                            options={PLAYLIST_TYPES}
-                            onValueChange={(type: PlaylistType) =>
-                              updatePlaylistChoice(index, { type })
-                            }
-                          />
-                        </> : choice.mode === "preset" ? <PlaylistSelect
-                          className="min-h-[34px] w-full min-w-0"
-                          value={choice.presetId}
-                          options={[
-                            { value: "", label: "Default preset" },
-                            ...$presets.map((preset) => ({
-                              value: preset.id,
-                              label: preset.name,
-                            })),
-                          ]}
-                          onValueChange={(presetId) =>
-                            updatePlaylistChoice(index, { presetId })
-                          }
-                        /> : <Input className="min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit col-span-2 w-full min-w-0 max-sm:col-span-full" value={choice.customFormat} placeholder="yt-dlp format, e.g. bv*[height<=720]+ba/b" onInput={event => updatePlaylistChoice(index, {
-                  customFormat: event.currentTarget.value
-                })} />}
-
-                      <DestinationPicker className="min-w-0" value={choice.outputDir} onChange={dir => updatePlaylistChoice(index, {
-                  outputDir: dir === outputDir ? "" : dir
-                })} inheritLabel={`Folder: ${folderLabel(outputDir)}`} inheritDir={outputDir} ariaLabel={`Download folder for item ${index + 1}`} />
-
-                    </div>
-                  </div>
-                </article>;
-        })}
-          </div>
-
-          <div className="sticky bottom-0 z-2 mt-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-[color-mix(in_srgb,var(--panel)_94%,transparent)] px-3 py-[0.65rem] shadow-[0_-10px_24px_color-mix(in_srgb,#000_12%,transparent)]">
-            <span className="text-[0.8rem] font-[650] text-muted">{selectedPlaylistCount} selected</span>
-            <Button variant="ghost" className={cn("cursor-pointer rounded-lg bg-accent px-[1.2rem] py-[0.6rem] font-semibold text-accent-contrast disabled:cursor-not-allowed disabled:opacity-50", "self-center")} onClick={enqueueSelectedPlaylist} disabled={selectedPlaylistCount === 0 || queueing}>
-
-              {queueing ? "Checking output…" : "Queue selected videos"}
-            </Button>
-          </div>
-        </section>}
+      {probeData?.kind === "playlist" && (
+        <PlaylistPanel
+          playlist={probeData}
+          outputDir={outputDir}
+          busy={queueing}
+          onQueue={(specs) => void queueSpecs(specs)}
+        />
+      )}
 
       {probeData?.kind === "video" && visibleFormats.length > 0 && canDownload && (
         <FormatChooser
@@ -764,7 +364,7 @@ function ProbeSession({ probe, onClear }: Props) {
               <span className="truncate text-[0.84rem] text-muted">
                 This site offers one stream — yt-dlp picks the best available.
               </span>
-              <Button variant="ghost" className="cursor-pointer rounded-lg bg-accent px-[1.2rem] py-[0.6rem] font-semibold text-accent-contrast disabled:cursor-not-allowed disabled:opacity-50" onClick={enqueueDefaultFormat} disabled={queueing}>
+              <Button size="cta" onClick={enqueueDefaultFormat} disabled={queueing}>
 
                 {queueing ? "Checking output…" : "Download"}
               </Button>

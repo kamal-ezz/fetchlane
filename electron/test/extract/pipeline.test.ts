@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createProbePipeline, DEFAULT_PROBE_ORDER } from "../../extract/create-pipeline";
 import { ExtractionPipeline } from "../../extract/pipeline";
 import type { ExtractionBackendModule } from "../../extract/types";
-import type { YtdlpBin } from "../../services/ytdlp";
 
 describe("ExtractionPipeline", () => {
   it("returns the first backend result", async () => {
@@ -92,18 +90,5 @@ describe("ExtractionPipeline", () => {
       /local and private network/i,
     );
     expect(guard).toHaveBeenCalledTimes(2);
-  });
-
-  it("uses the declared backend order", () => {
-    const pipeline = createProbePipeline({ ytdlp: {} as YtdlpBin });
-    expect(pipeline.backendOrder).toEqual(DEFAULT_PROBE_ORDER);
-  });
-
-  it("accepts a focused backend order", () => {
-    const pipeline = createProbePipeline({
-      ytdlp: {} as YtdlpBin,
-      order: ["generic", "browser"],
-    });
-    expect(pipeline.backendOrder).toEqual(["generic", "browser"]);
   });
 });

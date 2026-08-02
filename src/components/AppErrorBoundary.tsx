@@ -142,17 +142,19 @@ export default class AppErrorBoundary extends Component<
 
           <div className="mt-[1.6rem] flex flex-wrap gap-[0.55rem] max-[420px]:grid max-[420px]:grid-cols-1">
             <Button
-              className="min-h-10 rounded-[7px] border border-[color-mix(in_srgb,var(--danger)_65%,var(--border))] bg-danger px-[0.9rem] py-[0.55rem] text-[0.86rem] font-[650] text-panel enabled:hover:border-danger enabled:hover:bg-[color-mix(in_srgb,var(--danger)_88%,var(--text))] disabled:cursor-wait disabled:opacity-65 max-[420px]:w-full"
+              className="border-[color-mix(in_srgb,var(--danger)_65%,var(--border))] bg-danger text-panel enabled:hover:bg-[color-mix(in_srgb,var(--danger)_88%,var(--text))] max-[420px]:w-full"
               type="button"
               variant="outline"
+              size="cta"
               onClick={this.reloadApp}
             >
               Reload app
             </Button>
             <Button
-              className="min-h-10 rounded-[7px] border border-border bg-panel px-[0.9rem] py-[0.55rem] text-[0.86rem] font-[650] text-text enabled:hover:border-[color-mix(in_srgb,var(--accent)_52%,var(--border))] enabled:hover:bg-[color-mix(in_srgb,var(--accent)_8%,var(--panel))] disabled:cursor-wait disabled:opacity-65 max-[420px]:w-full"
+              className="disabled:cursor-wait max-[420px]:w-full"
               type="button"
               variant="outline"
+              size="cta"
               onClick={this.copyDiagnostics}
               disabled={copyStatus === "copying"}
             >

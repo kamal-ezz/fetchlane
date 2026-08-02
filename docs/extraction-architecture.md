@@ -10,8 +10,8 @@ The pipeline is assembled in `electron/extract/create-pipeline.ts` and tries
 backends in this order:
 
 1. `yt-dlp`
-2. AJAX embed discovery
-3. Generic page inspection
+2. Generic page inspection
+3. AJAX embed discovery
 4. Browser-assisted inspection
 
 Backends run sequentially. A backend can return a result, decline the URL, or
@@ -42,19 +42,22 @@ An extraction result contains:
 metadata extraction to `YtdlpBin`, normalizes yt-dlp output, and classifies
 authentication, blocking, DRM, unsupported URL, and network failures.
 
+### Generic
+
+`electron/extract/backends/generic.ts` fetches HTML and scans `src` and `href`
+attributes for direct media, HLS, and DASH sources, plus Open Graph and Twitter
+card metadata. It is intentionally conservative and returns a classified result
+when a page appears blocked, authenticated, unsupported, or DRM-protected. Page
+markup is classified with the phrase-anchored patterns in
+`electron/extract/classify.ts`, which are stricter than the ones used for tool
+output so cookie banners and analytics tags are not mistaken for restrictions.
+
 ### AJAX embed
 
 `electron/extract/backends/ajax-embed.ts` handles players that expose alternate
 servers through page-specific AJAX requests. It discovers server entries,
 resolves request fields, follows embedded frames through the pipeline, and
 returns direct sources when available.
-
-### Generic
-
-`electron/extract/backends/generic.ts` fetches HTML and looks for direct media,
-HLS, DASH, video/source elements, and common metadata. It is intentionally
-conservative and returns a classified result when a page appears blocked,
-authenticated, unsupported, or DRM-protected.
 
 ### Browser
 

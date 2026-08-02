@@ -15,10 +15,6 @@ export class ExtractionPipeline {
     private readonly guardUrl: UrlGuard = assertSafeProbeUrl,
   ) {}
 
-  get backendOrder(): readonly ExtractionBackend[] {
-    return this.backends.map((backend) => backend.id);
-  }
-
   async probe(url: string): Promise<ExtractionResult> {
     return this.probeWithContext(url, 0, new Set<ExtractionBackend>());
   }
@@ -40,7 +36,6 @@ export class ExtractionPipeline {
       if (!(await backend.canHandle(parsed))) continue;
       try {
         const result = await backend.probe(safeUrl, {
-          cookiesArgs: () => [],
           depth,
           probeNested: (nestedUrl, options = {}) =>
             this.probeWithContext(

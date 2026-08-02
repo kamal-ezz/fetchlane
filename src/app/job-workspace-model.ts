@@ -1,12 +1,11 @@
-import type { Job, JobState } from "@/lib/types";
+import { isTerminal, TERMINAL_JOB_STATES, type Job, type JobState } from "@/lib/types";
 import type { AppView } from "@/app/PrimaryNavigation";
 
 export type QueueFilter = "all" | "running" | "queued" | "paused";
 export type HistoryFilter = "all" | "completed" | "failed" | "cancelled";
 
 const ACTIVE_STATES: JobState[] = ["running", "pausing", "paused", "queued"];
-const TERMINAL_STATES: JobState[] = ["completed", "failed", "cancelled"];
-const STATE_ORDER: JobState[] = [...ACTIVE_STATES, ...TERMINAL_STATES];
+const STATE_ORDER: JobState[] = [...ACTIVE_STATES, ...TERMINAL_JOB_STATES];
 
 export interface JobCounts {
   active: number;
@@ -28,7 +27,7 @@ export function orderJobs(jobMap: ReadonlyMap<string, Job>): Job[] {
     if (a.state === "queued" && b.state === "queued") {
       return queuePosition(a) - queuePosition(b);
     }
-    if (TERMINAL_STATES.includes(a.state) && TERMINAL_STATES.includes(b.state)) {
+    if (isTerminal(a.state) && isTerminal(b.state)) {
       return jobTime(b) - jobTime(a);
     }
     return a.createdAt - b.createdAt;
@@ -41,7 +40,7 @@ export function activeJobs(ordered: readonly Job[]): Job[] {
 
 export function historyJobs(jobMap: ReadonlyMap<string, Job>): Job[] {
   return [...jobMap.values()]
-    .filter((job) => TERMINAL_STATES.includes(job.state))
+    .filter((job) => isTerminal(job.state))
     .sort((a, b) => jobTime(b) - jobTime(a));
 }
 

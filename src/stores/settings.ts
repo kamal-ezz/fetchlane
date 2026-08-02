@@ -1,5 +1,5 @@
 import { api } from "@/lib/api";
-import type { Settings } from "@/lib/types";
+import { isHistoryRetentionDays, type Settings } from "@/lib/types";
 import { applyHistoryRetention } from "@/stores/jobs";
 import { initPresets, replacePresets } from "@/stores/presets";
 import type { Preset } from "@/lib/types";
@@ -107,20 +107,7 @@ async function loadSettings(): Promise<Settings | null> {
 }
 
 function validRetention(value: unknown): Settings["historyRetentionDays"] {
-  return value === 7 ||
-    value === 30 ||
-    value === 90 ||
-    value === 180 ||
-    value === 365
-    ? value
-    : 0;
-}
-
-export async function saveSettings(incoming: Settings): Promise<void> {
-  const next = normalizedSettings(incoming);
-  settings.set(next);
-  await api.settingsSave(next);
-  await applySettings(next);
+  return isHistoryRetentionDays(value) ? value : 0;
 }
 
 export async function savePreferences(

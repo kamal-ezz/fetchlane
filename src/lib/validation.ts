@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  COOKIE_BROWSERS,
+  HISTORY_RETENTION_DAYS,
+} from "../../electron/core/preferences.types";
 
 const absolutePathPattern = /^(?:[a-zA-Z]:[\\/]|[\\/]{1,2})/;
 const blockedHostSuffixes = [
@@ -136,22 +140,13 @@ export const settingsSchema = z.object({
   outputDir: absolutePathSchema,
   recentOutputDirs: z.array(absolutePathSchema),
   maxConcurrent: z.number().int().min(1).max(16),
-  cookiesFromBrowser: z
-    .enum(["firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi"])
-    .nullable(),
+  cookiesFromBrowser: z.enum(COOKIE_BROWSERS).nullable(),
   rateLimit: z.string(),
   retries: z.number().int().min(0).max(100),
   concurrentFragments: z.number().int().min(1).max(16),
   proxy: proxySchema,
   desktopNotifications: z.boolean(),
-  historyRetentionDays: z.union([
-    z.literal(0),
-    z.literal(7),
-    z.literal(30),
-    z.literal(90),
-    z.literal(180),
-    z.literal(365),
-  ]),
+  historyRetentionDays: z.literal(HISTORY_RETENTION_DAYS),
 });
 
 export const jobSpecSchema = z

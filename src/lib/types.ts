@@ -1,3 +1,8 @@
+export {
+  isTerminal,
+  TERMINAL_JOB_STATES,
+} from "../../electron/services/manager.types";
+
 export type {
   CollectionContext,
   DownloadStage,
@@ -6,10 +11,6 @@ export type {
   JobState,
   Progress,
 } from "../../electron/services/manager.types";
-
-export type JobNetworkOptions = Partial<
-  import("../../electron/services/manager.types").NetworkOptions
->;
 
 export interface ProbeFormat {
   formatId: string;
@@ -139,15 +140,17 @@ export interface Preset {
   postprocessing: PostprocessingConfig;
 }
 
-export interface Settings {
-  outputDir: string;
-  recentOutputDirs: string[];
-  maxConcurrent: number;
-  cookiesFromBrowser: string | null;
-  rateLimit: string;
-  retries: number;
-  concurrentFragments: number;
-  proxy: string;
-  desktopNotifications: boolean;
-  historyRetentionDays: 0 | 7 | 30 | 90 | 180 | 365;
-}
+export type {
+  CookieBrowser,
+  HistoryRetentionDays,
+} from "../../electron/core/preferences.types";
+
+export {
+  COOKIE_BROWSERS,
+  HISTORY_RETENTION_DAYS,
+  isCookieBrowser,
+  isHistoryRetentionDays,
+} from "../../electron/core/preferences.types";
+
+export type Settings =
+  import("../../electron/core/preferences.types").Preferences;

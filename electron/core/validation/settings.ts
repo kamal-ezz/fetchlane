@@ -7,6 +7,10 @@ import {
   rejectUnknownFields,
 } from "./primitives";
 import { validateNetworkOptions } from "./network";
+import {
+  isHistoryRetentionDays,
+  type Preferences,
+} from "../preferences.types";
 
 const SETTINGS_KEYS = new Set([
   "outputDir",
@@ -20,20 +24,7 @@ const SETTINGS_KEYS = new Set([
   "desktopNotifications",
   "historyRetentionDays",
 ]);
-const RETENTION_DAYS = new Set([0, 7, 30, 90, 180, 365]);
-
-export interface ValidatedSettings {
-  outputDir: string;
-  recentOutputDirs: string[];
-  maxConcurrent: number;
-  cookiesFromBrowser: string | null;
-  rateLimit: string;
-  retries: number;
-  concurrentFragments: number;
-  proxy: string;
-  desktopNotifications: boolean;
-  historyRetentionDays: number;
-}
+export type ValidatedSettings = Preferences;
 
 export function validateSettings(value: unknown): ValidatedSettings {
   const record = asRecord(value, "settings");
@@ -57,10 +48,7 @@ export function validateSettings(value: unknown): ValidatedSettings {
   if (typeof record.desktopNotifications !== "boolean") {
     throw new Error("settings.desktopNotifications must be a boolean");
   }
-  if (
-    typeof record.historyRetentionDays !== "number" ||
-    !RETENTION_DAYS.has(record.historyRetentionDays)
-  ) {
+  if (!isHistoryRetentionDays(record.historyRetentionDays)) {
     throw new Error("settings.historyRetentionDays is not supported");
   }
   return {

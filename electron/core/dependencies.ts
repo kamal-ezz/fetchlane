@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import { findExecutableOnPath, spawnAndCapture } from "./process-utils";
 import type {
   DependencyHealth,
+  DependencyStatus,
   FfmpegCheckOptions,
   FfmpegPathResolverContext,
   FfmpegSpawner,
@@ -42,8 +43,7 @@ export async function checkFfmpegDependency(
   const version = firstLine(result.stdout);
 
   if (result.timedOut) {
-    return health({
-      phase: "error",
+    return health("error", {
       path: executablePath,
       version,
       message: "FFmpeg did not respond before the check timed out.",
@@ -53,8 +53,7 @@ export async function checkFfmpegDependency(
   }
 
   if (result.error?.code === "ENOENT") {
-    return health({
-      phase: "missing",
+    return health("missing", {
       path: executablePath,
       version: null,
       message: "FFmpeg was not found on PATH.",
@@ -64,8 +63,7 @@ export async function checkFfmpegDependency(
   }
 
   if (result.error) {
-    return health({
-      phase: "error",
+    return health("error", {
       path: executablePath,
       version,
       message: "FFmpeg could not be started.",
@@ -76,8 +74,7 @@ export async function checkFfmpegDependency(
 
   if (result.exitCode !== 0) {
     const detail = result.stderr.trim() || `FFmpeg exited with code ${result.exitCode}.`;
-    return health({
-      phase: "error",
+    return health("error", {
       path: executablePath,
       version,
       message: "FFmpeg did not complete its version check.",
@@ -86,8 +83,7 @@ export async function checkFfmpegDependency(
     });
   }
 
-  return health({
-    phase: "ready",
+  return health("ready", {
     path: executablePath,
     version,
     message: version ? `FFmpeg is ready: ${version}` : "FFmpeg is ready.",
@@ -133,9 +129,10 @@ export function ffmpegInstallationGuidance(platform: NodeJS.Platform = process.p
 }
 
 function health(
+  status: DependencyStatus,
   result: Omit<DependencyHealth, "name" | "status">,
 ): DependencyHealth {
-  return { name: "ffmpeg", status: result.phase, ...result };
+  return { name: "ffmpeg", status, ...result };
 }
 
 function firstLine(output: string): string | null {

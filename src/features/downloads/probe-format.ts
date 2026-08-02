@@ -27,13 +27,9 @@ export function videoCodecLabel(format: ProbeFormat): string | null {
   return codecShort(format.vcodec, [["avc", "H264"], ["h264", "H264"], ["hev", "H265"], ["h265", "H265"], ["av0", "AV1"], ["av1", "AV1"], ["vp9", "VP9"], ["vp8", "VP8"]]);
 }
 
-export const vcodecShort = videoCodecLabel;
-
 export function audioCodecLabel(format: ProbeFormat): string | null {
   return codecShort(format.acodec, [["mp4a", "AAC"], ["opus", "Opus"], ["vorbis", "Vorbis"], ["mp3", "MP3"], ["flac", "FLAC"]]);
 }
-
-export const acodecShort = audioCodecLabel;
 
 export function typeLabel(format: ProbeFormat): { container: string; codecs: string } {
   const video = videoCodecLabel(format);

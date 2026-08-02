@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { notificationForJob } from "../core/desktop";
-import type { Job } from "../services/manager";
+import type { Job } from "../services/manager.types";
 
 function job(state: Job["state"], patch: Partial<Job> = {}): Job {
   return {

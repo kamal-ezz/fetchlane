@@ -1,4 +1,7 @@
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -59,34 +62,31 @@ export default function FormatChooser({
         <h3 className="mt-4 mb-2 text-[0.85rem] tracking-[0.05em] text-muted uppercase">
           Choose a format
         </h3>
-        <div
-          className="flex flex-wrap items-center gap-[0.35rem]"
-          role="radiogroup"
+        <ToggleGroup
           aria-label="Filter formats"
+          className="gap-[0.35rem]"
+          value={[filter]}
+          onValueChange={(next) => {
+            const [selected] = next;
+            if (selected) onFilterChange(selected);
+          }}
         >
           {FILTERS.map((option) => (
-            <Button variant="ghost"
+            <ToggleGroupItem
               key={option.key}
+              value={option.key}
               className={cn(
-                "cursor-pointer rounded-full border border-border bg-transparent px-[0.7rem] py-[0.3rem] text-[0.78rem] text-muted hover:border-accent hover:text-inherit",
-                filter === option.key &&
-                  "!border-accent !bg-accent/18 font-semibold !text-accent",
+                buttonVariants({ variant: "chip", size: "toolbar" }),
+                "rounded-full data-[pressed]:border-edge-accent data-[pressed]:bg-accent/12 data-[pressed]:text-accent",
               )}
-              role="radio"
-              aria-checked={filter === option.key}
-              onClick={() => onFilterChange(option.key)}
             >
               {option.label}
-            </Button>
+            </ToggleGroupItem>
           ))}
-        </div>
+        </ToggleGroup>
       </div>
 
-      <div
-        className="mt-2 mb-3 flex max-h-[380px] flex-col overflow-y-auto rounded-[10px] border border-border bg-input [scrollbar-gutter:stable] max-sm:max-h-[60vh] max-sm:gap-2 max-sm:border-none max-sm:bg-transparent"
-        role="radiogroup"
-        aria-label="Download format"
-      >
+      <div className="mt-2 mb-3 flex max-h-[380px] flex-col overflow-y-auto rounded-[10px] border border-border bg-input [scrollbar-gutter:stable] max-sm:max-h-[60vh] max-sm:gap-2 max-sm:border-none max-sm:bg-transparent">
         <FormatHeader
           sort={sort}
           ascending={ascending}
@@ -97,15 +97,21 @@ export default function FormatChooser({
             No formats match the current filter.
           </div>
         )}
-        {formats.slice(0, 30).map((format) => (
-          <FormatOption
-            key={format.formatId}
-            format={format}
-            selected={activeFormat === format.formatId}
-            recommended={recommendedId === format.formatId}
-            onSelect={onSelect}
-          />
-        ))}
+        <RadioGroup
+          aria-label="Download format"
+          className="gap-0"
+          value={activeFormat}
+          onValueChange={(value) => onSelect(String(value))}
+        >
+          {formats.slice(0, 30).map((format) => (
+            <FormatOption
+              key={format.formatId}
+              format={format}
+              selected={activeFormat === format.formatId}
+              recommended={recommendedId === format.formatId}
+            />
+          ))}
+        </RadioGroup>
       </div>
 
       <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
@@ -114,8 +120,8 @@ export default function FormatChooser({
             ? selectedFormatSummary(chosen, nativeExtraction)
             : "Select a format to download"}
         </span>
-        <Button variant="ghost"
-          className="cursor-pointer rounded-lg bg-accent px-[1.2rem] py-[0.6rem] font-semibold text-accent-contrast disabled:cursor-not-allowed disabled:opacity-50"
+        <Button
+          size="cta"
           onClick={onDownload}
           disabled={!activeFormat || busy}
         >
@@ -166,9 +172,10 @@ function SortButton({
   onClick: () => void;
 }) {
   return (
-    <Button variant="ghost"
+    <Button
+      variant="ghost"
       className={cn(
-        "inline-flex cursor-pointer items-center gap-[0.3em] border-none bg-transparent p-0 text-left text-inherit hover:text-accent",
+        "h-auto gap-[0.3em] p-0 text-left text-inherit hover:bg-transparent hover:text-accent",
         right && "justify-end text-right",
         active && "text-accent",
       )}
@@ -186,12 +193,10 @@ function FormatOption({
   format,
   selected,
   recommended,
-  onSelect,
 }: {
   format: ProbeFormat;
   selected: boolean;
   recommended: boolean;
-  onSelect: (formatId: string) => void;
 }) {
   const type = typeLabel(format);
   const size = dimensions(format);
@@ -207,18 +212,11 @@ function FormatOption({
     <Label
       className={cn(
         "grid cursor-pointer grid-cols-[1.25rem_5.5rem_minmax(0,1fr)_auto] items-center gap-[0.85rem] border-b border-border border-l-3 border-l-transparent px-[0.85rem] py-[0.65rem] text-[0.85rem] last:border-b-0 hover:bg-hover max-sm:grid-cols-[1.25rem_1fr_auto] max-sm:rounded-[10px] max-sm:border max-sm:border-l-3 max-sm:bg-input max-sm:px-[0.85rem] max-sm:py-3 max-sm:[grid-template-areas:'radio_quality_size''radio_type_type']",
-        selected && "!border-l-accent !bg-accent/16",
+        selected && "border-l-accent bg-accent/16",
       )}
       title={detail || undefined}
     >
-      <input
-        className="size-4 accent-accent"
-        type="radio"
-        name="fmt"
-        value={format.formatId}
-        checked={selected}
-        onChange={() => onSelect(format.formatId)}
-      />
+      <RadioGroupItem value={format.formatId} />
       <span className="flex flex-col leading-[1.15] max-sm:[grid-area:quality]">
         <span className="text-base font-bold">{qualityLabel(format)}</span>
         {size && <span className="text-[0.7rem] text-muted">{size}</span>}

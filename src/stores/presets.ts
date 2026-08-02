@@ -116,11 +116,6 @@ export async function initPresets(): Promise<void> {
   if (merged.length !== stored.length) await api.presetsSave(merged);
 }
 
-export async function savePresets(next: Preset[]): Promise<void> {
-  presets.set(next);
-  await api.presetsSave(next);
-}
-
 export function replacePresets(next: Preset[]): void {
   presets.set(next);
 }

@@ -35,8 +35,10 @@ export default function AppHeader({
         </div>
       )}
       <div className="app-no-drag flex h-full items-stretch">
-        <Button variant="ghost"
-          className="app-no-drag inline-grid h-full w-10 cursor-pointer place-items-center p-0 text-muted hover:bg-hover hover:text-text"
+        <Button
+          variant="ghost"
+          size="icon"
+          className="app-no-drag h-full w-10 text-muted"
           onClick={onOpenSettings}
           title="Settings"
           aria-label="Open settings"
@@ -45,16 +47,20 @@ export default function AppHeader({
         </Button>
         {!isMac && (
           <div className="flex h-full">
-            <Button variant="ghost"
-              className="app-no-drag inline-flex h-full w-10 cursor-pointer items-center justify-center p-0 text-muted hover:bg-hover hover:text-inherit"
+            <Button
+              variant="ghost"
+              size="icon"
+              className="app-no-drag h-full w-10 text-muted"
               onClick={() => void api.windowMinimize()}
               title="Minimize"
               aria-label="Minimize"
             >
               <Icon name="window-minimize" size={10} />
             </Button>
-            <Button variant="ghost"
-              className="app-no-drag inline-flex h-full w-10 cursor-pointer items-center justify-center p-0 text-muted hover:bg-hover hover:text-inherit"
+            <Button
+              variant="ghost"
+              size="icon"
+              className="app-no-drag h-full w-10 text-muted"
               onClick={() => void api.windowToggleMaximize()}
               title={isMaximized ? "Restore" : "Maximize"}
               aria-label={isMaximized ? "Restore" : "Maximize"}
@@ -64,8 +70,10 @@ export default function AppHeader({
                 size={10}
               />
             </Button>
-            <Button variant="ghost"
-              className="app-no-drag inline-flex h-full w-10 cursor-pointer items-center justify-center p-0 text-muted hover:bg-[#e54848] hover:text-white"
+            <Button
+              variant="ghost"
+              size="icon"
+              className="app-no-drag h-full w-10 text-muted hover:bg-[#e54848] hover:text-white"
               onClick={() => void api.windowClose()}
               title="Close"
               aria-label="Close"

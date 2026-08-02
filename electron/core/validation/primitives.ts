@@ -1,14 +1,5 @@
 import * as path from "node:path";
-
-const ALLOWED_COOKIE_BROWSERS = new Set([
-  "firefox",
-  "chrome",
-  "chromium",
-  "brave",
-  "edge",
-  "opera",
-  "vivaldi",
-]);
+import { isCookieBrowser, type CookieBrowser } from "../preferences.types";
 
 export function asString(value: unknown, name: string): string {
   if (typeof value !== "string") throw new Error(`${name} must be a string`);
@@ -50,9 +41,9 @@ export function asId(value: unknown): string {
   return id;
 }
 
-export function asBrowser(value: unknown): string | null {
+export function asBrowser(value: unknown): CookieBrowser | null {
   const browser = asOptionalString(value, "browser");
-  if (browser !== null && !ALLOWED_COOKIE_BROWSERS.has(browser)) {
+  if (browser !== null && !isCookieBrowser(browser)) {
     throw new Error(`Unsupported browser: ${browser}`);
   }
   return browser;
