@@ -1,4 +1,4 @@
-import { spawn, ChildProcess } from "child_process";
+import type { ChildProcess } from "child_process";
 import { randomUUID } from "crypto";
 import type { YtdlpBin } from "./ytdlp";
 import { JobsDb } from "./db";
@@ -13,7 +13,6 @@ import {
   type NetworkOptions,
 } from "./manager.types";
 import {
-  PROGRESS_TEMPLATE,
   accumulateProgress,
   emptyProgress,
   newStreamTracker,
@@ -21,6 +20,8 @@ import {
   parseProgressLine,
   type StreamProgressTracker,
 } from "./download-progress";
+import { buildDownloadArgs } from "./ytdlp-args";
+import { runYtdlpAttempt, type AttemptResult } from "./job-runner";
 import {
   automaticRetryAttempts,
   classifyDownloadFailure,
@@ -28,23 +29,7 @@ import {
   retryableFailureReason,
 } from "./download-failure";
 
-export * from "./manager.types";
-export {
-  PROGRESS_TEMPLATE,
-  accumulateProgress,
-  newStreamTracker,
-  parseOutputPath,
-  parseProgressLine,
-} from "./download-progress";
-export {
-  automaticRetryAttempts,
-  classifyDownloadFailure,
-  retryDelayMs,
-  retryableFailureReason,
-} from "./download-failure";
-
 const LOG_TAIL_MAX = 200;
-const RECENT_STDERR_MAX_LINES = 20;
 const PROGRESS_EMIT_INTERVAL_MS = 150;
 const POSTPROCESS_LINE_RE =
   /^\[(?:Merger|ExtractAudio|VideoConvertor|VideoRemuxer|Fixup[^\]]*|EmbedThumbnail|EmbedSubtitle|Metadata|SponsorBlock|ModifyChapters|SplitChapters)\]/;
@@ -59,12 +44,6 @@ interface RunningJob {
   wakeRetryWait: (() => void) | null;
   attempt: number;
   tracker: StreamProgressTracker;
-}
-
-interface AttemptResult {
-  exitCode: number | null;
-  lastStderrLine: string | null;
-  recentStderrLines: string[];
 }
 
 interface JobRunPreparation {
@@ -519,37 +498,7 @@ export class Manager {
     spec: JobSpec,
     network: NetworkOptions = this.networkForSpec(spec),
   ): string[] {
-    const args: string[] = [
-      "--ignore-config",
-      "--newline",
-      "--no-colors",
-      "--progress",
-      "--progress-template",
-      PROGRESS_TEMPLATE,
-      "--no-simulate",
-      "-P",
-      spec.outputDir,
-    ];
-    if (spec.format) args.push("-f", spec.format);
-    if (spec.outputTemplate) args.push("-o", spec.outputTemplate);
-    if (spec.playlistItems && spec.playlistItems.trim()) {
-      args.push("--playlist-items", spec.playlistItems.trim());
-    }
-    for (const a of this.ytdlp.cookiesArgs()) args.push(a);
-    if (network.rateLimit.trim()) {
-      args.push("--limit-rate", network.rateLimit.trim());
-    }
-    if (network.proxy.trim()) {
-      args.push("--proxy", network.proxy.trim());
-    }
-    args.push("--retries", String(network.retries));
-    args.push("--fragment-retries", String(network.retries));
-    if (network.concurrentFragments > 1) {
-      args.push("-N", String(network.concurrentFragments));
-    }
-    for (const a of spec.extraArgs) args.push(a);
-    args.push(spec.url);
-    return args;
+    return buildDownloadArgs(spec, network, this.ytdlp.cookiesArgs());
   }
 
   private async runAttempt(
@@ -567,57 +516,16 @@ export class Manager {
       };
     }
     rj.tracker = newStreamTracker();
-    const proc = spawn(binPath, this.buildArgs(job.spec, network), {
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    rj.proc = proc;
-
-    let stdoutBuf = "";
-    let stderrBuf = "";
-    let lastStderrLine: string | null = null;
-    const recentStderrLines: string[] = [];
-    const rememberStderr = (line: string): void => {
-      recentStderrLines.push(line);
-      if (recentStderrLines.length > RECENT_STDERR_MAX_LINES) {
-        recentStderrLines.splice(
-          0,
-          recentStderrLines.length - RECENT_STDERR_MAX_LINES,
-        );
-      }
-    };
-    proc.stdout!.on("data", (chunk: Buffer) => {
-      stdoutBuf += chunk.toString();
-      const lines = stdoutBuf.split("\n");
-      stdoutBuf = lines.pop()!;
-      for (const line of lines) this.handleLine(id, line);
-    });
-    proc.stderr!.on("data", (chunk: Buffer) => {
-      stderrBuf += chunk.toString();
-      const lines = stderrBuf.split("\n");
-      stderrBuf = lines.pop()!;
-      for (const line of lines) {
-        const normalized = this.handleLine(id, line);
-        if (normalized && !parseProgressLine(normalized)) {
-          lastStderrLine = normalized;
-          rememberStderr(normalized);
-        }
-      }
-    });
-
-    const exitCode = await new Promise<number | null>((resolve) => {
-      proc.on("close", (code) => resolve(code));
-      proc.on("error", () => resolve(null));
+    const result = await runYtdlpAttempt({
+      binPath,
+      args: this.buildArgs(job.spec, network),
+      onSpawn: (proc) => {
+        rj.proc = proc;
+      },
+      onLine: (line) => this.handleLine(id, line),
     });
     rj.proc = null;
-    if (stdoutBuf) this.handleLine(id, stdoutBuf);
-    if (stderrBuf) {
-      const normalized = this.handleLine(id, stderrBuf);
-      if (normalized && !parseProgressLine(normalized)) {
-        lastStderrLine = normalized;
-        rememberStderr(normalized);
-      }
-    }
-    return { exitCode, lastStderrLine, recentStderrLines };
+    return result;
   }
 
   private waitForRetryDelay(rj: RunningJob, delayMs: number): Promise<boolean> {

@@ -22,7 +22,8 @@ if (process.platform === "linux") {
   app.disableHardwareAcceleration();
 }
 import * as path from "path";
-import { DEFAULT_NETWORK_OPTIONS, Manager } from "./services/manager";
+import { Manager } from "./services/manager";
+import { DEFAULT_NETWORK_OPTIONS } from "./services/manager.types";
 import { YtdlpBin } from "./services/ytdlp";
 import { JobsDb } from "./services/db";
 import { checkFfmpegDependency } from "./core/dependencies";

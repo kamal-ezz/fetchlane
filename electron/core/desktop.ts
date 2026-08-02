@@ -1,4 +1,4 @@
-import type { Job } from "../services/manager";
+import type { Job } from "../services/manager.types";
 
 export interface DesktopNotificationContent {
   title: string;

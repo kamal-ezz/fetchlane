@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { Manager } from "../services/manager";
+import type { Job } from "../services/manager.types";
 import {
   accumulateProgress,
-  automaticRetryAttempts,
-  classifyDownloadFailure,
-  type Job,
-  Manager,
   newStreamTracker,
   parseOutputPath,
   parseProgressLine,
+} from "../services/download-progress";
+import {
+  automaticRetryAttempts,
+  classifyDownloadFailure,
   retryDelayMs,
   retryableFailureReason,
-} from "../services/manager";
+} from "../services/download-failure";
 import type { YtdlpBin } from "../services/ytdlp";
 
 const baseSpec = {

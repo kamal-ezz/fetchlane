@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import * as path from "path";
 import * as fs from "fs";
-import type { Job, JobState } from "./manager";
+import type { Job, JobState } from "./manager.types";
 import { restorePersistedSpec } from "./job-restore";
 export { isTerminal } from "./manager.types";
 
