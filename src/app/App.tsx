@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ButtonHTMLAttributes } from "react";
+import { Fragment, useMemo, useState } from "react";
 import QueueItem from "@/features/queue/QueueItem";
 import SettingsModal from "@/features/settings/SettingsModal";
 import BatchImportModal from "@/features/downloads/BatchImportModal";
@@ -11,15 +11,20 @@ import HistoryView from "@/features/history/HistoryView";
 import JobTable from "@/features/queue/JobTable";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
-import { clearTerminalHistory, jobs, reorderJobs } from "@/stores/jobs";
+import { clearTerminalHistory, jobs } from "@/stores/jobs";
 import { useStore } from "@/stores/store";
 import { errorMessage } from "@/lib/format";
 import type { Job } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import { useDesktopWindow } from "@/app/use-desktop-window";
 import PrimaryNavigation, { type AppView } from "@/app/PrimaryNavigation";
+import {
+  HistoryToolbar,
+  QueueToolbar,
+  WorkspaceSearch,
+} from "@/app/WorkspaceToolbar";
+import { useQueueReorder } from "@/app/use-queue-reorder";
 import {
   activeJobs as selectActiveJobs,
   countJobs,
@@ -35,24 +40,6 @@ import {
 
 const VIEW_KEY = "fetchlane-view";
 
-function FilterButton({
-  active,
-  className,
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { active: boolean }) {
-  return (
-    <Button variant="ghost"
-      className={cn(
-        "cursor-pointer rounded-lg px-[0.65rem] py-[0.35rem] text-[0.9rem] text-muted",
-        active && "bg-accent/12 text-accent",
-        className,
-      )}
-      aria-pressed={active}
-      {...props}
-    />
-  );
-}
-
 export default function App() {
   const jobMap = useStore(jobs);
   const { isMaximized, platform, startupError } = useDesktopWindow();
@@ -62,9 +49,7 @@ export default function App() {
   const [queueFilter, setQueueFilter] = useState<QueueFilter>("all");
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const [queueQuery, setQueueQuery] = useState("");
-  const [draggingJobId, setDraggingJobId] = useState<string | null>(null);
   const [queueActionError, setQueueActionError] = useState<string | null>(null);
-  const [reorderAnnouncement, setReorderAnnouncement] = useState("");
   const [view, setViewState] = useState<AppView>(() => {
     const storedView = localStorage.getItem(VIEW_KEY);
     return storedView === "download" || storedView === "queue" || storedView === "history"
@@ -98,6 +83,7 @@ export default function App() {
     [activeJobs, historyJobs],
   );
   const queuedIds = useMemo(() => queuedJobIds(activeJobs), [activeJobs]);
+  const reorder = useQueueReorder(queuedIds, jobMap, setQueueActionError);
 
   async function clearHistory() {
     if (!window.confirm(`Remove ${counts.done} finished jobs from history?`))
@@ -130,42 +116,6 @@ export default function App() {
     } catch (error) {
       setQueueActionError(errorMessage(error));
     }
-  }
-
-  async function applyQueueOrder(ids: string[], movedId: string) {
-    setQueueActionError(null);
-    try {
-      const authoritative = await reorderJobs(ids);
-      const position = authoritative.indexOf(movedId);
-      const moved = jobMap.get(movedId);
-      if (position >= 0) {
-        setReorderAnnouncement(
-          `Moved ${moved?.spec.title ?? "download"} to position ${position + 1} of ${authoritative.length}.`,
-        );
-      }
-    } catch (error) {
-      setQueueActionError(errorMessage(error));
-    }
-  }
-
-  function moveQueuedJob(id: string, direction: -1 | 1) {
-    const index = queuedIds.indexOf(id);
-    const target = index + direction;
-    if (index < 0 || target < 0 || target >= queuedIds.length) return;
-    const next = [...queuedIds];
-    [next[index], next[target]] = [next[target], next[index]];
-    void applyQueueOrder(next, id);
-  }
-
-  function dropQueuedJob(targetId: string) {
-    if (!draggingJobId || draggingJobId === targetId) return;
-    const movedId = draggingJobId;
-    const next = queuedIds.filter((id) => id !== movedId);
-    const targetIndex = next.indexOf(targetId);
-    if (targetIndex < 0) return;
-    next.splice(targetIndex, 0, movedId);
-    setDraggingJobId(null);
-    void applyQueueOrder(next, movedId);
   }
 
   const JobWorkspace = view === "queue" ? QueueView : HistoryView;
@@ -209,125 +159,28 @@ export default function App() {
           />
         ) : (
           <JobWorkspace>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-1">
-                {view === "queue" ? (
-                  <>
-                    <FilterButton
-                      active={queueFilter === "all"}
-                      onClick={() => setQueueFilter("all")}
-                    >
-                      All ({counts.active})
-                    </FilterButton>
-                    <FilterButton
-                      active={queueFilter === "running"}
-                      onClick={() => setQueueFilter("running")}
-                    >
-                      Running ({counts.running})
-                    </FilterButton>
-                    <FilterButton
-                      active={queueFilter === "queued"}
-                      onClick={() => setQueueFilter("queued")}
-                    >
-                      Queued ({counts.queued})
-                    </FilterButton>
-                    <FilterButton
-                      active={queueFilter === "paused"}
-                      onClick={() => setQueueFilter("paused")}
-                    >
-                      Paused ({counts.paused})
-                    </FilterButton>
-                  </>
-                ) : (
-                  <>
-                    <FilterButton
-                      active={historyFilter === "all"}
-                      onClick={() => setHistoryFilter("all")}
-                    >
-                      All ({counts.done})
-                    </FilterButton>
-                    <FilterButton
-                      active={historyFilter === "completed"}
-                      onClick={() => setHistoryFilter("completed")}
-                    >
-                      Completed ({counts.completed})
-                    </FilterButton>
-                    <FilterButton
-                      active={historyFilter === "failed"}
-                      onClick={() => setHistoryFilter("failed")}
-                    >
-                      Failed ({counts.failed})
-                    </FilterButton>
-                    <FilterButton
-                      active={historyFilter === "cancelled"}
-                      onClick={() => setHistoryFilter("cancelled")}
-                    >
-                      Cancelled ({counts.cancelled})
-                    </FilterButton>
-                  </>
-                )}
-              </div>
-              <div className="flex flex-[1_1_220px] flex-wrap items-center justify-end gap-[0.35rem]">
-                {view === "queue" ? (
-                  <>
-                    {counts.pausable > 0 && (
-                      <Button variant="ghost"
-                        className="min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-inherit"
-                        onClick={() => void pauseAll()}
-                      >
-                        Pause all
-                      </Button>
-                    )}
-                    {counts.paused > 0 && (
-                      <Button variant="ghost" className="min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-inherit" onClick={resumePaused}>
-                        Resume paused
-                      </Button>
-                    )}
-                  </>
-                ) : (
-                  counts.done > 0 && (
-                    <Button variant="ghost"
-                      className="min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-danger"
-                      onClick={() => void clearHistory()}
-                    >
-                      Clear history
-                    </Button>
-                  )
-                )}
-              </div>
-            </div>
-            {(view === "queue" ? activeJobs.length : historyJobs.length) >
-              0 && (
-              <div className="my-3 grid min-h-10 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.55rem] rounded-lg border border-border bg-input px-[0.7rem] text-muted focus-within:border-accent">
-                <span aria-hidden="true">⌕</span>
-                <Input
-                  className="min-w-0 border-0 bg-transparent text-text outline-0"
-                  type="search"
-                  dir="auto"
-                  value={queueQuery}
-                  onChange={(event) => setQueueQuery(event.currentTarget.value)}
-                  placeholder={
-                    view === "history"
-                      ? "Search download history"
-                      : "Search active downloads"
-                  }
-                  aria-label={
-                    view === "history"
-                      ? "Search download history"
-                      : "Search download queue"
-                  }
-                />
-                {queueQuery && (
-                  <Button variant="ghost"
-                    className="cursor-pointer border-0 bg-transparent text-[0.78rem] text-muted hover:text-accent"
-                    type="button"
-                    onClick={() => setQueueQuery("")}
-                    aria-label="Clear search"
-                  >
-                    Clear
-                  </Button>
-                )}
-              </div>
+            {view === "queue" ? (
+              <QueueToolbar
+                filter={queueFilter}
+                counts={counts}
+                onFilterChange={setQueueFilter}
+                onPauseAll={() => void pauseAll()}
+                onResumePaused={() => void resumePaused()}
+              />
+            ) : (
+              <HistoryToolbar
+                filter={historyFilter}
+                counts={counts}
+                onFilterChange={setHistoryFilter}
+                onClearHistory={() => void clearHistory()}
+              />
+            )}
+            {(view === "queue" ? activeJobs.length : historyJobs.length) > 0 && (
+              <WorkspaceSearch
+                value={queueQuery}
+                isHistory={view === "history"}
+                onChange={setQueueQuery}
+              />
             )}
             {view === "queue" && counts.queued > 1 && (
               <p className="mt-[-0.25rem] mb-[0.7rem] text-[0.75rem] text-muted">
@@ -336,7 +189,7 @@ export default function App() {
               </p>
             )}
             <p className="sr-only" aria-live="polite" aria-atomic="true">
-              {reorderAnnouncement}
+              {reorder.announcement}
             </p>
             {queueActionError && (
               <p className="my-3 text-[0.82rem] text-danger" role="alert">
@@ -391,7 +244,6 @@ export default function App() {
                 jobs={filtered}
                 paginationKey={`${view}:${queueFilter}:${historyFilter}:${queueQuery}`}
                 renderRow={(job, index, firstOnPage) => {
-                  const queuedIndex = queuedIds.indexOf(job.id);
                   const canDrag =
                     view === "queue" &&
                     job.state === "queued" &&
@@ -412,22 +264,22 @@ export default function App() {
                         className={cn(
                           "min-w-0",
                           canDrag && "cursor-grab hover:bg-accent/4 active:cursor-grabbing",
-                          draggingJobId === job.id && "opacity-45",
+                          reorder.draggingJobId === job.id && "opacity-45",
                         )}
                         draggable={canDrag}
                         onDragStart={(event) => {
                           if (!canDrag) return;
                           event.dataTransfer.effectAllowed = "move";
-                          setDraggingJobId(job.id);
+                          reorder.startDrag(job.id);
                         }}
                         onDragOver={(event) => {
-                          if (canDrag && draggingJobId) event.preventDefault();
+                          if (canDrag && reorder.draggingJobId) event.preventDefault();
                         }}
                         onDrop={(event) => {
                           event.preventDefault();
-                          if (canDrag) dropQueuedJob(job.id);
+                          if (canDrag) reorder.dropOn(job.id);
                         }}
-                        onDragEnd={() => setDraggingJobId(null)}
+                        onDragEnd={reorder.endDrag}
                       >
                         <TableCell>
                           <QueueItem
@@ -436,13 +288,13 @@ export default function App() {
                               view === "history" ? setOptionsJob : undefined
                             }
                             onMoveUp={
-                              canDrag && queuedIndex > 0
-                                ? () => moveQueuedJob(job.id, -1)
+                              canDrag && reorder.canMoveUp(job.id)
+                                ? () => reorder.move(job.id, -1)
                                 : undefined
                             }
                             onMoveDown={
-                              canDrag && queuedIndex < queuedIds.length - 1
-                                ? () => moveQueuedJob(job.id, 1)
+                              canDrag && reorder.canMoveDown(job.id)
+                                ? () => reorder.move(job.id, 1)
                                 : undefined
                             }
                           />
