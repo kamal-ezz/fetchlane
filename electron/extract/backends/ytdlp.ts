@@ -1,4 +1,4 @@
-import { YtdlpBin } from "../../services/ytdlp";
+import type { ProbeResult, YtdlpBin } from "../../services/ytdlp";
 import type {
   ExtractionBackendModule,
   ExtractionContext,
@@ -18,7 +18,7 @@ export class YtdlpProbeBackend implements ExtractionBackendModule {
   }
 
   async probe(url: string, _ctx: ExtractionContext): Promise<ExtractionResult> {
-    let probe;
+    let probe: ProbeResult;
     try {
       probe = await this.ytdlp.probeUrl(url);
     } catch (error) {
@@ -68,7 +68,11 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
       "Choose a browser under Settings → Cookies from browser, then try again.",
     );
   }
-  if (/\b(?:geo[- ]?restricted|not available in your country|geographic restriction)\b/i.test(normalized)) {
+  if (
+    /\b(?:geo[- ]?restricted|not available in your country|geographic restriction)\b/i.test(
+      normalized,
+    )
+  ) {
     return failure(
       "blocked",
       "This media is not available from your current region.",
@@ -82,21 +86,33 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
       "Wait a moment, configure browser cookies if needed, and try again.",
     );
   }
-  if (/\b(?:timed? out|network is unreachable|name resolution|connection (?:reset|refused)|temporary failure)\b/i.test(normalized)) {
+  if (
+    /\b(?:timed? out|network is unreachable|name resolution|connection (?:reset|refused)|temporary failure)\b/i.test(
+      normalized,
+    )
+  ) {
     return failure(
       "blocked",
       "Fetchlane could not reach the site.",
       "Check your connection or proxy settings, then try again.",
     );
   }
-  if (/\b(?:video unavailable|has been removed|has been deleted|no longer available)\b/i.test(normalized)) {
+  if (
+    /\b(?:video unavailable|has been removed|has been deleted|no longer available)\b/i.test(
+      normalized,
+    )
+  ) {
     return failure(
       "unsupported",
       "This media is unavailable or has been removed.",
       "The site did not provide downloadable media for this URL.",
     );
   }
-  if (/\b(?:unsupported url|no suitable extractor|not a valid url)\b/i.test(normalized)) {
+  if (
+    /\b(?:unsupported url|no suitable extractor|not a valid url)\b/i.test(
+      normalized,
+    )
+  ) {
     return failure(
       "unsupported",
       "This site or URL is not currently supported.",

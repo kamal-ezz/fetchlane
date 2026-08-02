@@ -22,15 +22,16 @@ export default function QueueItemDetails({ job }: { job: Job }) {
           </Detail>
           {job.spec.collection && (
             <Detail label="Collection">
-              {job.spec.collection.title ?? "Playlist"} · {job.spec.collection.index}/
-              {job.spec.collection.total}
+              {job.spec.collection.title ?? "Playlist"} ·{" "}
+              {job.spec.collection.index}/{job.spec.collection.total}
             </Detail>
           )}
           {job.spec.networkOptions && (
             <Detail label="Network">
               {job.spec.networkOptions.rateLimit || "Unlimited"} ·{" "}
               {job.spec.networkOptions.retries ?? "default"} retries ·{" "}
-              {job.spec.networkOptions.concurrentFragments ?? "default"} fragments
+              {job.spec.networkOptions.concurrentFragments ?? "default"}{" "}
+              fragments
             </Detail>
           )}
         </dl>

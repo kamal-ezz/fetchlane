@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import type {
+  ExtractionBackend,
   ExtractionResult,
   JobSpec,
   ProbeFormat,
@@ -15,7 +16,18 @@ import DestinationPicker from "@/features/downloads/DestinationPicker";
 import PlaylistPanel from "@/features/downloads/PlaylistPanel";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
-import { audioCodecLabel, bestSize, displaySourceLabel, hasAudio, hasVideo, isCompatible, preferFormat, resolutionHeight as resHeight, summarizeUrl, videoCodecLabel } from "@/features/downloads/probe-format";
+import {
+  audioCodecLabel,
+  bestSize,
+  displaySourceLabel,
+  hasAudio,
+  hasVideo,
+  isCompatible,
+  preferFormat,
+  resolutionHeight as resHeight,
+  summarizeUrl,
+  videoCodecLabel,
+} from "@/features/downloads/probe-format";
 import FormatChooser, {
   type FormatFilter,
   type FormatSort,
@@ -58,10 +70,14 @@ function ProbeSummary({
   return <span>{capabilityKind}</span>;
 }
 
-export default function ProbeView({
-  probe,
-  onClear
-}: Props) {
+function backendLabel(backend: ExtractionBackend): string {
+  if (backend === "browser") return "browser assist";
+  if (backend === "ajax") return "player handoff";
+  if (backend === "generic") return "page source";
+  return "yt-dlp";
+}
+
+export default function ProbeView({ probe, onClear }: Props) {
   const probeKey = `${probe.requestedUrl}|${probe.probe?.kind ?? "none"}|${probe.probe?.kind === "playlist" ? probe.probe.entries.length : 0}`;
   return <ProbeSession key={probeKey} probe={probe} onClear={onClear} />;
 }
@@ -79,22 +95,24 @@ function ProbeSession({ probe, onClear }: Props) {
   const [queueing, setQueueing] = useState(false);
   const queueingRef = useRef(false);
   const outputDir = outputDirOverride || $settings.outputDir;
-  const isCustomOutputDir = Boolean(outputDirOverride && outputDirOverride !== $settings.outputDir);
+  const isCustomOutputDir = Boolean(
+    outputDirOverride && outputDirOverride !== $settings.outputDir,
+  );
   const isNativeExtraction = probe.backend === "ytdlp";
   const hasResolvedSources = probe.sources.length > 0;
   const canDownload = !!probeData && (isNativeExtraction || hasResolvedSources);
-  const technicalWarnings = useMemo(() => Array.from(new Set(probe.warnings.filter(warning => warning.trim()))), [probe.warnings]);
+  const technicalWarnings = useMemo(
+    () =>
+      Array.from(new Set(probe.warnings.filter((warning) => warning.trim()))),
+    [probe.warnings],
+  );
   const displayTitle = useMemo(() => {
     if (probeData?.title?.trim()) return probeData.title.trim();
     return summarizeUrl(probe.requestedUrl);
   }, [probeData, probe.requestedUrl]);
-  const displaySubline = probeData?.uploader ? probeData.uploader : hostLabel(probe.requestedUrl);
-  function backendLabel(): string {
-    if (probe.backend === "browser") return "browser assist";
-    if (probe.backend === "ajax") return "player handoff";
-    if (probe.backend === "generic") return "page source";
-    return "yt-dlp";
-  }
+  const displaySubline = probeData?.uploader
+    ? probeData.uploader
+    : hostLabel(probe.requestedUrl);
   function capabilityTitle(): string {
     if (canDownload) return "Ready to download";
     if (probe.capability.kind === "drm") return "DRM-protected media";
@@ -105,36 +123,50 @@ function ProbeSession({ probe, onClear }: Props) {
   }
   const resolvedSourceSummary = useMemo(() => {
     if (!probe.sources.length) return null;
-    const kinds = new Set(probe.sources.map(source => source.kind));
+    const kinds = new Set(probe.sources.map((source) => source.kind));
     if (kinds.has("hls")) {
-      return probe.sources.length > 1 ? "Adaptive HLS stream detected with multiple variants." : "Adaptive HLS stream detected.";
+      return probe.sources.length > 1
+        ? "Adaptive HLS stream detected with multiple variants."
+        : "Adaptive HLS stream detected.";
     }
     if (kinds.has("dash")) {
       return "Adaptive DASH stream detected.";
     }
-    return probe.sources.length > 1 ? `Found ${probe.sources.length} direct stream options.` : "Found a direct video stream.";
+    return probe.sources.length > 1
+      ? `Found ${probe.sources.length} direct stream options.`
+      : "Found a direct video stream.";
   }, [probe.sources]);
   const sourceChips = useMemo(() => {
     if (probe.backend === "ytdlp") return [];
     const chips: string[] = [];
-    const kinds = new Set(probe.sources.map(source => source.kind));
-    if (kinds.has("hls")) chips.push("HLS");else if (kinds.has("dash")) chips.push("DASH");else if (probe.sources.length) chips.push("Direct");
+    const kinds = new Set(probe.sources.map((source) => source.kind));
+    if (kinds.has("hls")) chips.push("HLS");
+    else if (kinds.has("dash")) chips.push("DASH");
+    else if (probe.sources.length) chips.push("Direct");
     if (probe.sources.length > 1) {
       chips.push(`${probe.sources.length} variants`);
     }
-    chips.push(probe.backend === "browser" ? "Browser-assisted" : backendLabel());
+    chips.push(
+      probe.backend === "browser"
+        ? "Browser-assisted"
+        : backendLabel(probe.backend),
+    );
     return chips;
   }, [probe.sources, probe.backend]);
   const visibleFormats = useMemo(() => {
     const all = probeData?.formats ?? [];
-    const eligible = all.filter(f => {
+    const eligible = all.filter((f) => {
       if (f.ext === "mhtml") return false;
-      return isNativeExtraction && all.length > 1 ? hasVideo(f) || hasAudio(f) : true;
+      return isNativeExtraction && all.length > 1
+        ? hasVideo(f) || hasAudio(f)
+        : true;
     });
     if (!isNativeExtraction) return eligible;
     const byKey = new Map<string, ProbeFormat>();
     for (const f of eligible) {
-      const key = hasVideo(f) ? `v|${resHeight(f.resolution)}|${f.ext}|${videoCodecLabel(f)}|${f.fps ?? ""}` : `a|${f.ext}|${audioCodecLabel(f)}`;
+      const key = hasVideo(f)
+        ? `v|${resHeight(f.resolution)}|${f.ext}|${videoCodecLabel(f)}|${f.fps ?? ""}`
+        : `a|${f.ext}|${audioCodecLabel(f)}`;
       const current = byKey.get(key);
       if (!current || preferFormat(f, current)) byKey.set(key, f);
     }
@@ -143,15 +175,19 @@ function ProbeSession({ probe, onClear }: Props) {
   const recommendedId = useMemo(() => {
     const video = visibleFormats.filter(hasVideo);
     if (!video.length) return visibleFormats[0]?.formatId ?? null;
-    const byHeightDesc = (a: ProbeFormat, b: ProbeFormat) => resHeight(b.resolution) - resHeight(a.resolution);
-    const compat1080 = video.filter(f => isCompatible(f) && resHeight(f.resolution) <= 1080).sort(byHeightDesc);
+    const byHeightDesc = (a: ProbeFormat, b: ProbeFormat) =>
+      resHeight(b.resolution) - resHeight(a.resolution);
+    const compat1080 = video
+      .filter((f) => isCompatible(f) && resHeight(f.resolution) <= 1080)
+      .sort(byHeightDesc);
     if (compat1080.length) return compat1080[0].formatId;
-    const mp4 = video.filter(f => f.ext === "mp4").sort(byHeightDesc);
+    const mp4 = video.filter((f) => f.ext === "mp4").sort(byHeightDesc);
     if (mp4.length) return mp4[0].formatId;
     return [...video].sort(byHeightDesc)[0].formatId;
   }, [visibleFormats]);
   function toggleSort(col: "resolution" | "size") {
-    if (sortCol === col) setSortAsc(prev => !prev);else {
+    if (sortCol === col) setSortAsc((prev) => !prev);
+    else {
       setSortCol(col);
       setSortAsc(false);
     }
@@ -169,7 +205,8 @@ function ProbeSession({ probe, onClear }: Props) {
           if (a.formatId === recommendedId) return -1;
           if (b.formatId === recommendedId) return 1;
         }
-        const score = (f: ProbeFormat) => hasVideo(f) && hasAudio(f) ? 0 : hasVideo(f) ? 1 : 2;
+        const score = (f: ProbeFormat) =>
+          hasVideo(f) && hasAudio(f) ? 0 : hasVideo(f) ? 1 : 2;
         const s = score(a) - score(b);
         if (s !== 0) return s;
         const rh = resHeight(b.resolution) - resHeight(a.resolution);
@@ -190,17 +227,21 @@ function ProbeSession({ probe, onClear }: Props) {
     return arr;
   }, [visibleFormats, formatFilter, sortCol, sortAsc, recommendedId]);
   const activeFormat = useMemo(() => {
-    const ids = new Set(sortedFormats.map(f => f.formatId));
+    const ids = new Set(sortedFormats.map((f) => f.formatId));
     if (selectedFormat && ids.has(selectedFormat)) return selectedFormat;
     if (recommendedId && ids.has(recommendedId)) return recommendedId;
     return "";
   }, [sortedFormats, selectedFormat, recommendedId]);
   function resolvedUrlForFormat(formatId: string): string | null {
-    return probe.sources.find(source => source.formatId === formatId)?.url ?? null;
+    return (
+      probe.sources.find((source) => source.formatId === formatId)?.url ?? null
+    );
   }
   function preferredDownloadUrl(): string {
     const fallbackUrl = probeData?.originalUrl ?? probe.requestedUrl;
-    return probe.backend === "ytdlp" ? fallbackUrl : probe.sources[0]?.url ?? fallbackUrl;
+    return probe.backend === "ytdlp"
+      ? fallbackUrl
+      : (probe.sources[0]?.url ?? fallbackUrl);
   }
   async function runQueueAction(action: () => Promise<void>) {
     if (queueingRef.current) return;
@@ -233,7 +274,7 @@ function ProbeSession({ probe, onClear }: Props) {
         extraArgs: [],
         title: probeData.title,
         playlistItems: null,
-        collection: null
+        collection: null,
       };
       await enqueueJob(spec);
     });
@@ -241,14 +282,23 @@ function ProbeSession({ probe, onClear }: Props) {
   async function enqueueWithFormat() {
     if (!activeFormat || !probeData) return;
     await runQueueAction(async () => {
-      const selected = visibleFormats.find(format => format.formatId === activeFormat);
-      const selectedUrl = probe.backend === "ytdlp" ? preferredDownloadUrl() : resolvedUrlForFormat(activeFormat) ?? preferredDownloadUrl();
-      const requiredBytes = bestSize(selected ?? {
-        filesize: null,
-        filesizeApprox: null
-      });
+      const selected = visibleFormats.find(
+        (format) => format.formatId === activeFormat,
+      );
+      const selectedUrl =
+        probe.backend === "ytdlp"
+          ? preferredDownloadUrl()
+          : (resolvedUrlForFormat(activeFormat) ?? preferredDownloadUrl());
+      const requiredBytes = bestSize(
+        selected ?? {
+          filesize: null,
+          filesizeApprox: null,
+        },
+      );
       const needsAudio = selected && hasVideo(selected) && !hasAudio(selected);
-      const formatString = needsAudio ? `${activeFormat}+bestaudio/${activeFormat}` : activeFormat;
+      const formatString = needsAudio
+        ? `${activeFormat}+bestaudio/${activeFormat}`
+        : activeFormat;
       const spec: JobSpec = {
         url: selectedUrl,
         format: probe.backend === "ytdlp" ? formatString : null,
@@ -258,7 +308,7 @@ function ProbeSession({ probe, onClear }: Props) {
         extraArgs: [],
         title: probeData.title,
         playlistItems: null,
-        collection: null
+        collection: null,
       };
       await enqueueJob(spec, requiredBytes);
     });
@@ -279,11 +329,23 @@ function ProbeSession({ probe, onClear }: Props) {
       setEnqueueError(errorMessage(error));
     }
   }
-  return <div className="mt-[1.35rem]">
+  return (
+    <div className="mt-[1.35rem]">
       <header className="flex min-w-0 items-center gap-[0.9rem] max-panel:items-start">
-        {probeData?.thumbnail && <img className="h-12 w-[84px] shrink-0 rounded-md border border-border object-cover" src={probeData.thumbnail} alt="" />}
+        {probeData?.thumbnail && (
+          <img
+            className="h-12 w-[84px] shrink-0 rounded-md border border-border object-cover"
+            src={probeData.thumbnail}
+            alt=""
+          />
+        )}
         <div className="min-w-0 flex-1">
-          <h2 className="mt-0 mb-[0.3rem] line-clamp-2 text-title leading-[1.4] tracking-normal" dir="auto">{displayTitle}</h2>
+          <h2
+            className="mt-0 mb-[0.3rem] line-clamp-2 text-title leading-[1.4] tracking-normal"
+            dir="auto"
+          >
+            {displayTitle}
+          </h2>
           <p className="m-0 flex flex-wrap items-center gap-[0.45rem] text-body text-muted">
             {displaySubline ? <bdi>{displaySubline}</bdi> : null}
             <ProbeSummary
@@ -291,71 +353,155 @@ function ProbeSession({ probe, onClear }: Props) {
               capabilityKind={probe.capability.kind}
             />
           </p>
-          {sourceChips.length > 0 && <div className="mt-[0.65rem] flex flex-wrap gap-[0.4rem]" aria-label="Detected stream summary">
-              {sourceChips.map(chip => <span key={chip} className="rounded-full bg-hover/75 px-[0.55rem] py-[0.18rem] text-mini font-semibold text-muted">{chip}</span>)}
-            </div>}
+          {sourceChips.length > 0 && (
+            <div
+              className="mt-[0.65rem] flex flex-wrap gap-[0.4rem]"
+              role="group"
+              aria-label="Detected stream summary"
+            >
+              {sourceChips.map((chip) => (
+                <span
+                  key={chip}
+                  className="rounded-full bg-hover/75 px-[0.55rem] py-[0.18rem] text-mini font-semibold text-muted"
+                >
+                  {chip}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
         <Button variant="outline" size="toolbar" onClick={onClear}>
           Cancel
         </Button>
       </header>
 
-      {(!canDownload || technicalWarnings.length > 0 || hasResolvedSources) && <section className="mt-4" aria-label="Probe result">
-          {!canDownload && <div className="flex items-center gap-[0.8rem] border-b border-border py-[0.95rem] max-panel:flex-wrap max-panel:items-start">
-              <span className={cn("size-[0.62rem] shrink-0 rounded-full", capabilityDotColor(probe.capability.kind))} aria-hidden="true">
-          </span>
+      {(!canDownload || technicalWarnings.length > 0 || hasResolvedSources) && (
+        <section className="mt-4" aria-label="Probe result">
+          {!canDownload && (
+            <div className="flex items-center gap-[0.8rem] border-b border-border py-[0.95rem] max-panel:flex-wrap max-panel:items-start">
+              <span
+                className={cn(
+                  "size-[0.62rem] shrink-0 rounded-full",
+                  capabilityDotColor(probe.capability.kind),
+                )}
+                aria-hidden="true"
+              ></span>
               <div className="min-w-0 flex-1">
-                <strong className="mb-[0.2rem] block">{capabilityTitle()}</strong>
+                <strong className="mb-[0.2rem] block">
+                  {capabilityTitle()}
+                </strong>
                 <p className="m-0 text-compact text-muted">
-                  {probe.capability.reason ?? "Fetchlane finished checking this URL."}
+                  {probe.capability.reason ??
+                    "Fetchlane finished checking this URL."}
                 </p>
               </div>
-            </div>}
+            </div>
+          )}
 
-          {(technicalWarnings.length > 0 || hasResolvedSources) && <details className="pt-3" open={showTechnical} onToggle={event => setShowTechnical((event.currentTarget as HTMLDetailsElement).open)}>
-
+          {(technicalWarnings.length > 0 || hasResolvedSources) && (
+            <details
+              className="pt-3"
+              open={showTechnical}
+              onToggle={(event) =>
+                setShowTechnical(
+                  (event.currentTarget as HTMLDetailsElement).open,
+                )
+              }
+            >
               <summary className="cursor-pointer list-none text-compact font-semibold text-muted hover:text-text">
-                {isNativeExtraction ? "Technical details" : "How this was found"}
+                {isNativeExtraction
+                  ? "Technical details"
+                  : "How this was found"}
               </summary>
-              {canDownload && resolvedSourceSummary && <p className="mt-[0.55rem] mb-0 text-compact text-muted">
-                  {resolvedSourceSummary} Resolved via {backendLabel()}.
-                </p>}
-              {technicalWarnings.length > 0 && <ul className="mt-[0.55rem] mb-0 list-disc pl-[1.1rem] text-compact text-muted">
-                  {technicalWarnings.map(warning => <li key={warning}>{warning}</li>)}
-                </ul>}
-              {probe.sources.length > 0 && <div className="mt-[0.7rem] flex flex-col gap-[0.35rem]">
-                  {probe.sources.map((source, index) => <div className="flex flex-wrap items-start gap-[0.55rem]" key={`${source.url}-${index}`}>
-                      <span className="rounded-full border border-border px-[0.45rem] py-[0.14rem] text-micro font-bold tracking-[0.04em] text-muted uppercase">{source.kind}</span>
+              {canDownload && resolvedSourceSummary && (
+                <p className="mt-[0.55rem] mb-0 text-compact text-muted">
+                  {resolvedSourceSummary} Resolved via{" "}
+                  {backendLabel(probe.backend)}.
+                </p>
+              )}
+              {technicalWarnings.length > 0 && (
+                <ul className="mt-[0.55rem] mb-0 list-disc pl-[1.1rem] text-compact text-muted">
+                  {technicalWarnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+              )}
+              {probe.sources.length > 0 && (
+                <div className="mt-[0.7rem] flex flex-col gap-[0.35rem]">
+                  {probe.sources.map((source) => (
+                    <div
+                      className="flex flex-wrap items-start gap-[0.55rem]"
+                      key={source.url}
+                    >
+                      <span className="rounded-full border border-border px-[0.45rem] py-[0.14rem] text-micro font-bold tracking-[0.04em] text-muted uppercase">
+                        {source.kind}
+                      </span>
                       <span className="min-w-0 flex-1 text-mini text-muted [overflow-wrap:anywhere]">
                         {displaySourceLabel(source.url)}
                       </span>
-                    </div>)}
-                </div>}
-            </details>}
-        </section>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </details>
+          )}
+        </section>
+      )}
 
-      {canDownload && <section className="mt-[0.85rem] flex flex-wrap items-center justify-between gap-[0.6rem] rounded-[10px] border border-border bg-panel px-3 py-[0.6rem]" aria-label="Download location">
+      {canDownload && (
+        <section
+          className="mt-[0.85rem] flex flex-wrap items-center justify-between gap-[0.6rem] rounded-[10px] border border-border bg-panel px-3 py-[0.6rem]"
+          aria-label="Download location"
+        >
           <div className="flex min-w-0 flex-1 items-center gap-[0.55rem]">
-            <span className="text-mini font-semibold tracking-[0.04em] text-muted uppercase">Save to</span>
-            <DestinationPicker value={outputDir} onChange={setOutputDirOverride} ariaLabel="Folder for this download" />
+            <span className="text-mini font-semibold tracking-[0.04em] text-muted uppercase">
+              Save to
+            </span>
+            <DestinationPicker
+              value={outputDir}
+              onChange={setOutputDirOverride}
+              ariaLabel="Folder for this download"
+            />
 
-            <span className="min-w-0 flex-1 truncate text-left text-compact text-muted [direction:rtl]" title={outputDir}>
+            <span
+              className="min-w-0 flex-1 truncate text-left text-compact text-muted [direction:rtl]"
+              title={outputDir}
+            >
               {outputDir}
             </span>
           </div>
           <div className="flex gap-[0.4rem]">
-            {isCustomOutputDir && <Button variant="chip" size="toolbar" type="button" onClick={() => void setCurrentOutputDirAsDefault()}>
-
+            {isCustomOutputDir && (
+              <Button
+                variant="chip"
+                size="toolbar"
+                type="button"
+                onClick={() => void setCurrentOutputDirAsDefault()}
+              >
                 Make default
-              </Button>}
-            <Button variant="chip" size="toolbar" type="button" disabled={!outputDir} onClick={() => void openCurrentOutputDir()}>
-
+              </Button>
+            )}
+            <Button
+              variant="chip"
+              size="toolbar"
+              type="button"
+              disabled={!outputDir}
+              onClick={() => void openCurrentOutputDir()}
+            >
               Open
             </Button>
           </div>
-        </section>}
+        </section>
+      )}
 
-      {enqueueError && <p className="mt-[0.85rem] mb-0 rounded-lg border border-edge-danger bg-danger/7 px-[0.8rem] py-[0.7rem] text-compact text-danger" role="alert">{enqueueError}</p>}
+      {enqueueError && (
+        <p
+          className="mt-[0.85rem] mb-0 rounded-lg border border-edge-danger bg-danger/7 px-[0.8rem] py-[0.7rem] text-compact text-danger"
+          role="alert"
+        >
+          {enqueueError}
+        </p>
+      )}
 
       {probeData?.kind === "playlist" && (
         <PlaylistPanel
@@ -366,36 +512,48 @@ function ProbeSession({ probe, onClear }: Props) {
         />
       )}
 
-      {probeData?.kind === "video" && visibleFormats.length > 0 && canDownload && (
-        <FormatChooser
-          formats={sortedFormats}
-          activeFormat={activeFormat}
-          recommendedId={recommendedId}
-          filter={formatFilter}
-          sort={sortCol}
-          ascending={sortAsc}
-          nativeExtraction={isNativeExtraction}
-          busy={queueing}
-          onFilterChange={setFormatFilter}
-          onSortChange={toggleSort}
-          onSelect={setSelectedFormat}
-          onDownload={enqueueWithFormat}
-        />
-      )}
+      {probeData?.kind === "video" &&
+        visibleFormats.length > 0 &&
+        canDownload && (
+          <FormatChooser
+            formats={sortedFormats}
+            activeFormat={activeFormat}
+            recommendedId={recommendedId}
+            filter={formatFilter}
+            sort={sortCol}
+            ascending={sortAsc}
+            nativeExtraction={isNativeExtraction}
+            busy={queueing}
+            onFilterChange={setFormatFilter}
+            onSortChange={toggleSort}
+            onSelect={setSelectedFormat}
+            onDownload={enqueueWithFormat}
+          />
+        )}
 
-      {probeData?.kind === "video" && visibleFormats.length === 0 && canDownload && <section className="mt-4">
+      {probeData?.kind === "video" &&
+        visibleFormats.length === 0 &&
+        canDownload && (
+          <section className="mt-4">
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3 ">
-              <h3 className="mt-4 mb-2 text-compact tracking-[0.05em] text-muted uppercase">Single stream</h3>
+              <h3 className="mt-4 mb-2 text-compact tracking-[0.05em] text-muted uppercase">
+                Single stream
+              </h3>
             </div>
             <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
               <span className="truncate text-compact text-muted">
                 This site offers one stream — yt-dlp picks the best available.
               </span>
-              <Button size="cta" onClick={enqueueDefaultFormat} disabled={queueing}>
-
+              <Button
+                size="cta"
+                onClick={enqueueDefaultFormat}
+                disabled={queueing}
+              >
                 {queueing ? "Checking output…" : "Download"}
               </Button>
             </div>
-          </section>}
-    </div>;
+          </section>
+        )}
+    </div>
+  );
 }

@@ -27,7 +27,9 @@ describe("spawnAndCapture", () => {
       return child;
     });
 
-    await expect(spawnAndCapture("tool", [], { spawn, maxBytes: 3 })).resolves.toMatchObject({
+    await expect(
+      spawnAndCapture("tool", [], { spawn, maxBytes: 3 }),
+    ).resolves.toMatchObject({
       stdout: "ab",
       stderr: "c",
       exitCode: 0,

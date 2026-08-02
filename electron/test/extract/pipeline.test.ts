@@ -4,20 +4,23 @@ import type { ExtractionBackendModule } from "../../extract/types";
 
 describe("ExtractionPipeline", () => {
   it("returns the first backend result", async () => {
-    const pipeline = new ExtractionPipeline([
-      {
-        id: "ytdlp",
-        canHandle: () => true,
-        probe: async () => ({
-          requestedUrl: "https://example.com/video",
-          backend: "ytdlp",
-          capability: { kind: "supported", reason: null, backend: "ytdlp" },
-          probe: null,
-          sources: [],
-          warnings: [],
-        }),
-      } satisfies ExtractionBackendModule,
-    ], async (url) => url);
+    const pipeline = new ExtractionPipeline(
+      [
+        {
+          id: "ytdlp",
+          canHandle: () => true,
+          probe: async () => ({
+            requestedUrl: "https://example.com/video",
+            backend: "ytdlp",
+            capability: { kind: "supported", reason: null, backend: "ytdlp" },
+            probe: null,
+            sources: [],
+            warnings: [],
+          }),
+        } satisfies ExtractionBackendModule,
+      ],
+      async (url) => url,
+    );
 
     const result = await pipeline.probe("https://example.com/video");
     expect(result.backend).toBe("ytdlp");
@@ -25,25 +28,32 @@ describe("ExtractionPipeline", () => {
   });
 
   it("skips backends that cannot handle the URL", async () => {
-    const pipeline = new ExtractionPipeline([
-      {
-        id: "generic",
-        canHandle: () => false,
-        probe: async () => null,
-      } satisfies ExtractionBackendModule,
-      {
-        id: "ytdlp",
-        canHandle: () => true,
-        probe: async () => ({
-          requestedUrl: "https://example.com/video",
-          backend: "ytdlp",
-          capability: { kind: "fallback", reason: "Fallback result", backend: "ytdlp" },
-          probe: null,
-          sources: [],
-          warnings: ["Fallback result"],
-        }),
-      } satisfies ExtractionBackendModule,
-    ], async (url) => url);
+    const pipeline = new ExtractionPipeline(
+      [
+        {
+          id: "generic",
+          canHandle: () => false,
+          probe: async () => null,
+        } satisfies ExtractionBackendModule,
+        {
+          id: "ytdlp",
+          canHandle: () => true,
+          probe: async () => ({
+            requestedUrl: "https://example.com/video",
+            backend: "ytdlp",
+            capability: {
+              kind: "fallback",
+              reason: "Fallback result",
+              backend: "ytdlp",
+            },
+            probe: null,
+            sources: [],
+            warnings: ["Fallback result"],
+          }),
+        } satisfies ExtractionBackendModule,
+      ],
+      async (url) => url,
+    );
 
     const result = await pipeline.probe("https://example.com/video");
     expect(result.backend).toBe("ytdlp");

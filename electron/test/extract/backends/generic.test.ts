@@ -22,15 +22,19 @@ describe("GenericProbeBackend", () => {
   });
 
   it("treats direct media responses as downloadable sources", async () => {
-    globalThis.fetch = vi.fn(async () =>
-      new Response("", {
-        status: 200,
-        headers: { "content-type": "video/mp4" },
-      }),
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response("", {
+          status: 200,
+          headers: { "content-type": "video/mp4" },
+        }),
     ) as typeof fetch;
 
     const backend = new GenericProbeBackend();
-    const result = await backend.probe("https://cdn.example.com/video.mp4", ctx);
+    const result = await backend.probe(
+      "https://cdn.example.com/video.mp4",
+      ctx,
+    );
 
     expect(result?.backend).toBe("generic");
     expect(result?.sources[0]?.kind).toBe("direct");
@@ -38,9 +42,10 @@ describe("GenericProbeBackend", () => {
   });
 
   it("extracts manifest and direct sources from HTML", async () => {
-    globalThis.fetch = vi.fn(async () =>
-      new Response(
-        `
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(
+          `
           <html>
             <head>
               <title>Sample Clip</title>
@@ -52,11 +57,11 @@ describe("GenericProbeBackend", () => {
             </body>
           </html>
         `,
-        {
-          status: 200,
-          headers: { "content-type": "text/html; charset=utf-8" },
-        },
-      ),
+          {
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          },
+        ),
     ) as typeof fetch;
 
     const backend = new GenericProbeBackend();
@@ -64,7 +69,10 @@ describe("GenericProbeBackend", () => {
 
     expect(result?.probe?.title).toBe("Sample Clip");
     expect(result?.probe?.thumbnail).toBe("https://img.example.com/thumb.jpg");
-    expect(result?.sources.map((source) => source.kind)).toEqual(["hls", "direct"]);
+    expect(result?.sources.map((source) => source.kind)).toEqual([
+      "hls",
+      "direct",
+    ]);
     expect(result?.capability.kind).toBe("fallback");
   });
 });

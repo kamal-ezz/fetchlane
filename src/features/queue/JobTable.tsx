@@ -7,7 +7,13 @@ import {
   type PaginationState,
 } from "@tanstack/react-table";
 import type { Job } from "@/lib/types";
-import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   Pagination,
   PaginationContent,
@@ -24,7 +30,11 @@ interface JobTableProps {
   paginationKey: string;
 }
 
-export default function JobTable({ jobs, renderRow, paginationKey }: JobTableProps) {
+export default function JobTable({
+  jobs,
+  renderRow,
+  paginationKey,
+}: JobTableProps) {
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: 25,
@@ -56,8 +66,15 @@ export default function JobTable({ jobs, renderRow, paginationKey }: JobTablePro
   }, [pageCount, pageIndex, table]);
 
   const pages = useMemo(() => {
-    if (pageCount <= 7) return Array.from({ length: pageCount }, (_, index) => index);
-    const visible = new Set([0, pageCount - 1, pageIndex - 1, pageIndex, pageIndex + 1]);
+    if (pageCount <= 7)
+      return Array.from({ length: pageCount }, (_, index) => index);
+    const visible = new Set([
+      0,
+      pageCount - 1,
+      pageIndex - 1,
+      pageIndex,
+      pageIndex + 1,
+    ]);
     const ordered = [...visible]
       .filter((page) => page >= 0 && page < pageCount)
       .sort((a, b) => a - b);
@@ -72,7 +89,9 @@ export default function JobTable({ jobs, renderRow, paginationKey }: JobTablePro
     <div className="grid gap-4">
       <Table aria-label="Downloads">
         <TableHeader className="sr-only">
-          <TableRow><TableHead>Download</TableHead></TableRow>
+          <TableRow>
+            <TableHead>Download</TableHead>
+          </TableRow>
         </TableHeader>
         <TableBody>
           {table
@@ -93,6 +112,7 @@ export default function JobTable({ jobs, renderRow, paginationKey }: JobTablePro
             </PaginationItem>
             {pages.map((page, index) =>
               page === "ellipsis" ? (
+                // biome-ignore lint/suspicious/noArrayIndexKey: gap position is stable for a page count
                 <PaginationItem key={`ellipsis-${index}`}>
                   <PaginationEllipsis />
                 </PaginationItem>

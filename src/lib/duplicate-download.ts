@@ -25,13 +25,19 @@ function normalizeOutputDir(value: string): string {
 }
 
 function sameArguments(left: string[], right: string[]): boolean {
-  return left.length === right.length && left.every((value, i) => value === right[i]);
+  return (
+    left.length === right.length && left.every((value, i) => value === right[i])
+  );
 }
 
-export function isDuplicateDownload(existing: JobSpec, incoming: JobSpec): boolean {
+export function isDuplicateDownload(
+  existing: JobSpec,
+  incoming: JobSpec,
+): boolean {
   return (
     normalizeUrl(existing.url) === normalizeUrl(incoming.url) &&
-    normalizeOutputDir(existing.outputDir) === normalizeOutputDir(incoming.outputDir) &&
+    normalizeOutputDir(existing.outputDir) ===
+      normalizeOutputDir(incoming.outputDir) &&
     (existing.format?.trim() || null) === (incoming.format?.trim() || null) &&
     (existing.playlistItems?.trim() || null) ===
       (incoming.playlistItems?.trim() || null) &&
@@ -53,7 +59,10 @@ export function duplicateCount(jobs: Iterable<Job>, incoming: JobSpec): number {
   return count;
 }
 
-export function copyOutputTemplate(template: string | null, copyNumber: number): string {
+export function copyOutputTemplate(
+  template: string | null,
+  copyNumber: number,
+): string {
   const suffix = ` (copy ${copyNumber})`;
   if (!template?.trim()) return `%(title)s${suffix}.%(ext)s`;
   const extension = ".%(ext)s";
@@ -68,7 +77,9 @@ export function requestDuplicateConfirmation(
   copyNumber: number,
 ): Promise<boolean> {
   if (prompt.getSnapshot()) {
-    return Promise.reject(new Error("A duplicate download confirmation is already open."));
+    return Promise.reject(
+      new Error("A duplicate download confirmation is already open."),
+    );
   }
   prompt.set({ spec, copyNumber });
   return new Promise((resolve) => {

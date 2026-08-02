@@ -46,7 +46,9 @@ export async function enqueueJob(
 ): Promise<string | null> {
   const validation = jobSpecSchema.safeParse(spec);
   if (!validation.success) {
-    throw new Error(validation.error.issues[0]?.message ?? "Invalid download options.");
+    throw new Error(
+      validation.error.issues[0]?.message ?? "Invalid download options.",
+    );
   }
   const storage = await checkJobStorage(spec.outputDir, requiredBytes);
   if (storage.status === "error") throw new Error(storage.message);
@@ -65,7 +67,10 @@ export async function enqueueJob(
   };
   const duplicates = duplicateCount(jobs.getSnapshot().values(), resolvedSpec);
   if (duplicates > 0) {
-    const confirmed = await requestDuplicateConfirmation(resolvedSpec, duplicates + 1);
+    const confirmed = await requestDuplicateConfirmation(
+      resolvedSpec,
+      duplicates + 1,
+    );
     if (!confirmed) return null;
     resolvedSpec.outputTemplate = copyOutputTemplate(
       resolvedSpec.outputTemplate,

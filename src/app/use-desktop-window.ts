@@ -19,7 +19,9 @@ export function detectRendererPlatform(): NodeJS.Platform {
 
 export function useDesktopWindow(): DesktopWindowState {
   const [isMaximized, setIsMaximized] = useState(false);
-  const [platform, setPlatform] = useState<NodeJS.Platform>(detectRendererPlatform);
+  const [platform, setPlatform] = useState<NodeJS.Platform>(
+    detectRendererPlatform,
+  );
   const [startupError, setStartupError] = useState<string | null>(null);
 
   useEffect(() => {

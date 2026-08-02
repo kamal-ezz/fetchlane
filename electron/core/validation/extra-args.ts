@@ -28,7 +28,9 @@ const DISALLOWED_ATTACHED_SHORT_OPTIONS = ["-a", "-o", "-P"];
 export function validateExtraArgs(value: unknown): string[] {
   if (!Array.isArray(value)) throw new Error("extraArgs must be an array");
   if (value.length > MAX_ARGUMENT_COUNT) {
-    throw new Error(`extraArgs cannot contain more than ${MAX_ARGUMENT_COUNT} arguments`);
+    throw new Error(
+      `extraArgs cannot contain more than ${MAX_ARGUMENT_COUNT} arguments`,
+    );
   }
 
   let totalLength = 0;
@@ -39,12 +41,16 @@ export function validateExtraArgs(value: unknown): string[] {
       throw new Error(`${name} contains control characters`);
     }
     if (raw.length > MAX_ARGUMENT_LENGTH) {
-      throw new Error(`${name} exceeds the maximum length of ${MAX_ARGUMENT_LENGTH}`);
+      throw new Error(
+        `${name} exceeds the maximum length of ${MAX_ARGUMENT_LENGTH}`,
+      );
     }
 
     totalLength += raw.length;
     if (totalLength > MAX_TOTAL_LENGTH) {
-      throw new Error(`extraArgs exceed the maximum total length of ${MAX_TOTAL_LENGTH}`);
+      throw new Error(
+        `extraArgs exceed the maximum total length of ${MAX_TOTAL_LENGTH}`,
+      );
     }
 
     const argument = raw.trim();

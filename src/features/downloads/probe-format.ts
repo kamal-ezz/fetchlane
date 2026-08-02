@@ -1,6 +1,8 @@
 import type { ProbeFormat } from "@/lib/types";
 
-export function bestSize(format: Pick<ProbeFormat, "filesize" | "filesizeApprox">): number | null {
+export function bestSize(
+  format: Pick<ProbeFormat, "filesize" | "filesizeApprox">,
+): number | null {
   return format.filesize ?? format.filesizeApprox;
 }
 
@@ -17,59 +19,101 @@ export function hasAudio(format: ProbeFormat): boolean {
   return Boolean(format.acodec && format.acodec !== "none");
 }
 
-function codecShort(codec: string | null, values: readonly [string, string][]): string | null {
+function codecShort(
+  codec: string | null,
+  values: readonly [string, string][],
+): string | null {
   if (!codec || codec === "none") return null;
   const normalized = codec.split(".")[0].toLowerCase();
-  return values.find(([prefix]) => normalized.startsWith(prefix))?.[1] ?? normalized.toUpperCase();
+  return (
+    values.find(([prefix]) => normalized.startsWith(prefix))?.[1] ??
+    normalized.toUpperCase()
+  );
 }
 
 export function videoCodecLabel(format: ProbeFormat): string | null {
-  return codecShort(format.vcodec, [["avc", "H264"], ["h264", "H264"], ["hev", "H265"], ["h265", "H265"], ["av0", "AV1"], ["av1", "AV1"], ["vp9", "VP9"], ["vp8", "VP8"]]);
+  return codecShort(format.vcodec, [
+    ["avc", "H264"],
+    ["h264", "H264"],
+    ["hev", "H265"],
+    ["h265", "H265"],
+    ["av0", "AV1"],
+    ["av1", "AV1"],
+    ["vp9", "VP9"],
+    ["vp8", "VP8"],
+  ]);
 }
 
 export function audioCodecLabel(format: ProbeFormat): string | null {
-  return codecShort(format.acodec, [["mp4a", "AAC"], ["opus", "Opus"], ["vorbis", "Vorbis"], ["mp3", "MP3"], ["flac", "FLAC"]]);
+  return codecShort(format.acodec, [
+    ["mp4a", "AAC"],
+    ["opus", "Opus"],
+    ["vorbis", "Vorbis"],
+    ["mp3", "MP3"],
+    ["flac", "FLAC"],
+  ]);
 }
 
-export function typeLabel(format: ProbeFormat): { container: string; codecs: string } {
+export function typeLabel(format: ProbeFormat): {
+  container: string;
+  codecs: string;
+} {
   const video = videoCodecLabel(format);
   const audio = audioCodecLabel(format);
   return {
     container: (format.ext ?? "—").toUpperCase(),
-    codecs: video && audio ? `${video} + ${audio}` : video ?? audio ?? "",
+    codecs: video && audio ? `${video} + ${audio}` : (video ?? audio ?? ""),
   };
 }
 
 export function qualityLabel(format: ProbeFormat): string {
-  if (!hasVideo(format)) return hasAudio(format) ? "Audio" : (format.resolution ?? "—");
+  if (!hasVideo(format))
+    return hasAudio(format) ? "Audio" : (format.resolution ?? "—");
   const height = resolutionHeight(format.resolution);
   return height > 0 ? `${height}p` : (format.resolution ?? "—");
 }
 
 export function dimensions(format: ProbeFormat): string | null {
-  return hasVideo(format) && format.resolution?.includes("x") ? format.resolution : null;
+  return hasVideo(format) && format.resolution?.includes("x")
+    ? format.resolution
+    : null;
 }
 
 export function isCompatible(format: ProbeFormat): boolean {
   const video = videoCodecLabel(format);
   const audio = audioCodecLabel(format);
-  return format.ext === "mp4" && video === "H264" && (audio === null || audio === "AAC");
+  return (
+    format.ext === "mp4" &&
+    video === "H264" &&
+    (audio === null || audio === "AAC")
+  );
 }
 
 export function preferFormat(a: ProbeFormat, b: ProbeFormat): boolean {
   const aCombined = hasVideo(a) && hasAudio(a);
   const bCombined = hasVideo(b) && hasAudio(b);
   if (aCombined !== bCombined) return aCombined;
-  return (a.tbr ?? a.abr ?? bestSize(a) ?? 0) > (b.tbr ?? b.abr ?? bestSize(b) ?? 0);
+  return (
+    (a.tbr ?? a.abr ?? bestSize(a) ?? 0) > (b.tbr ?? b.abr ?? bestSize(b) ?? 0)
+  );
 }
 
 export function summarizeUrl(value: string): string {
   try {
     const parsed = new URL(value);
-    const parts = decodeURIComponent(parsed.pathname).replace(/\/+$/, "").split("/").filter(Boolean);
+    const parts = decodeURIComponent(parsed.pathname)
+      .replace(/\/+$/, "")
+      .split("/")
+      .filter(Boolean);
     let path = parts.at(-1) ?? null;
-    if (path && ["watch", "play", "video", "embed"].includes(path.toLowerCase())) path = parts.at(-2) ?? path;
-    return path && path.length <= 90 ? path.replace(/[-_]+/g, " ") : parsed.hostname;
+    if (
+      path &&
+      ["watch", "play", "video", "embed"].includes(path.toLowerCase())
+    )
+      path = parts.at(-2) ?? path;
+    return path && path.length <= 90
+      ? path.replace(/[-_]+/g, " ")
+      : parsed.hostname;
   } catch {
     return value;
   }

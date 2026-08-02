@@ -35,7 +35,11 @@ export function asLimitedOptionalString(
 
 export function asId(value: unknown): string {
   const id = asString(value, "id").trim();
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      id,
+    )
+  ) {
     throw new Error("id is not a valid job id");
   }
   return id;
@@ -49,7 +53,11 @@ export function asBrowser(value: unknown): CookieBrowser | null {
   return browser;
 }
 
-export function asPositiveInt(value: unknown, name: string, max: number): number {
+export function asPositiveInt(
+  value: unknown,
+  name: string,
+  max: number,
+): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new Error(`${name} must be a number`);
   }
@@ -78,7 +86,8 @@ export function asNonNegativeInt(
 export function asPath(value: unknown, name: string): string {
   const parsed = asString(value, name).trim();
   if (!parsed) throw new Error(`${name} is required`);
-  if (!path.isAbsolute(parsed)) throw new Error(`${name} must be an absolute path`);
+  if (!path.isAbsolute(parsed))
+    throw new Error(`${name} must be an absolute path`);
   return parsed;
 }
 
@@ -108,7 +117,10 @@ export function asUrl(value: unknown): string {
   return asHttpUrl(value, "url");
 }
 
-export function asRecord(value: unknown, name: string): Record<string, unknown> {
+export function asRecord(
+  value: unknown,
+  name: string,
+): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${name} must be an object`);
   }
@@ -126,5 +138,5 @@ export function rejectUnknownFields(
 }
 
 export function hasOwn(value: Record<string, unknown>, key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(value, key);
+  return Object.hasOwn(value, key);
 }

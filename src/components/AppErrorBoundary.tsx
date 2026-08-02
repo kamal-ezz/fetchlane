@@ -20,7 +20,10 @@ const initialState: AppErrorBoundaryState = {
   copyStatus: "idle",
 };
 
-const COPY_STATUS_MESSAGES: Record<AppErrorBoundaryState["copyStatus"], string> = {
+const COPY_STATUS_MESSAGES: Record<
+  AppErrorBoundaryState["copyStatus"],
+  string
+> = {
   idle: "",
   copying: "Copying diagnostics…",
   copied: "Diagnostics copied.",
@@ -110,10 +113,7 @@ export default class AppErrorBoundary extends Component<
           role="alert"
           aria-atomic="true"
         >
-          <div
-            className="inline-flex items-center gap-2 text-compact font-extrabold tracking-[0.04em] text-muted"
-            aria-label="Fetchlane"
-          >
+          <div className="inline-flex items-center gap-2 text-compact font-extrabold tracking-[0.04em] text-muted">
             <span
               className="inline-grid size-[1.65rem] place-items-center rounded-[0.45rem] bg-[color-mix(in_srgb,var(--accent)_15%,var(--panel))] text-micro font-extrabold tracking-[0.02em] text-accent"
               aria-hidden="true"

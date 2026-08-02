@@ -263,7 +263,7 @@ export class Manager {
 
   resume(id: string): void {
     const job = this.jobs.get(id);
-    if (!job || job.state !== "paused") return;
+    if (job?.state !== "paused") return;
     job.finishedAt = null;
     job.error = null;
     job.progress.speedBps = null;
@@ -366,7 +366,12 @@ export class Manager {
 
   private async prepareJobRun(id: string): Promise<JobRunPreparation | null> {
     const job = this.jobs.get(id);
-    if (!job || job.state === "cancelled" || job.state === "pausing" || job.state === "paused") {
+    if (
+      !job ||
+      job.state === "cancelled" ||
+      job.state === "pausing" ||
+      job.state === "paused"
+    ) {
       return null;
     }
 
@@ -433,7 +438,11 @@ export class Manager {
         const job = this.jobs.get(id);
         const retryReason =
           attempt < retryLimit
-            ? retryableFailureReason(exitCode, lastStderrLine, job?.logTail ?? [])
+            ? retryableFailureReason(
+                exitCode,
+                lastStderrLine,
+                job?.logTail ?? [],
+              )
             : null;
         if (!retryReason) {
           state = "failed";

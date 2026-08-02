@@ -60,9 +60,12 @@ export async function assertSafeProbeUrl(
     } catch {
       throw new Error("The URL hostname could not be resolved.");
     }
-    if (!addresses.length) throw new Error("The URL hostname could not be resolved.");
+    if (!addresses.length)
+      throw new Error("The URL hostname could not be resolved.");
     if (addresses.some(({ address }) => !isPublicIpAddress(address))) {
-      throw new Error("The URL resolves to a local or private network address.");
+      throw new Error(
+        "The URL resolves to a local or private network address.",
+      );
     }
   }
   return parsed.toString();

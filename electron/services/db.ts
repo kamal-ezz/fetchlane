@@ -67,16 +67,16 @@ export class JobsDb {
   }
 
   private hasColumn(table: string, col: string): boolean {
-    const rows = this.db
-      .prepare(`PRAGMA table_info(${table})`)
-      .all() as { name: string }[];
+    const rows = this.db.prepare(`PRAGMA table_info(${table})`).all() as {
+      name: string;
+    }[];
     return rows.some((r) => r.name === col);
   }
 
   kvGet<T = unknown>(key: string): T | null {
-    const row = this.db.prepare("SELECT value FROM kv WHERE key = ?").get(key) as
-      | { value: string }
-      | undefined;
+    const row = this.db
+      .prepare("SELECT value FROM kv WHERE key = ?")
+      .get(key) as { value: string } | undefined;
     if (!row) return null;
     try {
       return JSON.parse(row.value) as T;
@@ -226,11 +226,12 @@ export class JobsDb {
         outputFile: r.output_file,
         queuePosition: restored.error ? null : r.queue_position,
         createdAt: r.created_at,
-        finishedAt: restored.error ? (r.finished_at ?? r.created_at) : r.finished_at,
+        finishedAt: restored.error
+          ? (r.finished_at ?? r.created_at)
+          : r.finished_at,
       } satisfies Job;
     });
   }
-
 
   close(): void {
     this.db.close();

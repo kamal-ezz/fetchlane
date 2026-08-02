@@ -1,4 +1,9 @@
-import { isTerminal, TERMINAL_JOB_STATES, type Job, type JobState } from "@/lib/types";
+import {
+  isTerminal,
+  TERMINAL_JOB_STATES,
+  type Job,
+  type JobState,
+} from "@/lib/types";
 import type { AppView } from "@/app/PrimaryNavigation";
 
 export type QueueFilter = "all" | "running" | "queued" | "paused";
@@ -22,7 +27,8 @@ export interface JobCounts {
 
 export function orderJobs(jobMap: ReadonlyMap<string, Job>): Job[] {
   return [...jobMap.values()].sort((a, b) => {
-    const stateOrder = STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state);
+    const stateOrder =
+      STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state);
     if (stateOrder !== 0) return stateOrder;
     if (a.state === "queued" && b.state === "queued") {
       return queuePosition(a) - queuePosition(b);
@@ -72,7 +78,10 @@ export function filterJobs({
   });
 }
 
-export function countJobs(active: readonly Job[], history: readonly Job[]): JobCounts {
+export function countJobs(
+  active: readonly Job[],
+  history: readonly Job[],
+): JobCounts {
   const counts: JobCounts = {
     active: active.length,
     running: 0,
@@ -91,7 +100,8 @@ export function countJobs(active: readonly Job[], history: readonly Job[]): JobC
     if (job.state === "running" || job.state === "queued") counts.pausable++;
     if (job.state !== "paused") continue;
     counts.paused++;
-    if (job.error?.startsWith("Interrupted before completion")) counts.recovered++;
+    if (job.error?.startsWith("Interrupted before completion"))
+      counts.recovered++;
   }
   for (const job of history) {
     if (job.state === "completed") counts.completed++;

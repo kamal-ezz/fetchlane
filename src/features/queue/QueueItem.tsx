@@ -32,7 +32,9 @@ export function QueueItem({
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const progress = useLiveJobProgress(job);
-  const timestampLabel = jobTimeFormatter.format(job.finishedAt ?? job.createdAt);
+  const timestampLabel = jobTimeFormatter.format(
+    job.finishedAt ?? job.createdAt,
+  );
   const recovered =
     job.state === "paused" &&
     job.error?.startsWith("Interrupted before completion");

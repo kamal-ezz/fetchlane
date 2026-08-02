@@ -15,7 +15,9 @@ describe("classifyYtdlpError", () => {
   });
 
   it("suggests browser cookies for authentication failures", () => {
-    const result = classify("Sign in to confirm your age. Use --cookies-from-browser");
+    const result = classify(
+      "Sign in to confirm your age. Use --cookies-from-browser",
+    );
     expect(result.capability.kind).toBe("auth");
     expect(result.capability.reason).toContain("Cookies from browser");
   });
@@ -39,7 +41,9 @@ describe("classifyYtdlpError", () => {
   });
 
   it("reports removed media separately from unsupported sites", () => {
-    const result = classify("ERROR: Video unavailable. This video has been removed");
+    const result = classify(
+      "ERROR: Video unavailable. This video has been removed",
+    );
     expect(result.capability.kind).toBe("unsupported");
     expect(result.message).toContain("removed");
   });

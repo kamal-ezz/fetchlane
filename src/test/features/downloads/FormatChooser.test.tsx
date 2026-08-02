@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import FormatChooser from "@/features/downloads/FormatChooser";
 import type { ProbeFormat } from "@/lib/types";
 
-function format(patch: Partial<ProbeFormat> & { formatId: string }): ProbeFormat {
+function format(
+  patch: Partial<ProbeFormat> & { formatId: string },
+): ProbeFormat {
   return {
     ext: "mp4",
     resolution: "1920x1080",
@@ -25,7 +27,9 @@ const formats = [
   format({ formatId: "248", ext: "webm", vcodec: "vp9" }),
 ];
 
-function renderChooser(overrides: Partial<Parameters<typeof FormatChooser>[0]> = {}) {
+function renderChooser(
+  overrides: Partial<Parameters<typeof FormatChooser>[0]> = {},
+) {
   const props = {
     formats,
     activeFormat: "137",
@@ -81,7 +85,9 @@ describe("FormatChooser", () => {
     renderChooser({ busy: true });
 
     expect(
-      screen.getByRole("button", { name: "Checking output…" }).hasAttribute("disabled"),
+      screen
+        .getByRole("button", { name: "Checking output…" })
+        .hasAttribute("disabled"),
     ).toBe(true);
   });
 });

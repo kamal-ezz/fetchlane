@@ -18,7 +18,11 @@ describe("createLineReader", () => {
 
   it("keeps multi-byte characters intact when split across chunks", () => {
     const encoded = Buffer.from("Café 日本語\n", "utf8");
-    const chunks = [encoded.subarray(0, 4), encoded.subarray(4, 9), encoded.subarray(9)];
+    const chunks = [
+      encoded.subarray(0, 4),
+      encoded.subarray(4, 9),
+      encoded.subarray(9),
+    ];
 
     expect(collect(chunks)).toEqual(["Café 日本語"]);
   });

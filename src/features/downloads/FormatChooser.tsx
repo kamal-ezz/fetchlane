@@ -224,7 +224,9 @@ function FormatOption({
       <span className="flex min-w-0 flex-wrap items-baseline gap-[0.35rem] max-sm:[grid-area:type]">
         <span className="text-compact font-semibold">{type.container}</span>
         {type.codecs && (
-          <span className="truncate text-compact text-muted">• {type.codecs}</span>
+          <span className="truncate text-compact text-muted">
+            • {type.codecs}
+          </span>
         )}
         {recommended && (
           <Badge

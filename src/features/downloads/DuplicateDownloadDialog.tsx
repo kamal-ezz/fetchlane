@@ -2,7 +2,14 @@ import {
   resolveDuplicateConfirmation,
   useDuplicateDownloadPrompt,
 } from "@/lib/duplicate-download";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
 export default function DuplicateDownloadDialog() {
@@ -23,7 +30,9 @@ export default function DuplicateDownloadDialog() {
         className="max-w-md"
       >
         <DialogHeader>
-          <DialogTitle id="duplicate-download-title">Download a copy?</DialogTitle>
+          <DialogTitle id="duplicate-download-title">
+            Download a copy?
+          </DialogTitle>
           <DialogDescription id="duplicate-download-description">
             This source, format, and destination folder already match an
             existing download. A new file will be named with
@@ -31,10 +40,17 @@ export default function DuplicateDownloadDialog() {
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="mt-6">
-          <Button type="button" variant="outline" onClick={() => resolveDuplicateConfirmation(false)}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => resolveDuplicateConfirmation(false)}
+          >
             Cancel
           </Button>
-          <Button type="button" onClick={() => resolveDuplicateConfirmation(true)}>
+          <Button
+            type="button"
+            onClick={() => resolveDuplicateConfirmation(true)}
+          >
             Download copy
           </Button>
         </DialogFooter>

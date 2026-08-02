@@ -30,7 +30,11 @@ export default function AppHeader({
       ) : (
         <div className="flex min-w-0 items-center gap-2 px-4 text-lead font-bold">
           <span className="inline-flex size-5 shrink-0" aria-hidden="true">
-            <img className="block size-full rounded-[5px]" src={logoUrl} alt="" />
+            <img
+              className="block size-full rounded-[5px]"
+              src={logoUrl}
+              alt=""
+            />
           </span>
           <span>Fetchlane</span>
         </div>

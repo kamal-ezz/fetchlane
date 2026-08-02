@@ -20,14 +20,21 @@ export default function DownloadView({
   return (
     <>
       <UrlBar onProbe={setProbe} onBatchImport={onOpenBatchImport} />
-      {probe && <ProbeView key={probe.requestedUrl} probe={probe} onClear={() => setProbe(null)} />}
+      {probe && (
+        <ProbeView
+          key={probe.requestedUrl}
+          probe={probe}
+          onClear={() => setProbe(null)}
+        />
+      )}
       {activeDownloadCount > 0 && (
         <Button
           variant="accent"
           className="mt-4 px-[0.9rem] py-2 text-compact"
           onClick={onShowQueue}
         >
-          {activeDownloadCount} active download{activeDownloadCount === 1 ? "" : "s"} — view queue →
+          {activeDownloadCount} active download
+          {activeDownloadCount === 1 ? "" : "s"} — view queue →
         </Button>
       )}
     </>

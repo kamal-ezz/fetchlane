@@ -96,7 +96,9 @@ function PlaylistChoiceFields({
         className="col-span-2 min-h-[34px] w-full min-w-0 rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit max-sm:col-span-full"
         value={choice.customFormat}
         placeholder="yt-dlp format, e.g. bv*[height<=720]+ba/b"
-        onInput={(event) => onChange({ customFormat: event.currentTarget.value })}
+        onInput={(event) =>
+          onChange({ customFormat: event.currentTarget.value })
+        }
       />
     );
   }
@@ -147,7 +149,8 @@ export default function PlaylistPanel({
   function setBulkType(type: PlaylistType) {
     setBulkTypeState(type);
     if (isAudioPlaylistType(type)) setBulkQuality("audio");
-    else setBulkQuality((previous) => (previous === "audio" ? "1080" : previous));
+    else
+      setBulkQuality((previous) => (previous === "audio" ? "1080" : previous));
   }
 
   function queueSelected() {
@@ -225,7 +228,9 @@ export default function PlaylistPanel({
               options={qualityOptionsForType(bulkType)}
               disabled={isAudioPlaylistType(bulkType)}
               onValueChange={(quality) =>
-                setBulkQuality(isAudioPlaylistType(bulkType) ? "audio" : quality)
+                setBulkQuality(
+                  isAudioPlaylistType(bulkType) ? "audio" : quality,
+                )
               }
             />
           </Label>
@@ -330,6 +335,7 @@ export default function PlaylistPanel({
 
       <div
         className="mt-3 max-h-[min(46vh,520px)] overflow-auto rounded-lg border border-border bg-input [scrollbar-gutter:stable]"
+        role="group"
         aria-label="Playlist items"
       >
         {playlist.entries.map((entry, index) => {
@@ -340,6 +346,7 @@ export default function PlaylistPanel({
                 "grid grid-cols-[48px_minmax(0,1fr)] gap-x-3 gap-y-2 border-b border-border px-3 py-[0.65rem] last:border-b-0 [grid-template-areas:'check_main''thumb_main'] has-[.playlist-thumb]:grid-cols-[48px_84px_minmax(0,1fr)] has-[.playlist-thumb]:[grid-template-areas:'check_thumb_main'] max-sm:!grid-cols-[42px_minmax(0,1fr)] max-sm:![grid-template-areas:'check_main']",
                 !choice.selected && "opacity-55",
               )}
+              // biome-ignore lint/suspicious/noArrayIndexKey: playlist position is the item identity
               key={entry.url + index}
             >
               <Label className="flex min-h-[34px] items-center gap-[0.45rem] text-compact tabular-nums text-muted [grid-area:check]">
@@ -359,7 +366,10 @@ export default function PlaylistPanel({
                 />
               )}
               <div className="min-w-0 [grid-area:main]">
-                <div className="truncate leading-[1.35] font-semibold" dir="auto">
+                <div
+                  className="truncate leading-[1.35] font-semibold"
+                  dir="auto"
+                >
                   {entry.title ?? summarizeUrl(entry.url)}
                 </div>
                 <div className="mt-[0.2rem] flex flex-wrap gap-2 text-compact text-muted">

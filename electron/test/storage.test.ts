@@ -10,14 +10,16 @@ const temporaryDirectories: string[] = [];
 
 afterEach(async () => {
   await Promise.all(
-    temporaryDirectories.splice(0).map((directory) =>
-      fs.rm(directory, { recursive: true, force: true }),
-    ),
+    temporaryDirectories
+      .splice(0)
+      .map((directory) => fs.rm(directory, { recursive: true, force: true })),
   );
 });
 
 async function temporaryDirectory(): Promise<string> {
-  const directory = await fs.mkdtemp(path.join("/tmp", "fetchlane-storage-test-"));
+  const directory = await fs.mkdtemp(
+    path.join("/tmp", "fetchlane-storage-test-"),
+  );
   temporaryDirectories.push(directory);
   return directory;
 }

@@ -37,7 +37,10 @@ const IPV6_BLOCKS: readonly [bigint, number][] = [
 ];
 
 export function normalizedHostname(hostname: string): string {
-  return hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+  return hostname
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.$/, "")
+    .toLowerCase();
 }
 
 export function ipv4Number(address: string): number | null {
@@ -67,10 +70,16 @@ export function ipv6Number(address: string): bigint | null {
   const missing = 8 - left.length - right.length;
   if ((halves.length === 1 && missing !== 0) || missing < 0) return null;
   const groups = [...left, ...Array(missing).fill("0"), ...right];
-  if (groups.length !== 8 || groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) {
+  if (
+    groups.length !== 8 ||
+    groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))
+  ) {
     return null;
   }
-  return groups.reduce((value, group) => (value << 16n) + BigInt(`0x${group}`), 0n);
+  return groups.reduce(
+    (value, group) => (value << 16n) + BigInt(`0x${group}`),
+    0n,
+  );
 }
 
 export function ipFamily(address: string): 0 | 4 | 6 {
@@ -78,12 +87,20 @@ export function ipFamily(address: string): 0 | 4 | 6 {
   return ipv6Number(address) === null ? 0 : 6;
 }
 
-function matchesIpv4Block(value: number, network: number, prefix: number): boolean {
+function matchesIpv4Block(
+  value: number,
+  network: number,
+  prefix: number,
+): boolean {
   const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
   return (value & mask) >>> 0 === (network & mask) >>> 0;
 }
 
-function matchesIpv6Block(value: bigint, network: bigint, prefix: number): boolean {
+function matchesIpv6Block(
+  value: bigint,
+  network: bigint,
+  prefix: number,
+): boolean {
   const shift = BigInt(128 - prefix);
   return value >> shift === network >> shift;
 }
@@ -92,8 +109,11 @@ export function isPublicIpAddress(address: string): boolean {
   const family = ipFamily(address);
   if (family === 4) {
     const value = ipv4Number(address);
-    return value !== null && !IPV4_BLOCKS.some(([network, prefix]) =>
-      matchesIpv4Block(value, network, prefix),
+    return (
+      value !== null &&
+      !IPV4_BLOCKS.some(([network, prefix]) =>
+        matchesIpv4Block(value, network, prefix),
+      )
     );
   }
   if (family === 6) {

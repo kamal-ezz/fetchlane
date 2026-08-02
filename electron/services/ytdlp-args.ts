@@ -19,7 +19,7 @@ export function buildDownloadArgs(
   ];
   if (spec.format) args.push("-f", spec.format);
   if (spec.outputTemplate) args.push("-o", spec.outputTemplate);
-  if (spec.playlistItems && spec.playlistItems.trim()) {
+  if (spec.playlistItems?.trim()) {
     args.push("--playlist-items", spec.playlistItems.trim());
   }
   args.push(...cookiesArgs);

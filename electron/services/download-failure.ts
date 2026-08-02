@@ -51,15 +51,21 @@ export function classifyDownloadFailure(
   }
   if (
     /\b(?:not available|blocked)\b.*\b(?:country|region)\b/.test(text) ||
-    /\b(?:country|region)\b.*\b(?:restriction|restricted|blocked|unavailable)\b/.test(text) ||
+    /\b(?:country|region)\b.*\b(?:restriction|restricted|blocked|unavailable)\b/.test(
+      text,
+    ) ||
     /\bgeo(?:graphical)?(?: restriction|blocked|block)\b/.test(text)
   ) {
     return "This video is restricted in your region. Try a permitted region or another video.";
   }
   if (
     /\b(?:private|deleted|removed|terminated)\b/.test(text) ||
-    /\b(?:video|content|page)\b.*\b(?:unavailable|does not exist|no longer available)\b/.test(text) ||
-    /\b(?:unavailable|does not exist|no longer available)\b.*\b(?:video|content|page)\b/.test(text)
+    /\b(?:video|content|page)\b.*\b(?:unavailable|does not exist|no longer available)\b/.test(
+      text,
+    ) ||
+    /\b(?:unavailable|does not exist|no longer available)\b.*\b(?:video|content|page)\b/.test(
+      text,
+    )
   ) {
     return "This video is private, unavailable, or deleted. Verify the URL and access permissions.";
   }
@@ -77,9 +83,15 @@ export function classifyDownloadFailure(
     return "There is not enough disk space to save this download. Free space and try again.";
   }
   if (
-    /\b(?:permission denied|read-only file system|file name too long|no such file or directory)\b/.test(text) ||
-    /\b(?:cannot|could not|failed|unable)\s+(?:to\s+)?(?:open|write|save)\b.*\b(?:file|path|directory|destination|output)\b/.test(text) ||
-    /\b(?:file|path|directory|destination|output)\b.*\b(?:cannot|could not|failed|unable)\s+(?:to\s+)?(?:open|write|save)\b/.test(text)
+    /\b(?:permission denied|read-only file system|file name too long|no such file or directory)\b/.test(
+      text,
+    ) ||
+    /\b(?:cannot|could not|failed|unable)\s+(?:to\s+)?(?:open|write|save)\b.*\b(?:file|path|directory|destination|output)\b/.test(
+      text,
+    ) ||
+    /\b(?:file|path|directory|destination|output)\b.*\b(?:cannot|could not|failed|unable)\s+(?:to\s+)?(?:open|write|save)\b/.test(
+      text,
+    )
   ) {
     return "Cannot save the download. Check that the destination exists and is writable, then try again.";
   }
@@ -87,7 +99,9 @@ export function classifyDownloadFailure(
     return "A temporary network problem interrupted the download. Check your connection and try again.";
   }
   if (
-    /\b(?:unsupported url|no suitable extractor|not a valid url|extractor.*(?:not found|unsupported))\b/.test(text) ||
+    /\b(?:unsupported url|no suitable extractor|not a valid url|extractor.*(?:not found|unsupported))\b/.test(
+      text,
+    ) ||
     /\b(?:requested|selected) format\b.*\bnot available\b/.test(text) ||
     /\bno (?:video|audio) formats? found\b/.test(text) ||
     /\bformat\b.*\bnot available\b/.test(text)
@@ -148,6 +162,6 @@ function conciseFailureFallback(line: string | null): string {
 
 function stripAnsiAndControlChars(text: string): string {
   return text
-    .replace(/\u001b\[[0-?]*[ -\/]*[@-~]/g, "")
+    .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, "")
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ");
 }

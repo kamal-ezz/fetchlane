@@ -26,7 +26,11 @@ export default function PrimaryNavigation({
         aria-label="Primary views"
       >
         <TabsList className="flex flex-wrap">
-          <NavigationTab value="download" icon={Download} active={view === "download"}>
+          <NavigationTab
+            value="download"
+            icon={Download}
+            active={view === "download"}
+          >
             Download
           </NavigationTab>
           <NavigationTab value="queue" icon={List} active={view === "queue"}>
@@ -37,7 +41,11 @@ export default function PrimaryNavigation({
               </Badge>
             )}
           </NavigationTab>
-          <NavigationTab value="history" icon={History} active={view === "history"}>
+          <NavigationTab
+            value="history"
+            icon={History}
+            active={view === "history"}
+          >
             History
             {historyCount > 0 && (
               <Badge className="min-w-[18px] text-micro" variant="secondary">

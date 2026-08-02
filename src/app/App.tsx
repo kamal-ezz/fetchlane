@@ -20,7 +20,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { api } from "@/lib/api";
-import { clearTerminalHistory, historyRevision, jobs } from "@/stores/jobs";
+import { clearTerminalHistory, historyJobs, jobs } from "@/stores/jobs";
 import { useStore } from "@/stores/store";
 import { errorMessage } from "@/lib/errors";
 import type { Job } from "@/lib/types";
@@ -37,7 +37,6 @@ import {
   countJobs,
   filterJobs,
   historyDayKey,
-  historyJobs as selectHistoryJobs,
   orderJobs,
   queuedJobIds,
   type HistoryFilter,
@@ -80,7 +79,7 @@ function EmptyWorkspace({
 
 export default function App() {
   const jobMap = useStore(jobs);
-  const historyGeneration = useStore(historyRevision);
+  const history = useStore(historyJobs);
   const { isMaximized, platform, startupError } = useDesktopWindow();
   const [showSettings, setShowSettings] = useState(false);
   const [showBatchImport, setShowBatchImport] = useState(false);
@@ -92,7 +91,9 @@ export default function App() {
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
   const [view, setViewState] = useState<AppView>(() => {
     const storedView = localStorage.getItem(VIEW_KEY);
-    return storedView === "download" || storedView === "queue" || storedView === "history"
+    return storedView === "download" ||
+      storedView === "queue" ||
+      storedView === "history"
       ? storedView
       : "download";
   });
@@ -105,25 +106,21 @@ export default function App() {
 
   const ordered = useMemo(() => orderJobs(jobMap), [jobMap]);
   const activeJobs = useMemo(() => selectActiveJobs(ordered), [ordered]);
-  const historyJobs = useMemo(
-    () => selectHistoryJobs(jobs.getSnapshot()),
-    [historyGeneration],
-  );
   const filtered = useMemo(
     () =>
       filterJobs({
         view,
         active: activeJobs,
-        history: historyJobs,
+        history: history,
         queueFilter,
         historyFilter,
         query: queueQuery,
       }),
-    [activeJobs, historyFilter, historyJobs, queueFilter, queueQuery, view],
+    [activeJobs, historyFilter, history, queueFilter, queueQuery, view],
   );
   const counts = useMemo(
-    () => countJobs(activeJobs, historyJobs),
-    [activeJobs, historyJobs],
+    () => countJobs(activeJobs, history),
+    [activeJobs, history],
   );
   const queuedIds = useMemo(() => queuedJobIds(activeJobs), [activeJobs]);
   const reorder = useQueueReorder(queuedIds, jobMap, setQueueActionError);
@@ -218,7 +215,7 @@ export default function App() {
                 onClearHistory={() => setConfirmClearHistory(true)}
               />
             )}
-            {(view === "queue" ? activeJobs.length : historyJobs.length) > 0 && (
+            {(view === "queue" ? activeJobs.length : history.length) > 0 && (
               <WorkspaceSearch
                 value={queueQuery}
                 isHistory={view === "history"}
@@ -242,7 +239,12 @@ export default function App() {
               </Alert>
             )}
             {view === "queue" && counts.recovered > 0 && (
-              <Alert variant="warn" layout="split" role="status" className="my-3">
+              <Alert
+                variant="warn"
+                layout="split"
+                role="status"
+                className="my-3"
+              >
                 <div className="grid min-w-0 gap-[0.2rem]">
                   <AlertTitle>
                     {counts.recovered} interrupted download
@@ -267,7 +269,7 @@ export default function App() {
               <div className="px-4 py-12 text-center text-muted">
                 <EmptyWorkspace
                   view={view}
-                  hasHistory={historyJobs.length > 0}
+                  hasHistory={history.length > 0}
                   hasActive={activeJobs.length > 0}
                   onShowDownload={() => setView("download")}
                 />
@@ -289,7 +291,8 @@ export default function App() {
                     dayLabel={
                       view === "history" &&
                       (firstOnPage ||
-                        historyDayKey(filtered[index - 1]) !== historyDayKey(job))
+                        historyDayKey(filtered[index - 1]) !==
+                          historyDayKey(job))
                     }
                     onDownloadAgain={
                       view === "history" ? setOptionsJob : undefined

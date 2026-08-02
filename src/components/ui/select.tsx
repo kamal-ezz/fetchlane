@@ -1,4 +1,4 @@
-import * as React from "react";
+import type * as React from "react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cn } from "@/lib/cn";
 import { ChevronDown } from "lucide-react";
@@ -10,9 +10,10 @@ function Select<Value, Multiple extends boolean | undefined = false>(
   return <SelectPrimitive.Root data-slot="select" {...props} />;
 }
 
-function SelectValue(
-  { className, ...props }: React.ComponentProps<typeof SelectPrimitive.Value>,
-) {
+function SelectValue({
+  className,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Value>) {
   return (
     <SelectPrimitive.Value
       data-slot="select-value"
@@ -100,10 +101,4 @@ function SelectItem({
   );
 }
 
-export {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-};
+export { Select, SelectContent, SelectItem, SelectTrigger, SelectValue };

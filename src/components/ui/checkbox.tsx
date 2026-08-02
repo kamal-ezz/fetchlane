@@ -1,4 +1,4 @@
-import * as React from "react";
+import type * as React from "react";
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
 import { cn } from "@/lib/cn";
 
@@ -17,7 +17,10 @@ function Checkbox({
       )}
       {...props}
     >
-      <CheckboxPrimitive.Indicator data-slot="checkbox-indicator" className="text-micro leading-none">
+      <CheckboxPrimitive.Indicator
+        data-slot="checkbox-indicator"
+        className="text-micro leading-none"
+      >
         ✓
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>

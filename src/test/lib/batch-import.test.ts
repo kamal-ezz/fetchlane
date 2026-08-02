@@ -31,7 +31,8 @@ describe("analyzeBatchUrls", () => {
   });
 
   it("creates concise titles from host and path", () => {
-    expect(analyzeBatchUrls("https://media.example/videos/42?q=ignored").valid[0])
-      .toMatchObject({ summary: "media.example/videos/42" });
+    expect(
+      analyzeBatchUrls("https://media.example/videos/42?q=ignored").valid[0],
+    ).toMatchObject({ summary: "media.example/videos/42" });
   });
 });

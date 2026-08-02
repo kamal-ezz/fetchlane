@@ -77,6 +77,8 @@ describe("useLiveJobProgress", () => {
   });
 
   it("does not report a zero-byte download as complete", () => {
-    expect(live("running", { downloadedBytes: 0, totalBytes: 0 }).percent).toBeNull();
+    expect(
+      live("running", { downloadedBytes: 0, totalBytes: 0 }).percent,
+    ).toBeNull();
   });
 });

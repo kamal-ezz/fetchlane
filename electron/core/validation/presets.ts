@@ -45,7 +45,8 @@ const POSTPROCESSING_KEYS = new Set([
 
 export function validatePresets(value: unknown): Preset[] {
   if (!Array.isArray(value)) throw new Error("presets must be an array");
-  if (value.length > 100) throw new Error("presets cannot contain more than 100 items");
+  if (value.length > 100)
+    throw new Error("presets cannot contain more than 100 items");
   const ids = new Set<string>();
   return value.map((preset, index) => {
     const validated = validatePreset(preset, index);
@@ -97,11 +98,16 @@ function validateSubtitles(value: unknown, name: string): SubtitleConfig {
   };
 }
 
-function validateSponsorBlock(value: unknown, name: string): SponsorBlockConfig {
+function validateSponsorBlock(
+  value: unknown,
+  name: string,
+): SponsorBlockConfig {
   const config = asRecord(value, name);
   rejectUnknownFields(config, name, SPONSORBLOCK_KEYS);
   if (!Array.isArray(config.categories) || config.categories.length > 8) {
-    throw new Error(`${name}.categories must be an array of supported categories`);
+    throw new Error(
+      `${name}.categories must be an array of supported categories`,
+    );
   }
   const categories = config.categories.map((category, index) =>
     enumValue<SponsorBlockCategory>(
@@ -128,9 +134,15 @@ function validatePostprocessing(
   rejectUnknownFields(config, name, POSTPROCESSING_KEYS);
   return {
     embedMetadata: booleanValue(config.embedMetadata, `${name}.embedMetadata`),
-    embedThumbnail: booleanValue(config.embedThumbnail, `${name}.embedThumbnail`),
+    embedThumbnail: booleanValue(
+      config.embedThumbnail,
+      `${name}.embedThumbnail`,
+    ),
     embedChapters: booleanValue(config.embedChapters, `${name}.embedChapters`),
-    writeThumbnail: booleanValue(config.writeThumbnail, `${name}.writeThumbnail`),
+    writeThumbnail: booleanValue(
+      config.writeThumbnail,
+      `${name}.writeThumbnail`,
+    ),
     writeInfoJson: booleanValue(config.writeInfoJson, `${name}.writeInfoJson`),
     splitChapters: booleanValue(config.splitChapters, `${name}.splitChapters`),
     recodeVideo:
@@ -149,7 +161,10 @@ function enumValue<T extends string>(
   name: string,
   allowed: readonly T[],
 ): T {
-  if (typeof value !== "string" || !(allowed as readonly string[]).includes(value)) {
+  if (
+    typeof value !== "string" ||
+    !(allowed as readonly string[]).includes(value)
+  ) {
     throw new Error(`${name} is not supported`);
   }
   return value as T;

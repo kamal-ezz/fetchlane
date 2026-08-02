@@ -30,7 +30,8 @@ describe("playlist options", () => {
         [],
       ),
     ).toMatchObject({
-      format: "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/best[height<=720]/best",
+      format:
+        "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/best[height<=720]/best",
       extraArgs: ["--merge-output-format", "mp4"],
     });
   });

@@ -43,7 +43,10 @@ declare global {
       settingsSave: (value: unknown) => Promise<unknown>;
       presetsLoad: () => Promise<unknown>;
       presetsSave: (value: unknown) => Promise<unknown>;
-      preferencesSave: (settings: unknown, presets: unknown) => Promise<unknown>;
+      preferencesSave: (
+        settings: unknown,
+        presets: unknown,
+      ) => Promise<unknown>;
       windowMinimize: () => Promise<unknown>;
       windowToggleMaximize: () => Promise<unknown>;
       windowClose: () => Promise<unknown>;
@@ -76,8 +79,7 @@ export const api = {
   pauseAll: () => bridge.pauseAll() as Promise<void>,
   reorderQueue: (ids: string[]) =>
     bridge.reorderQueue(ids) as Promise<string[]>,
-  clearTerminalHistory: () =>
-    bridge.clearTerminalHistory() as Promise<number>,
+  clearTerminalHistory: () => bridge.clearTerminalHistory() as Promise<number>,
   setHistoryRetention: (days: 0 | 7 | 30 | 90 | 180 | 365) =>
     bridge.setHistoryRetention(days) as Promise<number>,
   resume: (id: string) => bridge.resume(id) as Promise<void>,
@@ -92,8 +94,7 @@ export const api = {
     bridge.clipboardWriteText(value) as Promise<void>,
   setDesktopNotifications: (enabled: boolean) =>
     bridge.setDesktopNotifications(enabled) as Promise<void>,
-  setMaxConcurrent: (n: number) =>
-    bridge.setMaxConcurrent(n) as Promise<void>,
+  setMaxConcurrent: (n: number) => bridge.setMaxConcurrent(n) as Promise<void>,
   setNetworkOptions: (opts: {
     rateLimit: string;
     retries: number;
@@ -111,12 +112,10 @@ export const api = {
   preferencesSave: <S, P>(settings: S, presets: P) =>
     bridge.preferencesSave(settings, presets) as Promise<void>,
   windowMinimize: () => bridge.windowMinimize() as Promise<void>,
-  windowToggleMaximize: () =>
-    bridge.windowToggleMaximize() as Promise<boolean>,
+  windowToggleMaximize: () => bridge.windowToggleMaximize() as Promise<boolean>,
   windowClose: () => bridge.windowClose() as Promise<void>,
   windowIsMaximized: () => bridge.windowIsMaximized() as Promise<boolean>,
-  windowPlatform: () =>
-    bridge.windowPlatform() as Promise<NodeJS.Platform>,
+  windowPlatform: () => bridge.windowPlatform() as Promise<NodeJS.Platform>,
 };
 
 export type UnlistenFn = () => void;

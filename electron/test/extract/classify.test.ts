@@ -34,7 +34,9 @@ describe("detectDocumentRestriction", () => {
   it("ignores an ordinary login link in site navigation", () => {
     expect(
       detectDocumentRestriction(
-        page(`<nav><a href="/login">Log in</a><a href="/signup">Sign up</a></nav>`),
+        page(
+          `<nav><a href="/login">Log in</a><a href="/signup">Sign up</a></nav>`,
+        ),
       ),
     ).toBeNull();
   });
@@ -51,7 +53,9 @@ describe("detectDocumentRestriction", () => {
   it("detects a real anti-bot interstitial", () => {
     expect(
       detectDocumentRestriction(
-        page(`<h1>Attention Required!</h1><p>Checking your browser before accessing.</p>`),
+        page(
+          `<h1>Attention Required!</h1><p>Checking your browser before accessing.</p>`,
+        ),
       ),
     ).toBe("blocked");
   });
@@ -59,7 +63,9 @@ describe("detectDocumentRestriction", () => {
   it("detects DRM key systems", () => {
     expect(
       detectDocumentRestriction(
-        page(`<script>navigator.requestMediaKeySystemAccess("com.widevine.alpha")</script>`),
+        page(
+          `<script>navigator.requestMediaKeySystemAccess("com.widevine.alpha")</script>`,
+        ),
       ),
     ).toBe("drm");
   });

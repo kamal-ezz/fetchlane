@@ -8,7 +8,10 @@ export interface ExecutableLookupContext {
   env?: NodeJS.ProcessEnv;
 }
 
-function environmentValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
+function environmentValue(
+  env: NodeJS.ProcessEnv,
+  name: string,
+): string | undefined {
   const key = Object.keys(env).find(
     (candidate) => candidate.toLowerCase() === name.toLowerCase(),
   );
@@ -38,15 +41,17 @@ export function findExecutableOnPath(
   for (const segment of pathValue.split(delimiter)) {
     const directory = segment.trim().replace(/^"|"$/g, "") || ".";
     for (const extension of extensions) {
-      const candidate = path.join(directory, `${command}${extension.toLowerCase()}`);
+      const candidate = path.join(
+        directory,
+        `${command}${extension.toLowerCase()}`,
+      );
       try {
         if (!fs.statSync(candidate).isFile()) continue;
         if (platform !== "win32") {
           fs.accessSync(candidate, fs.constants.X_OK);
         }
         return candidate;
-      } catch (_) {
-      }
+      } catch (_) {}
     }
   }
   return null;
@@ -113,7 +118,9 @@ export function spawnAndCapture(
       remainingBytes -= capturedBytes;
     };
 
-    const finish = (result: Omit<SpawnAndCaptureResult, "stdout" | "stderr" | "truncated">) => {
+    const finish = (
+      result: Omit<SpawnAndCaptureResult, "stdout" | "stderr" | "truncated">,
+    ) => {
       if (settled) return;
       settled = true;
       if (timeoutTimer) clearTimeout(timeoutTimer);
@@ -171,7 +178,12 @@ export function spawnAndCapture(
           terminate(proc, "SIGKILL");
           if (settled) return;
           forceKillWaitTimer = setTimeout(() => {
-            finish({ exitCode: null, signal: null, timedOut: true, error: null });
+            finish({
+              exitCode: null,
+              signal: null,
+              timedOut: true,
+              error: null,
+            });
           }, FORCE_KILL_WAIT_MS);
         }, terminationGraceMs);
       }, timeoutMs);
@@ -182,12 +194,13 @@ export function spawnAndCapture(
 function terminate(proc: ChildProcess, signal: NodeJS.Signals): void {
   try {
     proc.kill(signal);
-  } catch (_) {
-  }
+  } catch (_) {}
 }
 
 function decodeCapturedOutput(chunks: Buffer[]): string {
-  return Buffer.concat(chunks).toString("utf8").replace(/\uFFFD$/, "");
+  return Buffer.concat(chunks)
+    .toString("utf8")
+    .replace(/\uFFFD$/, "");
 }
 
 function normalizedMaxBytes(value: number | undefined): number {

@@ -68,7 +68,9 @@ function FooterStatus({
     );
   }
   if (dirty) {
-    return <span className="mr-auto font-bold text-accent">Unsaved changes</span>;
+    return (
+      <span className="mr-auto font-bold text-accent">Unsaved changes</span>
+    );
   }
   return null;
 }
@@ -175,313 +177,355 @@ export default function SettingsModal({ onClose }: Props) {
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent
-      ref={dialogRef}
-      showCloseButton={false}
-      aria-labelledby="settings-title"
-      className="grid h-[min(92vh,980px)] w-[min(1120px,100%)] max-w-none grid-cols-[270px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-panel shadow-[0_20px_70px_rgb(0_0_0/0.3),0_4px_18px_rgb(0_0_0/0.14)] max-wide:h-[94vh] max-wide:grid-cols-1 max-wide:grid-rows-[auto_minmax(0,1fr)] max-panel:rounded-[18px]"
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
     >
-      <Tabs
-        className="contents"
-        orientation="vertical"
-        value={activeSection}
-        onValueChange={(value) => setActiveSection(value as SettingsSection)}
+      <DialogContent
+        ref={dialogRef}
+        showCloseButton={false}
+        aria-labelledby="settings-title"
+        className="grid h-[min(92vh,980px)] w-[min(1120px,100%)] max-w-none grid-cols-[270px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-panel shadow-[0_20px_70px_rgb(0_0_0/0.3),0_4px_18px_rgb(0_0_0/0.14)] max-wide:h-[94vh] max-wide:grid-cols-1 max-wide:grid-rows-[auto_minmax(0,1fr)] max-panel:rounded-[18px]"
       >
-      <aside className="flex flex-col gap-[1.15rem] border-r border-border bg-[color-mix(in_srgb,var(--panel)_94%,var(--bg))] p-5 max-wide:border-r-0 max-wide:border-b max-wide:pb-4 max-panel:px-4">
-        <div className="grid gap-[0.45rem]">
-          <h2 id="settings-title" className="text-display font-bold">
-            Settings
-          </h2>
-        </div>
-
-        <TabsList
-          className="grid gap-[0.2rem] max-wide:grid-cols-4 max-panel:grid-cols-1"
-          aria-label="Settings sections"
+        <Tabs
+          className="contents"
+          orientation="vertical"
+          value={activeSection}
+          onValueChange={(value) => setActiveSection(value as SettingsSection)}
         >
-          {SECTION_META.map((section) => (
-            <TabsTrigger
-              key={section.id}
-              value={section.id}
-              className="w-full cursor-pointer rounded-lg px-3 py-[0.72rem] text-left font-bold text-inherit transition-colors duration-120 motion-reduce:transition-none hover:bg-accent/12 data-[selected]:bg-accent/12 data-[selected]:text-accent"
+          <aside className="flex flex-col gap-[1.15rem] border-r border-border bg-[color-mix(in_srgb,var(--panel)_94%,var(--bg))] p-5 max-wide:border-r-0 max-wide:border-b max-wide:pb-4 max-panel:px-4">
+            <div className="grid gap-[0.45rem]">
+              <h2 id="settings-title" className="text-display font-bold">
+                Settings
+              </h2>
+            </div>
+
+            <TabsList
+              className="grid gap-[0.2rem] max-wide:grid-cols-4 max-panel:grid-cols-1"
+              aria-label="Settings sections"
             >
-              {section.title}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </aside>
+              {SECTION_META.map((section) => (
+                <TabsTrigger
+                  key={section.id}
+                  value={section.id}
+                  className="w-full cursor-pointer rounded-lg px-3 py-[0.72rem] text-left font-bold text-inherit transition-colors duration-120 motion-reduce:transition-none hover:bg-accent/12 data-[selected]:bg-accent/12 data-[selected]:text-accent"
+                >
+                  {section.title}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </aside>
 
-      <div className="flex min-h-0 flex-col bg-panel">
-        <header className="flex items-center justify-between gap-4 py-[1.05rem] pr-1 pl-[1.3rem] max-panel:pl-4">
-          <div>
-            <h3 className="text-title font-bold">
-              {
-                SECTION_META.find((section) => section.id === activeSection)
-                  ?.title
-              }
-            </h3>
-          </div>
-          <DialogClose
-            className="inline-grid size-10 place-items-center rounded-md text-text hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus-ring"
-            type="button"
-            aria-label="Close settings"
-          >
-            ✕
-          </DialogClose>
-        </header>
+          <div className="flex min-h-0 flex-col bg-panel">
+            <header className="flex items-center justify-between gap-4 py-[1.05rem] pr-1 pl-[1.3rem] max-panel:pl-4">
+              <div>
+                <h3 className="text-title font-bold">
+                  {
+                    SECTION_META.find((section) => section.id === activeSection)
+                      ?.title
+                  }
+                </h3>
+              </div>
+              <DialogClose
+                className="inline-grid size-10 place-items-center rounded-md text-text hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus-ring"
+                type="button"
+                aria-label="Close settings"
+              >
+                ✕
+              </DialogClose>
+            </header>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-[1.2rem] overflow-auto px-[1.3rem] py-[1.1rem] max-panel:px-4">
-          <TabsContent value="general">
-              <section className="grid gap-4">
-                <div className="grid grid-cols-2 gap-[0.9rem] max-panel:grid-cols-1">
-                  <SettingsField className="col-span-full">
-                    <span className="font-semibold">Default output directory</span>
-                    <div className="flex items-center gap-3 max-panel:flex-col max-panel:items-stretch">
-                      <Input
-                        type="text"
-                        value={local.outputDir}
-                        aria-invalid={Boolean(outputDirError || settingsErrors.outputDir)}
-                        aria-describedby={
-                          outputDirError || settingsErrors.outputDir
-                            ? "output-dir-error"
-                            : undefined
-                        }
-                        onChange={(e) =>
-                          {
+            <div className="flex min-h-0 flex-1 flex-col gap-[1.2rem] overflow-auto px-[1.3rem] py-[1.1rem] max-panel:px-4">
+              <TabsContent value="general">
+                <section className="grid gap-4">
+                  <div className="grid grid-cols-2 gap-[0.9rem] max-panel:grid-cols-1">
+                    <SettingsField className="col-span-full">
+                      <span className="font-semibold">
+                        Default output directory
+                      </span>
+                      <div className="flex items-center gap-3 max-panel:flex-col max-panel:items-stretch">
+                        <Input
+                          type="text"
+                          value={local.outputDir}
+                          aria-invalid={Boolean(
+                            outputDirError || settingsErrors.outputDir,
+                          )}
+                          aria-describedby={
+                            outputDirError || settingsErrors.outputDir
+                              ? "output-dir-error"
+                              : undefined
+                          }
+                          onChange={(e) => {
                             setOutputDirError(null);
                             setLocal((prev) => ({
                               ...prev,
                               outputDir: e.currentTarget.value,
                             }));
-                          }
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-[42px] shrink-0"
+                          onClick={pickOutputDir}
+                        >
+                          Browse…
+                        </Button>
+                      </div>
+                      {(outputDirError || settingsErrors.outputDir) && (
+                        <small
+                          id="output-dir-error"
+                          className="m-0 leading-[1.45] text-danger"
+                        >
+                          {outputDirError || settingsErrors.outputDir}
+                        </small>
+                      )}
+                    </SettingsField>
+
+                    <SettingsField>
+                      <span className="font-semibold">
+                        Max concurrent downloads
+                      </span>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={16}
+                        value={numericValue("maxConcurrent")}
+                        aria-invalid={Boolean(settingsErrors.maxConcurrent)}
+                        onChange={(e) =>
+                          updateNumericSetting(
+                            "maxConcurrent",
+                            e.currentTarget.value,
+                          )
+                        }
+                        onBlur={() => commitNumericSetting("maxConcurrent")}
+                      />
+                    </SettingsField>
+
+                    <SettingsField>
+                      <span className="font-semibold">
+                        Download history retention
+                      </span>
+                      <Select
+                        value={String(local.historyRetentionDays)}
+                        onValueChange={(value) =>
+                          setLocal((prev) => ({
+                            ...prev,
+                            historyRetentionDays: Number(value) as
+                              | 0
+                              | 7
+                              | 30
+                              | 90
+                              | 180
+                              | 365,
+                          }))
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="0">
+                            Keep until manually cleared
+                          </SelectItem>
+                          <SelectItem value="7">Keep for 7 days</SelectItem>
+                          <SelectItem value="30">Keep for 30 days</SelectItem>
+                          <SelectItem value="90">Keep for 90 days</SelectItem>
+                          <SelectItem value="180">Keep for 6 months</SelectItem>
+                          <SelectItem value="365">Keep for 1 year</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </SettingsField>
+                  </div>
+
+                  <div className="grid gap-1 pt-2">
+                    <Label className="grid min-h-[4.5rem] cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3 transition-colors duration-120 hover:bg-hover/35 focus-visible:ring-2 focus-visible:ring-focus-ring">
+                      <div className="grid gap-1">
+                        <span className="font-semibold">
+                          Download notifications
+                        </span>
+                      </div>
+                      <Checkbox
+                        checked={local.desktopNotifications}
+                        onCheckedChange={(checked) =>
+                          setLocal((prev) => ({
+                            ...prev,
+                            desktopNotifications: checked,
+                          }))
                         }
                       />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-[42px] shrink-0"
-                        onClick={pickOutputDir}
-                      >
-                        Browse…
-                      </Button>
+                    </Label>
+                  </div>
+                </section>
+              </TabsContent>
+
+              <TabsContent value="network">
+                <section className="grid gap-4">
+                  <div className="grid grid-cols-2 gap-[0.9rem] max-panel:grid-cols-1">
+                    <SettingsField>
+                      <span className="font-semibold">Rate limit</span>
+                      <Input
+                        type="text"
+                        placeholder="e.g. 5M"
+                        value={local.rateLimit}
+                        onChange={(e) =>
+                          setLocal((prev) => ({
+                            ...prev,
+                            rateLimit: e.currentTarget.value,
+                          }))
+                        }
+                      />
+                    </SettingsField>
+
+                    <SettingsField>
+                      <span className="font-semibold">Retries</span>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={numericValue("retries")}
+                        aria-invalid={Boolean(settingsErrors.retries)}
+                        onChange={(e) =>
+                          updateNumericSetting("retries", e.currentTarget.value)
+                        }
+                        onBlur={() => commitNumericSetting("retries")}
+                      />
+                    </SettingsField>
+
+                    <SettingsField>
+                      <span className="font-semibold">
+                        Concurrent fragments
+                      </span>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={16}
+                        value={numericValue("concurrentFragments")}
+                        aria-invalid={Boolean(
+                          settingsErrors.concurrentFragments,
+                        )}
+                        onChange={(e) =>
+                          updateNumericSetting(
+                            "concurrentFragments",
+                            e.currentTarget.value,
+                          )
+                        }
+                        onBlur={() =>
+                          commitNumericSetting("concurrentFragments")
+                        }
+                      />
+                    </SettingsField>
+
+                    <SettingsField>
+                      <span className="font-semibold">Proxy</span>
+                      <Input
+                        type="text"
+                        placeholder="socks5://127.0.0.1:1080"
+                        value={local.proxy}
+                        aria-invalid={Boolean(settingsErrors.proxy)}
+                        aria-describedby={
+                          settingsErrors.proxy
+                            ? "settings-proxy-error"
+                            : undefined
+                        }
+                        onChange={(e) =>
+                          setLocal((prev) => ({
+                            ...prev,
+                            proxy: e.currentTarget.value,
+                          }))
+                        }
+                      />
+                      {settingsErrors.proxy && (
+                        <small
+                          id="settings-proxy-error"
+                          className="m-0 leading-[1.45] text-danger"
+                        >
+                          {settingsErrors.proxy}
+                        </small>
+                      )}
+                    </SettingsField>
+                  </div>
+                </section>
+              </TabsContent>
+
+              <TabsContent value="advanced">
+                <section className="grid gap-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <h4 className="text-lead font-bold">Browser cookies</h4>
+                      <p className="m-0 leading-[1.45] text-muted">
+                        Use an existing signed-in browser session only when a
+                        site requires it.
+                      </p>
                     </div>
-                    {(outputDirError || settingsErrors.outputDir) && (
-                      <small id="output-dir-error" className="m-0 leading-[1.45] text-danger">
-                        {outputDirError || settingsErrors.outputDir}
-                      </small>
-                    )}
-                  </SettingsField>
+                  </div>
 
-                  <SettingsField>
-                    <span className="font-semibold">Max concurrent downloads</span>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={16}
-                      value={numericValue("maxConcurrent")}
-                      aria-invalid={Boolean(settingsErrors.maxConcurrent)}
-                      onChange={(e) =>
-                        updateNumericSetting(
-                          "maxConcurrent",
-                          e.currentTarget.value,
-                        )
-                      }
-                      onBlur={() => commitNumericSetting("maxConcurrent")}
-                    />
-                  </SettingsField>
-
-                  <SettingsField>
-                    <span className="font-semibold">Download history retention</span>
+                  <SettingsField className="max-w-[360px]">
+                    <span className="font-semibold">Cookies from browser</span>
                     <Select
-                      value={String(local.historyRetentionDays)}
+                      value={local.cookiesFromBrowser ?? ""}
                       onValueChange={(value) =>
                         setLocal((prev) => ({
                           ...prev,
-                          historyRetentionDays: Number(value) as 0 | 7 | 30 | 90 | 180 | 365,
+                          cookiesFromBrowser: isCookieBrowser(value)
+                            ? value
+                            : null,
                         }))
                       }
                     >
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="0">Keep until manually cleared</SelectItem>
-                        <SelectItem value="7">Keep for 7 days</SelectItem>
-                        <SelectItem value="30">Keep for 30 days</SelectItem>
-                        <SelectItem value="90">Keep for 90 days</SelectItem>
-                        <SelectItem value="180">Keep for 6 months</SelectItem>
-                        <SelectItem value="365">Keep for 1 year</SelectItem>
+                        <SelectItem value="">None</SelectItem>
+                        {COOKIE_BROWSERS.map((browser) => (
+                          <SelectItem key={browser} value={browser}>
+                            {browser[0].toUpperCase() + browser.slice(1)}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </SettingsField>
-                </div>
+                </section>
+              </TabsContent>
 
-                <div className="grid gap-1 pt-2">
-                  <Label className="grid min-h-[4.5rem] cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3 transition-colors duration-120 hover:bg-hover/35 focus-visible:ring-2 focus-visible:ring-focus-ring">
-                    <div className="grid gap-1">
-                      <span className="font-semibold">Download notifications</span>
-                    </div>
-                    <Checkbox
-                      checked={local.desktopNotifications}
-                      onCheckedChange={(checked) =>
-                        setLocal((prev) => ({
-                          ...prev,
-                          desktopNotifications: checked,
-                        }))
-                      }
-                    />
-                  </Label>
+              <TabsContent value="presets">
+                <PresetsSection
+                  presets={localPresets}
+                  onChange={setLocalPresets}
+                />
+              </TabsContent>
+            </div>
 
-                </div>
-              </section>
-          </TabsContent>
-
-          <TabsContent value="network">
-            <section className="grid gap-4">
-              <div className="grid grid-cols-2 gap-[0.9rem] max-panel:grid-cols-1">
-                <SettingsField>
-                  <span className="font-semibold">Rate limit</span>
-                  <Input
-                    type="text"
-                    placeholder="e.g. 5M"
-                    value={local.rateLimit}
-                    onChange={(e) =>
-                      setLocal((prev) => ({
-                        ...prev,
-                        rateLimit: e.currentTarget.value,
-                      }))
-                    }
-                  />
-                </SettingsField>
-
-                <SettingsField>
-                  <span className="font-semibold">Retries</span>
-                  <Input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={numericValue("retries")}
-                    aria-invalid={Boolean(settingsErrors.retries)}
-                    onChange={(e) =>
-                      updateNumericSetting("retries", e.currentTarget.value)
-                    }
-                    onBlur={() => commitNumericSetting("retries")}
-                  />
-                </SettingsField>
-
-                <SettingsField>
-                  <span className="font-semibold">Concurrent fragments</span>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={16}
-                    value={numericValue("concurrentFragments")}
-                    aria-invalid={Boolean(settingsErrors.concurrentFragments)}
-                    onChange={(e) =>
-                      updateNumericSetting(
-                        "concurrentFragments",
-                        e.currentTarget.value,
-                      )
-                    }
-                    onBlur={() => commitNumericSetting("concurrentFragments")}
-                  />
-                </SettingsField>
-
-                <SettingsField>
-                  <span className="font-semibold">Proxy</span>
-                  <Input
-                    type="text"
-                    placeholder="socks5://127.0.0.1:1080"
-                    value={local.proxy}
-                    aria-invalid={Boolean(settingsErrors.proxy)}
-                    aria-describedby={
-                      settingsErrors.proxy ? "settings-proxy-error" : undefined
-                    }
-                    onChange={(e) =>
-                      setLocal((prev) => ({
-                        ...prev,
-                        proxy: e.currentTarget.value,
-                      }))
-                    }
-                  />
-                  {settingsErrors.proxy && (
-                    <small id="settings-proxy-error" className="m-0 leading-[1.45] text-danger">
-                      {settingsErrors.proxy}
-                    </small>
-                  )}
-                </SettingsField>
-              </div>
-
-            </section>
-          </TabsContent>
-
-          <TabsContent value="advanced">
-            <section className="grid gap-4">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h4 className="text-lead font-bold">Browser cookies</h4>
-                  <p className="m-0 leading-[1.45] text-muted">
-                    Use an existing signed-in browser session only when a site
-                    requires it.
-                  </p>
-                </div>
-              </div>
-
-              <SettingsField className="max-w-[360px]">
-                <span className="font-semibold">Cookies from browser</span>
-                <Select
-                  value={local.cookiesFromBrowser ?? ""}
-                  onValueChange={(value) =>
-                    setLocal((prev) => ({
-                      ...prev,
-                      cookiesFromBrowser: isCookieBrowser(value) ? value : null,
-                    }))
-                  }
+            <footer className="flex items-center justify-end gap-4 bg-[color-mix(in_srgb,var(--panel)_96%,var(--bg))] px-[1.3rem] py-[1.05rem] max-panel:flex-col max-panel:items-stretch max-panel:px-4">
+              <FooterStatus
+                error={settingsError}
+                valid={settingsValid}
+                dirty={hasChanges}
+              />
+              <div className="flex items-center gap-3 max-panel:flex-col max-panel:items-stretch">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="cta"
+                  onClick={cancel}
                 >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">None</SelectItem>
-                    {COOKIE_BROWSERS.map((browser) => (
-                      <SelectItem key={browser} value={browser}>
-                        {browser[0].toUpperCase() + browser.slice(1)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </SettingsField>
-            </section>
-          </TabsContent>
-
-          <TabsContent value="presets">
-            <PresetsSection presets={localPresets} onChange={setLocalPresets} />
-          </TabsContent>
-        </div>
-
-        <footer className="flex items-center justify-end gap-4 bg-[color-mix(in_srgb,var(--panel)_96%,var(--bg))] px-[1.3rem] py-[1.05rem] max-panel:flex-col max-panel:items-stretch max-panel:px-4">
-          <FooterStatus
-            error={settingsError}
-            valid={settingsValid}
-            dirty={hasChanges}
-          />
-          <div className="flex items-center gap-3 max-panel:flex-col max-panel:items-stretch">
-            <Button
-              type="button"
-              variant="outline"
-              size="cta"
-              onClick={cancel}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              size="cta"
-              onClick={save}
-              disabled={!hasChanges || !settingsValid}
-            >
-              Save changes
-            </Button>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="cta"
+                  onClick={save}
+                  disabled={!hasChanges || !settingsValid}
+                >
+                  Save changes
+                </Button>
+              </div>
+            </footer>
           </div>
-        </footer>
-      </div>
-      </Tabs>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );

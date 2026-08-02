@@ -73,7 +73,8 @@ export async function checkFfmpegDependency(
   }
 
   if (result.exitCode !== 0) {
-    const detail = result.stderr.trim() || `FFmpeg exited with code ${result.exitCode}.`;
+    const detail =
+      result.stderr.trim() || `FFmpeg exited with code ${result.exitCode}.`;
     return health("error", {
       path: executablePath,
       version,
@@ -92,11 +93,13 @@ export async function checkFfmpegDependency(
   });
 }
 
-function runFfmpegVersion(options: {
-  spawn?: FfmpegSpawner;
-  env?: NodeJS.ProcessEnv;
-  timeoutMs?: number;
-} = {}): Promise<FfmpegVersionCommandResult> {
+function runFfmpegVersion(
+  options: {
+    spawn?: FfmpegSpawner;
+    env?: NodeJS.ProcessEnv;
+    timeoutMs?: number;
+  } = {},
+): Promise<FfmpegVersionCommandResult> {
   return spawnAndCapture("ffmpeg", ["-version"], {
     spawn: options.spawn,
     env: options.env,
@@ -115,7 +118,9 @@ function resolveExecutableOnPath(
   return findExecutableOnPath(command, context);
 }
 
-export function ffmpegInstallationGuidance(platform: NodeJS.Platform = process.platform): string {
+export function ffmpegInstallationGuidance(
+  platform: NodeJS.Platform = process.platform,
+): string {
   switch (platform) {
     case "darwin":
       return "Install FFmpeg with Homebrew: brew install ffmpeg.";

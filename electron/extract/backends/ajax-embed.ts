@@ -14,12 +14,15 @@ import {
 import { probeFetch, readBodyCapped } from "../http";
 
 const SCRIPT_FETCH_LIMIT = 6;
-const AJAX_URL_RE = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*["']([^"']*Ajax[^"']*)["']/gi;
+const AJAX_URL_RE =
+  /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*["']([^"']*Ajax[^"']*)["']/gi;
 const INLINE_SCRIPT_RE = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
 const SCRIPT_SRC_RE = /<script\b[^>]*src=["']([^"']+)["'][^>]*><\/script>/gi;
 const AJAX_BLOCK_RE = /\$\.ajax\s*\(\s*\{([\s\S]{0,1500}?)\}\s*\)/gi;
-const SERVER_URL_RE = /url\s*:\s*(?:([A-Za-z_$][A-Za-z0-9_$]*)\s*\+\s*)?["']([^"'#?]*Server\.php(?:\?[^"']*)?)["']/i;
-const DATA_FIELD_RE = /([A-Za-z0-9_$-]+)\s*:\s*\$\((?:this|[^)]*)\)\.data\(\s*["']([^"']+)["']\s*\)/gi;
+const SERVER_URL_RE =
+  /url\s*:\s*(?:([A-Za-z_$][A-Za-z0-9_$]*)\s*\+\s*)?["']([^"'#?]*Server\.php(?:\?[^"']*)?)["']/i;
+const DATA_FIELD_RE =
+  /([A-Za-z0-9_$-]+)\s*:\s*\$\((?:this|[^)]*)\)\.data\(\s*["']([^"']+)["']\s*\)/gi;
 const IFRAME_SRC_RE = /<iframe\b[^>]*src=["']([^"']+)["'][^>]*>/gi;
 const EMBED_ITEM_CLASS_RE = /\bserver--item\b/i;
 
@@ -52,7 +55,10 @@ export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
     return true;
   }
 
-  async probe(url: string, ctx: ExtractionContext): Promise<ExtractionResult | null> {
+  async probe(
+    url: string,
+    ctx: ExtractionContext,
+  ): Promise<ExtractionResult | null> {
     const page = await loadAjaxProbePage(url);
     if (!page) return null;
     const state: AjaxProbeState = {
@@ -72,22 +78,22 @@ export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
 }
 
 async function loadAjaxProbePage(url: string): Promise<AjaxProbePage | null> {
-    const response = await probeFetch(url, {
-      headers: { "User-Agent": "Fetchlane/1.0 (+ajax-probe)" },
-    });
-    if (!response.ok) {
-      throw new Error(`AJAX probe failed with HTTP ${response.status}.`);
-    }
+  const response = await probeFetch(url, {
+    headers: { "User-Agent": "Fetchlane/1.0 (+ajax-probe)" },
+  });
+  if (!response.ok) {
+    throw new Error(`AJAX probe failed with HTTP ${response.status}.`);
+  }
 
-    const html = await readBodyCapped(response);
-    const pageUrl = response.url || url;
-    const items = extractServerItems(html);
-    if (!items.length) return null;
+  const html = await readBodyCapped(response);
+  const pageUrl = response.url || url;
+  const items = extractServerItems(html);
+  if (!items.length) return null;
 
-    const pattern = await discoverAjaxPattern(html, pageUrl);
-    if (!pattern) return null;
+  const pattern = await discoverAjaxPattern(html, pageUrl);
+  if (!pattern) return null;
 
-    return { html, pageUrl, items, pattern };
+  return { html, pageUrl, items, pattern };
 }
 
 async function probeServerItem(
@@ -103,8 +109,8 @@ async function probeServerItem(
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-      "Origin": new URL(page.pageUrl).origin,
-      "Referer": page.pageUrl,
+      Origin: new URL(page.pageUrl).origin,
+      Referer: page.pageUrl,
       "User-Agent": "Fetchlane/1.0 (+ajax-probe)",
       "X-Requested-With": "XMLHttpRequest",
     },
@@ -128,7 +134,14 @@ async function probeServerItem(
     state.warnings,
   );
   if (direct) return direct;
-  return probeEmbedFrames(requestedUrl, item, embedHtml, embedBaseUrl, ctx, state);
+  return probeEmbedFrames(
+    requestedUrl,
+    item,
+    embedHtml,
+    embedBaseUrl,
+    ctx,
+    state,
+  );
 }
 
 function resolveDirectSource(
@@ -152,7 +165,8 @@ function resolveDirectSource(
     capability: {
       kind: "fallback",
       backend: "ajax",
-      reason: "Fetchlane followed the page's AJAX player flow and found downloadable media.",
+      reason:
+        "Fetchlane followed the page's AJAX player flow and found downloadable media.",
     },
     warnings: [
       ...warnings,
@@ -172,7 +186,9 @@ async function probeEmbedFrames(
 ): Promise<ExtractionResult | null> {
   for (const iframeUrl of extractIframeUrls(embedHtml, embedBaseUrl)) {
     try {
-      const nested = await ctx.probeNested(iframeUrl, { skipBackends: ["ajax"] });
+      const nested = await ctx.probeNested(iframeUrl, {
+        skipBackends: ["ajax"],
+      });
       return {
         ...nested,
         requestedUrl,
@@ -212,7 +228,8 @@ function throwAjaxProbeFailure(state: AjaxProbeState): never {
     "Fetchlane found AJAX-loaded player embeds, but none yielded a downloadable source.",
     {
       kind: "unsupported",
-      reason: "The page exposes server-player embeds, but none resolved to a usable media source.",
+      reason:
+        "The page exposes server-player embeds, but none resolved to a usable media source.",
       backend: "ajax",
     },
     state.warnings,
@@ -232,7 +249,10 @@ export function extractServerItems(html: string): ServerItem[] {
   return items;
 }
 
-export async function discoverAjaxPattern(html: string, pageUrl: string): Promise<AjaxPattern | null> {
+export async function discoverAjaxPattern(
+  html: string,
+  pageUrl: string,
+): Promise<AjaxPattern | null> {
   const ajaxBaseVars = new Map<string, string>();
   for (const match of html.matchAll(AJAX_URL_RE)) {
     ajaxBaseVars.set(match[1], match[2]);
@@ -248,7 +268,8 @@ export async function discoverAjaxPattern(html: string, pageUrl: string): Promis
     if (pattern) return pattern;
   }
 
-  const fallbackBase = ajaxBaseVars.get("MyAjaxURL") ?? [...ajaxBaseVars.values()][0];
+  const fallbackBase =
+    ajaxBaseVars.get("MyAjaxURL") ?? [...ajaxBaseVars.values()][0];
   if (fallbackBase) {
     return {
       endpoint: new URL("Single/Server.php", fallbackBase).toString(),
@@ -271,13 +292,20 @@ function findAjaxPatternInScript(
 
     const variableName = urlMatch[1] ?? null;
     const rawEndpoint = urlMatch[2];
-    const endpoint = resolveEndpoint(rawEndpoint, variableName, pageUrl, ajaxBaseVars);
+    const endpoint = resolveEndpoint(
+      rawEndpoint,
+      variableName,
+      pageUrl,
+      ajaxBaseVars,
+    );
     if (!endpoint) continue;
 
     const fieldMap = extractFieldMap(block);
     return {
       endpoint,
-      fieldMap: Object.keys(fieldMap).length ? fieldMap : { id: "id", i: "server" },
+      fieldMap: Object.keys(fieldMap).length
+        ? fieldMap
+        : { id: "id", i: "server" },
     };
   }
   return null;
@@ -313,17 +341,17 @@ function buildRequestBody(
 ): Record<string, string> | null {
   const body: Record<string, string> = {};
   for (const [field, dataKey] of Object.entries(fieldMap)) {
-    const value =
-      item.attrs[`data-${dataKey}`] ??
-      item.attrs[dataKey] ??
-      null;
+    const value = item.attrs[`data-${dataKey}`] ?? item.attrs[dataKey] ?? null;
     if (!value) return null;
     body[field] = value;
   }
   return body;
 }
 
-async function fetchRelevantScripts(html: string, pageUrl: string): Promise<string[]> {
+async function fetchRelevantScripts(
+  html: string,
+  pageUrl: string,
+): Promise<string[]> {
   const pageOrigin = new URL(pageUrl).origin;
   const scriptUrls = [...html.matchAll(SCRIPT_SRC_RE)]
     .map((match) => sanitizeCandidate(match[1], pageUrl))
@@ -337,17 +365,19 @@ async function fetchRelevantScripts(html: string, pageUrl: string): Promise<stri
     })
     .slice(0, SCRIPT_FETCH_LIMIT);
 
-  const responses = await Promise.all(scriptUrls.map(async (scriptUrl) => {
-    try {
-      const response = await probeFetch(scriptUrl, {
-        headers: { "User-Agent": "Fetchlane/1.0 (+ajax-probe)" },
-      });
-      if (!response.ok) return null;
-      return await readBodyCapped(response);
-    } catch {
-      return null;
-    }
-  }));
+  const responses = await Promise.all(
+    scriptUrls.map(async (scriptUrl) => {
+      try {
+        const response = await probeFetch(scriptUrl, {
+          headers: { "User-Agent": "Fetchlane/1.0 (+ajax-probe)" },
+        });
+        if (!response.ok) return null;
+        return await readBodyCapped(response);
+      } catch {
+        return null;
+      }
+    }),
+  );
 
   return responses.filter((value): value is string => !!value);
 }
@@ -369,7 +399,9 @@ function extractIframeUrls(html: string, baseUrl: string): string[] {
 
 function parseAttributes(raw: string): Record<string, string> {
   const attrs: Record<string, string> = {};
-  for (const match of raw.matchAll(/([:@A-Za-z0-9_-]+)\s*=\s*["']([^"']*)["']/g)) {
+  for (const match of raw.matchAll(
+    /([:@A-Za-z0-9_-]+)\s*=\s*["']([^"']*)["']/g,
+  )) {
     attrs[match[1]] = match[2];
   }
   return attrs;

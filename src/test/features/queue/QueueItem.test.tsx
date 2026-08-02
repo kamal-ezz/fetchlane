@@ -1,4 +1,3 @@
-
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -37,12 +36,14 @@ const completedJob: Job = {
 describe("QueueItem", () => {
   it("provides named actions and expandable job details", async () => {
     const onDownloadAgain = vi.fn();
-    render(
-      <QueueItem job={completedJob} onDownloadAgain={onDownloadAgain} />,
-    );
+    render(<QueueItem job={completedJob} onDownloadAgain={onDownloadAgain} />);
 
-    expect(screen.getByRole("button", { name: "Play downloaded file" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Show download in folder" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Play downloaded file" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Show download in folder" }),
+    ).toBeTruthy();
     const details = screen.getByRole("button", { name: "Show job details" });
     await userEvent.click(details);
     expect(screen.getByText("https://example.com/video")).toBeTruthy();

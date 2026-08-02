@@ -108,7 +108,9 @@ function optionalNumber(value: unknown): number | null {
 function parseFormat(fmt: Record<string, unknown>): ProbeFormat | null {
   const rawFormatId = fmt.format_id;
   const formatId =
-    optionalString(rawFormatId) ?? optionalNumber(rawFormatId)?.toString() ?? null;
+    optionalString(rawFormatId) ??
+    optionalNumber(rawFormatId)?.toString() ??
+    null;
   if (!formatId) return null;
   const width = optionalNumber(fmt.width);
   const height = optionalNumber(fmt.height);
@@ -135,8 +137,9 @@ export function parseProbe(
 ): ProbeResult {
   const isPlaylist = value._type === "playlist" || value.entries !== undefined;
   const formats = (Array.isArray(value.formats) ? value.formats : [])
-    .filter((format): format is Record<string, unknown> =>
-      Boolean(format) && typeof format === "object",
+    .filter(
+      (format): format is Record<string, unknown> =>
+        Boolean(format) && typeof format === "object",
     )
     .map(parseFormat)
     .filter((format): format is ProbeFormat => format !== null);

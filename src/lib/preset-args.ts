@@ -31,7 +31,7 @@ function postprocessingArgs(p: PostprocessingConfig): string[] {
   if (p.writeThumbnail) args.push("--write-thumbnail");
   if (p.writeInfoJson) args.push("--write-info-json");
   if (p.splitChapters) args.push("--split-chapters");
-  if (p.recodeVideo && p.recodeVideo.trim()) {
+  if (p.recodeVideo?.trim()) {
     args.push("--recode-video", p.recodeVideo.trim());
   }
   return args;

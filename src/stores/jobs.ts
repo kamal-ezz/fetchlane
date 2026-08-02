@@ -1,13 +1,14 @@
 import { api, events } from "@/lib/api";
+import { historyJobs as selectHistoryJobs } from "@/app/job-workspace-model";
 import { isTerminal, type Job, type JobSpec } from "@/lib/types";
 import { createStore } from "@/stores/store";
 
 export const jobs = createStore<Map<string, Job>>(new Map());
 
-export const historyRevision = createStore(0);
+export const historyJobs = createStore<Job[]>([]);
 
-function bumpHistoryRevision(): void {
-  historyRevision.update((value) => value + 1);
+function refreshHistory(): void {
+  historyJobs.set(selectHistoryJobs(jobs.getSnapshot()));
 }
 
 let initPromise: Promise<void> | null = null;
@@ -27,13 +28,14 @@ function patchJob(id: string, patch: Partial<Job> | ((job: Job) => Job)): void {
   jobs.update((current) => {
     const job = current.get(id);
     if (!job) return current;
-    const updated = typeof patch === "function" ? patch(job) : { ...job, ...patch };
+    const updated =
+      typeof patch === "function" ? patch(job) : { ...job, ...patch };
     touchedHistory = isTerminal(job.state) || isTerminal(updated.state);
     const next = new Map(current);
     next.set(id, updated);
     return next;
   });
-  if (touchedHistory) bumpHistoryRevision();
+  if (touchedHistory) refreshHistory();
 }
 
 function applyQueuePositions(
@@ -100,7 +102,7 @@ async function initialize(): Promise<void> {
 
     const list = await api.listJobs();
     jobs.set(new Map(list.map((job) => [job.id, job])));
-    bumpHistoryRevision();
+    refreshHistory();
     snapshotApplied = true;
     for (const apply of buffered) apply();
     buffered.length = 0;
@@ -121,7 +123,7 @@ export async function removeJob(id: string): Promise<void> {
     next.delete(id);
     return next;
   });
-  if (removedTerminal) bumpHistoryRevision();
+  if (removedTerminal) refreshHistory();
 }
 
 export async function reorderJobs(ids: string[]): Promise<string[]> {
@@ -150,7 +152,9 @@ export async function applyHistoryRetention(
   await api.setHistoryRetention(days);
   if (days === 0) return;
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-  removeTerminalJobs((job) => job.finishedAt !== null && job.finishedAt < cutoff);
+  removeTerminalJobs(
+    (job) => job.finishedAt !== null && job.finishedAt < cutoff,
+  );
 }
 
 function removeTerminalJobs(shouldRemove: (job: Job) => boolean): void {
@@ -163,7 +167,7 @@ function removeTerminalJobs(shouldRemove: (job: Job) => boolean): void {
     }
     return next;
   });
-  bumpHistoryRevision();
+  refreshHistory();
 }
 
 export function addQueuedJob(id: string, spec: JobSpec): void {

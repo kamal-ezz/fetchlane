@@ -18,22 +18,19 @@ export const httpUrlSchema = z
       return false;
     }
   }, "Enter a complete HTTP or HTTPS URL.")
-  .refine(
-    (value) => {
-      try {
-        const parsed = new URL(value);
-        return (
-          !parsed.username &&
-          !parsed.password &&
-          value.length <= 8 * 1024 &&
-          !isBlockedHostname(parsed.hostname)
-        );
-      } catch {
-        return false;
-      }
-    },
-    "Use a public URL. Local, private-network, and credential-bearing URLs are blocked.",
-  );
+  .refine((value) => {
+    try {
+      const parsed = new URL(value);
+      return (
+        !parsed.username &&
+        !parsed.password &&
+        value.length <= 8 * 1024 &&
+        !isBlockedHostname(parsed.hostname)
+      );
+    } catch {
+      return false;
+    }
+  }, "Use a public URL. Local, private-network, and credential-bearing URLs are blocked.");
 
 const absolutePathSchema = z
   .string()
@@ -50,7 +47,10 @@ const optionalIntegerInput = (min: number, max: number, message: string) =>
     .trim()
     .refine(
       (value) =>
-        !value || (Number.isInteger(Number(value)) && Number(value) >= min && Number(value) <= max),
+        !value ||
+        (Number.isInteger(Number(value)) &&
+          Number(value) >= min &&
+          Number(value) <= max),
       message,
     )
     .transform((value) => (value ? Number(value) : undefined));
@@ -58,23 +58,25 @@ const optionalIntegerInput = (min: number, max: number, message: string) =>
 const proxySchema = z
   .string()
   .trim()
-  .refine(
-    (value) => {
-      if (!value) return true;
-      try {
-        const parsed = new URL(value);
-        return (
-          Boolean(parsed.hostname) &&
-          ["http:", "https:", "socks4:", "socks4a:", "socks5:", "socks5h:"].includes(
-            parsed.protocol,
-          )
-        );
-      } catch {
-        return false;
-      }
-    },
-    "Use an HTTP, HTTPS, SOCKS4, or SOCKS5 proxy URL.",
-  );
+  .refine((value) => {
+    if (!value) return true;
+    try {
+      const parsed = new URL(value);
+      return (
+        Boolean(parsed.hostname) &&
+        [
+          "http:",
+          "https:",
+          "socks4:",
+          "socks4a:",
+          "socks5:",
+          "socks5h:",
+        ].includes(parsed.protocol)
+      );
+    } catch {
+      return false;
+    }
+  }, "Use an HTTP, HTTPS, SOCKS4, or SOCKS5 proxy URL.");
 
 export const jobFormSchema = z.object({
   url: httpUrlSchema,

@@ -212,7 +212,11 @@ describe("retry helpers", () => {
 
   it("retries transient network failures", () => {
     expect(
-      retryableFailureReason(1, "ERROR: HTTP Error 503: Service Unavailable", []),
+      retryableFailureReason(
+        1,
+        "ERROR: HTTP Error 503: Service Unavailable",
+        [],
+      ),
     ).toBe("temporary network issue");
   });
 
@@ -301,15 +305,22 @@ describe("classifyDownloadFailure", () => {
         "[youtube] Extracting URL",
         "ERROR: This video is not available in your country",
       ]),
-    ).toBe("This video is restricted in your region. Try a permitted region or another video.");
+    ).toBe(
+      "This video is restricted in your region. Try a permitted region or another video.",
+    );
   });
 
   it("prefers the final attempt's lines and does not mutate the input", () => {
     const recent = ["ERROR: HTTP Error 503: Service Unavailable"];
     const snapshot = [...recent];
     expect(
-      classifyDownloadFailure("ERROR: Video unavailable. This video is private", recent),
-    ).toBe("This video is private, unavailable, or deleted. Verify the URL and access permissions.");
+      classifyDownloadFailure(
+        "ERROR: Video unavailable. This video is private",
+        recent,
+      ),
+    ).toBe(
+      "This video is private, unavailable, or deleted. Verify the URL and access permissions.",
+    );
     expect(recent).toEqual(snapshot);
   });
 
@@ -375,8 +386,18 @@ describe("Manager shutdown helpers", () => {
   it("restores persisted queued jobs in saved queue order", () => {
     const db = fakeDb({
       loadAll: () => [
-        jobFixture({ id: "job-a", state: "queued", queuePosition: 1, createdAt: 1 }),
-        jobFixture({ id: "job-b", state: "queued", queuePosition: 0, createdAt: 2 }),
+        jobFixture({
+          id: "job-a",
+          state: "queued",
+          queuePosition: 1,
+          createdAt: 1,
+        }),
+        jobFixture({
+          id: "job-b",
+          state: "queued",
+          queuePosition: 0,
+          createdAt: 2,
+        }),
       ],
       upsert: () => {},
     });
@@ -488,8 +509,12 @@ describe("Manager shutdown helpers", () => {
 
     manager.pauseAll();
 
-    expect(manager.listJobs().find((j) => j.id === first)?.state).toBe("paused");
-    expect(manager.listJobs().find((j) => j.id === second)?.state).toBe("paused");
+    expect(manager.listJobs().find((j) => j.id === first)?.state).toBe(
+      "paused",
+    );
+    expect(manager.listJobs().find((j) => j.id === second)?.state).toBe(
+      "paused",
+    );
     expect(manager.queuedIds()).toEqual([]);
   });
 
@@ -561,7 +586,9 @@ describe("Manager queue and history APIs", () => {
       ids[1],
     ]);
     expect(manager.queuedIds()).toEqual([ids[2], ids[0], ids[1]]);
-    expect(manager.listJobs().map((job) => job.queuePosition)).toEqual([1, 2, 0]);
+    expect(manager.listJobs().map((job) => job.queuePosition)).toEqual([
+      1, 2, 0,
+    ]);
     expect(savedOrders).toEqual([[ids[2], ids[0], ids[1]]]);
   });
 
@@ -582,7 +609,10 @@ describe("Manager queue and history APIs", () => {
     const third = manager.enqueue({ ...baseSpec, extraArgs: [] });
     manager.pause(second);
 
-    expect(manager.reorderQueue([third, second, first])).toEqual([third, first]);
+    expect(manager.reorderQueue([third, second, first])).toEqual([
+      third,
+      first,
+    ]);
     expect(manager.queuedIds()).toEqual([third, first]);
   });
 
@@ -638,9 +668,13 @@ describe("Manager queue and history APIs", () => {
       concurrentFragments: 2,
       proxy: "http://global-proxy",
     });
-    const buildArgs = (manager as unknown as {
-      buildArgs: (spec: typeof baseSpec & { networkOptions?: object }) => string[];
-    }).buildArgs.bind(manager);
+    const buildArgs = (
+      manager as unknown as {
+        buildArgs: (
+          spec: typeof baseSpec & { networkOptions?: object },
+        ) => string[];
+      }
+    ).buildArgs.bind(manager);
     const args = buildArgs({
       ...baseSpec,
       extraArgs: [],

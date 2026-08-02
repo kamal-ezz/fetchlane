@@ -52,9 +52,17 @@ export function useLiveJobProgress(job: Job): LiveJobProgress {
     setClock((previous) => ({
       nowMs: now,
       anchorAtMs: now,
-      lastProgressAtMs: job.state === "running" ? now : previous.lastProgressAtMs,
+      lastProgressAtMs:
+        job.state === "running" ? now : previous.lastProgressAtMs,
     }));
-  }, [downloadedBytes, totalBytes, totalBytesEstimate, speedBps, etaSeconds, job.state]);
+  }, [
+    downloadedBytes,
+    totalBytes,
+    totalBytesEstimate,
+    speedBps,
+    etaSeconds,
+    job.state,
+  ]);
 
   useEffect(() => {
     if (job.state !== "running") return;
@@ -65,11 +73,24 @@ export function useLiveJobProgress(job: Job): LiveJobProgress {
   }, [job.state]);
 
   const active = ["running", "pausing", "paused"].includes(job.state);
-  const stage = job.state === "running" ? job.progress.stage ?? null : null;
+  const stage = job.state === "running" ? (job.progress.stage ?? null) : null;
   const total = totalBytes ?? totalBytesEstimate;
   const speed = projectedSpeed(job.state, speedBps, clock);
-  const downloaded = projectedBytes(job.state, downloadedBytes, total, speed, clock);
-  const eta = projectedEta(job.state, etaSeconds, total, downloaded, speed, clock);
+  const downloaded = projectedBytes(
+    job.state,
+    downloadedBytes,
+    total,
+    speed,
+    clock,
+  );
+  const eta = projectedEta(
+    job.state,
+    etaSeconds,
+    total,
+    downloaded,
+    speed,
+    clock,
+  );
   const percent = progressPercent(job, total, downloaded);
 
   const indeterminate = percent === null && job.state !== "completed";
@@ -115,7 +136,8 @@ function projectedBytes(
   clock: ProgressClock,
 ): number | null {
   if (state !== "running" || downloaded === null || !speed) return downloaded;
-  const projected = downloaded + ((clock.nowMs - clock.anchorAtMs) / 1_000) * speed;
+  const projected =
+    downloaded + ((clock.nowMs - clock.anchorAtMs) / 1_000) * speed;
   return total === null
     ? Math.max(downloaded, projected)
     : Math.max(0, Math.min(total, projected));

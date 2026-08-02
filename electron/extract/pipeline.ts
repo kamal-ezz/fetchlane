@@ -25,7 +25,9 @@ export class ExtractionPipeline {
     skipBackends: ReadonlySet<ExtractionBackend>,
   ): Promise<ExtractionResult> {
     if (depth > 3) {
-      throw new Error("Extraction nesting went too deep while following embeds.");
+      throw new Error(
+        "Extraction nesting went too deep while following embeds.",
+      );
     }
     const safeUrl = await this.guardUrl(url);
     const parsed = new URL(safeUrl);

@@ -4,7 +4,8 @@ const APP_SCHEME = "app:";
 const APP_HOST = "localhost";
 
 function parseUrl(value: string): URL | null {
-  if (value !== value.trim() || /[\u0000-\u001f\u007f]/.test(value)) return null;
+  if (value !== value.trim() || /[\u0000-\u001f\u007f]/.test(value))
+    return null;
   try {
     return new URL(value);
   } catch {
@@ -24,7 +25,8 @@ function hasExactOrigin(candidate: URL, trusted: URL): boolean {
 
 export function isTrustedAppUrl(value: string): boolean {
   const url = parseUrl(value);
-  return !!url && (
+  return (
+    !!url &&
     url.protocol === APP_SCHEME &&
     url.hostname.toLowerCase() === APP_HOST &&
     url.port === "" &&
@@ -51,7 +53,10 @@ export function isHttpOrHttpsUrl(value: string): boolean {
 }
 
 export function isPathInside(baseDir: string, candidatePath: string): boolean {
-  const relative = path.relative(path.resolve(baseDir), path.resolve(candidatePath));
+  const relative = path.relative(
+    path.resolve(baseDir),
+    path.resolve(candidatePath),
+  );
   return (
     relative === "" ||
     (!relative.startsWith(`..${path.sep}`) &&

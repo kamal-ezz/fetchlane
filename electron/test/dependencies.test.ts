@@ -13,9 +13,15 @@ function childProcess(): ChildProcess {
     kill: vi.fn(() => true),
   }) as unknown as ChildProcess;
 }
-function emitVersion(child: ChildProcess, version = "ffmpeg version 7.1.1"): void {
+function emitVersion(
+  child: ChildProcess,
+  version = "ffmpeg version 7.1.1",
+): void {
   queueMicrotask(() => {
-    child.stdout!.emit("data", Buffer.from(`${version}\nconfiguration: test\n`));
+    child.stdout!.emit(
+      "data",
+      Buffer.from(`${version}\nconfiguration: test\n`),
+    );
     child.emit("close", 0);
   });
 }
@@ -115,6 +121,8 @@ describe("checkFfmpegDependency", () => {
 describe("ffmpegInstallationGuidance", () => {
   it("has platform-specific guidance", () => {
     expect(ffmpegInstallationGuidance("win32")).toContain("bin folder to PATH");
-    expect(ffmpegInstallationGuidance("darwin")).toContain("brew install ffmpeg");
+    expect(ffmpegInstallationGuidance("darwin")).toContain(
+      "brew install ffmpeg",
+    );
   });
 });
