@@ -1,4 +1,8 @@
-import { findExecutableOnPath, spawnAndCapture } from "../core/process-utils";
+import {
+  findExecutableOnPath,
+  spawnAndCapture,
+  type ProcessSpawner,
+} from "../core/process-utils";
 
 export interface YtdlpInfo {
   path: string;
@@ -39,9 +43,16 @@ export interface ProbeResult {
   originalUrl: string;
 }
 
+const PROBE_TIMEOUT_MS = 60_000;
+const VERSION_TIMEOUT_MS = 10_000;
+const MAX_PROBE_OUTPUT_BYTES = 32 * 1024 * 1024;
+const MAX_VERSION_OUTPUT_BYTES = 64 * 1024;
+
 export class YtdlpBin {
   private cookiesFromBrowser: string | null = null;
   private resolved: Promise<YtdlpInfo> | null = null;
+
+  constructor(private readonly spawn?: ProcessSpawner) {}
 
   setCookiesFromBrowser(browser: string | null): void {
     this.cookiesFromBrowser = browser;
@@ -55,7 +66,7 @@ export class YtdlpBin {
 
   ensure(): Promise<YtdlpInfo> {
     if (!this.resolved) {
-      this.resolved = resolveBinary().catch((error: unknown) => {
+      this.resolved = resolveBinary(this.spawn).catch((error: unknown) => {
         this.resolved = null;
         throw error;
       });
@@ -65,15 +76,23 @@ export class YtdlpBin {
 
   async probeUrl(url: string): Promise<ProbeResult> {
     const info = await this.ensure();
-    const stdout = await runCapture(info.path, [
-      "--ignore-config",
-      "-J",
-      "--flat-playlist",
-      "--no-warnings",
-      "--no-playlist-reverse",
-      ...this.cookiesArgs(),
-      url,
-    ]);
+    const stdout = await runCapture(
+      info.path,
+      [
+        "--ignore-config",
+        "-J",
+        "--flat-playlist",
+        "--no-warnings",
+        "--no-playlist-reverse",
+        ...this.cookiesArgs(),
+        url,
+      ],
+      {
+        timeoutMs: PROBE_TIMEOUT_MS,
+        maxBytes: MAX_PROBE_OUTPUT_BYTES,
+        spawn: this.spawn,
+      },
+    );
     return parseProbe(JSON.parse(stdout) as Record<string, unknown>, url);
   }
 }
@@ -140,7 +159,7 @@ export function parseProbe(
   };
 }
 
-async function resolveBinary(): Promise<YtdlpInfo> {
+async function resolveBinary(spawn?: ProcessSpawner): Promise<YtdlpInfo> {
   const binPath = findExecutableOnPath("yt-dlp");
   if (!binPath) {
     throw new Error(
@@ -149,20 +168,38 @@ async function resolveBinary(): Promise<YtdlpInfo> {
   }
   return {
     path: binPath,
-    version: await versionOf(binPath),
+    version: await versionOf(binPath, spawn),
     source: "system",
   };
 }
 
-async function runCapture(bin: string, args: string[]): Promise<string> {
-  const result = await spawnAndCapture(bin, args);
+async function runCapture(
+  bin: string,
+  args: string[],
+  limits: { timeoutMs: number; maxBytes: number; spawn?: ProcessSpawner },
+): Promise<string> {
+  const result = await spawnAndCapture(bin, args, limits);
   if (result.error) throw result.error;
+  if (result.timedOut) {
+    throw new Error("yt-dlp did not respond before the request timed out.");
+  }
+  if (result.truncated) {
+    throw new Error("yt-dlp returned more data than Fetchlane can process.");
+  }
   if (result.exitCode !== 0) {
     throw new Error(`yt-dlp failed: ${result.stderr.slice(0, 500)}`);
   }
   return result.stdout;
 }
 
-async function versionOf(path: string): Promise<string> {
-  return (await runCapture(path, ["--version"])).trim();
+async function versionOf(
+  path: string,
+  spawn?: ProcessSpawner,
+): Promise<string> {
+  const stdout = await runCapture(path, ["--version"], {
+    timeoutMs: VERSION_TIMEOUT_MS,
+    maxBytes: MAX_VERSION_OUTPUT_BYTES,
+    spawn,
+  });
+  return stdout.trim();
 }

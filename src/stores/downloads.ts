@@ -10,10 +10,20 @@ import { addQueuedJob, jobs } from "@/stores/jobs";
 import { settings } from "@/stores/settings";
 
 const STORAGE_CHECK_TTL_MS = 5_000;
+const MAX_STORAGE_CHECKS = 32;
 const storageChecks = new Map<
   string,
   { checkedAt: number; result: StorageCheck }
 >();
+
+function rememberStorageCheck(key: string, result: StorageCheck): void {
+  storageChecks.delete(key);
+  storageChecks.set(key, { checkedAt: Date.now(), result });
+  for (const [oldest] of storageChecks) {
+    if (storageChecks.size <= MAX_STORAGE_CHECKS) break;
+    storageChecks.delete(oldest);
+  }
+}
 
 export async function checkJobStorage(
   outputDir: string,
@@ -26,7 +36,7 @@ export async function checkJobStorage(
   }
   const result = await api.storageCheck(outputDir, requiredBytes);
   if (result.status === "error") storageChecks.delete(key);
-  else storageChecks.set(key, { checkedAt: Date.now(), result });
+  else rememberStorageCheck(key, result);
   return result;
 }
 

@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "child_process";
+import { createLineReader } from "./line-reader";
 import { parseProgressLine } from "./download-progress";
 
 const RECENT_STDERR_MAX_LINES = 20;
@@ -14,24 +15,6 @@ export interface AttemptOptions {
   args: string[];
   onSpawn: (proc: ChildProcess) => void;
   onLine: (line: string) => string | null;
-}
-
-function lineReader(handle: (line: string) => void) {
-  let buffered = "";
-  return {
-    push(chunk: Buffer): void {
-      buffered += chunk.toString();
-      const lines = buffered.split("\n");
-      buffered = lines.pop()!;
-      for (const line of lines) handle(line);
-    },
-    flush(): void {
-      if (!buffered) return;
-      const remainder = buffered;
-      buffered = "";
-      handle(remainder);
-    },
-  };
 }
 
 export function runYtdlpAttempt({
@@ -56,10 +39,10 @@ export function runYtdlpAttempt({
     }
   };
 
-  const stdout = lineReader((line) => {
+  const stdout = createLineReader((line) => {
     onLine(line);
   });
-  const stderr = lineReader(handleStderrLine);
+  const stderr = createLineReader(handleStderrLine);
 
   const proc = spawn(binPath, args, { stdio: ["ignore", "pipe", "pipe"] });
   onSpawn(proc);
