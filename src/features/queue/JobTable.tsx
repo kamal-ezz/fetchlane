@@ -39,6 +39,11 @@ export default function JobTable({
     pageIndex: 0,
     pageSize: 25,
   });
+  const [appliedKey, setAppliedKey] = useState(paginationKey);
+  if (appliedKey !== paginationKey) {
+    setAppliedKey(paginationKey);
+    setPagination((previous) => ({ ...previous, pageIndex: 0 }));
+  }
   const columns = useMemo<ColumnDef<Job>[]>(
     () => [{ id: "download", header: "Download", cell: () => null }],
     [],
@@ -54,10 +59,6 @@ export default function JobTable({
   });
   const pageCount = table.getPageCount();
   const pageIndex = table.getState().pagination.pageIndex;
-
-  useEffect(() => {
-    table.setPageIndex(0);
-  }, [paginationKey, table]);
 
   useEffect(() => {
     if (pageIndex >= pageCount && pageCount > 0) {

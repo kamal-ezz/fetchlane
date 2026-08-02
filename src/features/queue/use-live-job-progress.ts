@@ -47,6 +47,7 @@ export function useLiveJobProgress(job: Job): LiveJobProgress {
     etaSeconds,
   } = job.progress;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-anchors the clock whenever yt-dlp reports new progress
   useEffect(() => {
     const now = Date.now();
     setClock((previous) => ({

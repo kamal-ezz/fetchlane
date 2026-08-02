@@ -22,6 +22,7 @@ import {
 } from "./download-progress";
 import { buildDownloadArgs } from "./ytdlp-args";
 import { runYtdlpAttempt, type AttemptResult } from "./job-runner";
+import { terminateProcessTree, type TerminationSignal } from "./process-tree";
 import {
   automaticRetryAttempts,
   classifyDownloadFailure,
@@ -31,6 +32,7 @@ import {
 
 const LOG_TAIL_MAX = 200;
 const PROGRESS_EMIT_INTERVAL_MS = 150;
+const FORCE_KILL_GRACE_MS = 5_000;
 const POSTPROCESS_LINE_RE =
   /^\[(?:Merger|ExtractAudio|VideoConvertor|VideoRemuxer|Fixup[^\]]*|EmbedThumbnail|EmbedSubtitle|Metadata|SponsorBlock|ModifyChapters|SplitChapters)\]/;
 
@@ -42,6 +44,7 @@ interface RunningJob {
   cancelRequested: boolean;
   retryTimer: NodeJS.Timeout | null;
   wakeRetryWait: (() => void) | null;
+  forceKillTimer: NodeJS.Timeout | null;
   attempt: number;
   tracker: StreamProgressTracker;
 }
@@ -240,9 +243,7 @@ export class Manager {
       if (rj.retryTimer && rj.wakeRetryWait) {
         rj.wakeRetryWait();
       }
-      if (rj.proc) {
-        rj.proc.kill("SIGTERM");
-      }
+      this.stopProcess(rj, "SIGTERM");
       this.setJobState(id, "pausing", null);
       return;
     }
@@ -287,7 +288,7 @@ export class Manager {
         rj.wakeRetryWait = null;
       }
       if (rj.proc) {
-        rj.proc.kill("SIGKILL");
+        this.stopProcess(rj, "SIGKILL");
       } else {
         this.setJobState(id, "cancelled", null);
       }
@@ -389,6 +390,7 @@ export class Manager {
       cancelRequested: false,
       retryTimer: null,
       wakeRetryWait: null,
+      forceKillTimer: null,
       attempt: 0,
       tracker: newStreamTracker(),
     };
@@ -508,7 +510,22 @@ export class Manager {
       onLine: (line) => this.handleLine(id, line),
     });
     rj.proc = null;
+    if (rj.forceKillTimer) {
+      clearTimeout(rj.forceKillTimer);
+      rj.forceKillTimer = null;
+    }
     return result;
+  }
+
+  private stopProcess(rj: RunningJob, signal: TerminationSignal): void {
+    const proc = rj.proc;
+    if (!proc) return;
+    terminateProcessTree(proc, signal);
+    if (signal === "SIGKILL" || rj.forceKillTimer) return;
+    rj.forceKillTimer = setTimeout(() => {
+      rj.forceKillTimer = null;
+      if (rj.proc) terminateProcessTree(rj.proc, "SIGKILL");
+    }, FORCE_KILL_GRACE_MS);
   }
 
   private waitForRetryDelay(rj: RunningJob, delayMs: number): Promise<boolean> {
