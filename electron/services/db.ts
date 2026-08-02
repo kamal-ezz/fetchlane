@@ -163,53 +163,33 @@ export class JobsDb {
   }
 
   deleteTerminalJobs(): number {
-    const transaction = this.db.transaction(() => {
-      const result = this.db
-        .prepare(
-          `DELETE FROM jobs
-           WHERE state IN ('completed', 'failed', 'cancelled')`,
-        )
-        .run();
-      return result.changes;
-    });
-    return transaction();
+    return this.db
+      .prepare(
+        `DELETE FROM jobs
+         WHERE state IN ('completed', 'failed', 'cancelled')`,
+      )
+      .run().changes;
   }
 
   deleteTerminalJobsBefore(cutoffMs: number): number {
-    if (!Number.isFinite(cutoffMs)) {
-      throw new Error("cutoffMs must be a finite number");
-    }
-    const transaction = this.db.transaction(() => {
-      const result = this.db
-        .prepare(
-          `DELETE FROM jobs
-           WHERE state IN ('completed', 'failed', 'cancelled')
-             AND finished_at < ?`,
-        )
-        .run(cutoffMs);
-      return result.changes;
-    });
-    return transaction();
+    return this.db
+      .prepare(
+        `DELETE FROM jobs
+         WHERE state IN ('completed', 'failed', 'cancelled')
+           AND finished_at < ?`,
+      )
+      .run(cutoffMs).changes;
   }
 
   setQueueOrder(orderedIds: string[]): void {
-    const transaction = this.db.transaction(() => {
-      const requestedIds = new Set(orderedIds);
-      if (
-        !orderedIds.every((id) => typeof id === "string") ||
-        requestedIds.size !== orderedIds.length
-      ) {
-        throw new Error("Queue order must contain unique job ids");
-      }
-
-      const update = this.db.prepare(
-        "UPDATE jobs SET queue_position = ? WHERE id = ? AND state = 'queued'",
-      );
+    const update = this.db.prepare(
+      "UPDATE jobs SET queue_position = ? WHERE id = ? AND state = 'queued'",
+    );
+    this.db.transaction(() => {
       for (const [position, id] of orderedIds.entries()) {
         update.run(position, id);
       }
-    });
-    transaction();
+    })();
   }
 
   loadAll(): Job[] {

@@ -53,17 +53,6 @@ export async function checkOutputStorage(
     );
   }
 
-  if (typeof directory !== "string" || directory.trim().length === 0) {
-    return result(
-      directory,
-      "error",
-      normalizedRequired,
-      null,
-      "Choose an output folder.",
-      "invalid-directory",
-    );
-  }
-
   let stats: { isDirectory(): boolean };
   try {
     stats = await internals.stat(directory);

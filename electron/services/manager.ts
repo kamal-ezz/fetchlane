@@ -1,7 +1,7 @@
 import type { ChildProcess } from "child_process";
 import { randomUUID } from "crypto";
 import type { YtdlpBin } from "./ytdlp";
-import { JobsDb } from "./db";
+import type { JobsDb } from "./db";
 import {
   DEFAULT_NETWORK_OPTIONS,
   MAX_CONCURRENT_FRAGMENTS,
@@ -172,11 +172,6 @@ export class Manager {
   }
 
   reorderQueue(ids: string[]): string[] {
-    if (!Array.isArray(ids)) throw new Error("Queue order must be an array");
-    if (ids.some((id) => typeof id !== "string")) {
-      throw new Error("Queue order must contain job ids");
-    }
-
     const requestedSet = new Set(ids);
     if (requestedSet.size !== ids.length) {
       throw new Error("Queue order cannot repeat the same job");
@@ -197,25 +192,18 @@ export class Manager {
       reordered[slot] = requested[index]!;
     });
 
-    const persistedDb = this.db as
-      | (JobsDb & { setQueueOrder?: (orderedIds: string[]) => void })
-      | null;
-    if (persistedDb?.setQueueOrder) {
-      persistedDb.setQueueOrder([...reordered]);
-    }
-
+    this.db?.setQueueOrder([...reordered]);
     this.queue = reordered;
-    this.syncQueuePositions(!persistedDb?.setQueueOrder);
+    this.syncQueuePositions(false);
     return [...this.queue];
   }
 
+  private unfinishedJobs(): Job[] {
+    return this.listJobs().filter((j) => !isTerminal(j.state));
+  }
+
   unfinishedCount(): number {
-    return this.listJobs().filter((j) =>
-      j.state === "running" ||
-      j.state === "pausing" ||
-      j.state === "paused" ||
-      j.state === "queued"
-    ).length;
+    return this.unfinishedJobs().length;
   }
 
   enqueue(spec: JobSpec): string {
@@ -314,15 +302,7 @@ export class Manager {
   }
 
   async cancelUnfinishedAndWait(): Promise<void> {
-    const ids = this.listJobs()
-      .filter((j) =>
-        j.state === "running" ||
-        j.state === "pausing" ||
-        j.state === "paused" ||
-        j.state === "queued"
-      )
-      .map((j) => j.id);
-    for (const id of ids) this.cancel(id);
+    for (const job of this.unfinishedJobs()) this.cancel(job.id);
     await Promise.allSettled([...this.jobRuns.values()]);
   }
 
@@ -338,10 +318,7 @@ export class Manager {
     const terminalIds = [...this.jobs.values()]
       .filter((job) => isTerminal(job.state))
       .map((job) => job.id);
-    const historyDb = this.db as
-      | (JobsDb & { deleteTerminalJobs?: () => number })
-      | null;
-    historyDb?.deleteTerminalJobs?.();
+    this.db?.deleteTerminalJobs();
     for (const id of terminalIds) this.jobs.delete(id);
     return terminalIds.length;
   }
@@ -358,10 +335,7 @@ export class Manager {
           job.finishedAt < cutoffMs,
       )
       .map((job) => job.id);
-    const historyDb = this.db as
-      | (JobsDb & { deleteTerminalJobsBefore?: (cutoff: number) => number })
-      | null;
-    historyDb?.deleteTerminalJobsBefore?.(cutoffMs);
+    this.db?.deleteTerminalJobsBefore(cutoffMs);
     for (const id of terminalIds) this.jobs.delete(id);
     return terminalIds.length;
   }
@@ -666,16 +640,7 @@ export class Manager {
       changed.push(job);
     }
     if (!changed.length) return;
-    if (persist) {
-      const batchDb = this.db as
-        | (JobsDb & { upsertMany?: (jobs: Job[]) => void })
-        | null;
-      if (batchDb?.upsertMany) {
-        batchDb.upsertMany(changed);
-      } else {
-        for (const job of changed) this.db?.upsert(job);
-      }
-    }
+    if (persist) this.db?.upsertMany(changed);
     this.emit("job://positions", {
       positions: changed.map(
         (job) => [job.id, job.queuePosition] as [string, number | null],
