@@ -3,53 +3,9 @@ import {
   COOKIE_BROWSERS,
   HISTORY_RETENTION_DAYS,
 } from "../../electron/core/preferences.types";
+import { isBlockedHostname } from "../../electron/core/host-security";
 
 const absolutePathPattern = /^(?:[a-zA-Z]:[\\/]|[\\/]{1,2})/;
-const blockedHostSuffixes = [
-  ".localhost",
-  ".local",
-  ".internal",
-  ".home.arpa",
-  ".arpa",
-];
-
-function isObviouslyPrivateHostname(value: string): boolean {
-  const hostname = value
-    .replace(/^\[|\]$/g, "")
-    .replace(/\.$/, "")
-    .toLowerCase();
-  if (
-    hostname === "localhost" ||
-    (!hostname.includes(".") && !hostname.includes(":")) ||
-    blockedHostSuffixes.some((suffix) => hostname.endsWith(suffix))
-  ) {
-    return true;
-  }
-  if (hostname.includes(":")) {
-    return (
-      hostname === "::" ||
-      hostname === "::1" ||
-      /^f[cd]/.test(hostname) ||
-      /^fe[89ab]/.test(hostname) ||
-      /^ff/.test(hostname) ||
-      /^::ffff:(?:0?127\.|10\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.168\.)/i.test(hostname)
-    );
-  }
-  const parts = hostname.split(".").map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part))) return false;
-  const [a, b] = parts;
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && (b === 0 || b === 168)) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    a >= 224
-  );
-}
 
 export const httpUrlSchema = z
   .string()
@@ -74,7 +30,7 @@ export const httpUrlSchema = z
           !parsed.username &&
           !parsed.password &&
           value.length <= 8 * 1024 &&
-          !isObviouslyPrivateHostname(parsed.hostname)
+          !isBlockedHostname(parsed.hostname)
         );
       } catch {
         return false;

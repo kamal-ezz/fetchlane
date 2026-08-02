@@ -1,18 +1,13 @@
-import { useSyncExternalStore } from "react";
 import type { Job, JobSpec } from "@/lib/types";
+import { createStore, useStore } from "@/stores/store";
 
 export interface DuplicateDownloadPrompt {
   spec: JobSpec;
   copyNumber: number;
 }
 
-let pending: DuplicateDownloadPrompt | null = null;
+const prompt = createStore<DuplicateDownloadPrompt | null>(null);
 let resolvePending: ((confirmed: boolean) => void) | null = null;
-const listeners = new Set<() => void>();
-
-function emit() {
-  for (const listener of listeners) listener();
-}
 
 function normalizeUrl(value: string): string {
   try {
@@ -72,11 +67,10 @@ export function requestDuplicateConfirmation(
   spec: JobSpec,
   copyNumber: number,
 ): Promise<boolean> {
-  if (pending) {
+  if (prompt.getSnapshot()) {
     return Promise.reject(new Error("A duplicate download confirmation is already open."));
   }
-  pending = { spec, copyNumber };
-  emit();
+  prompt.set({ spec, copyNumber });
   return new Promise((resolve) => {
     resolvePending = resolve;
   });
@@ -84,19 +78,11 @@ export function requestDuplicateConfirmation(
 
 export function resolveDuplicateConfirmation(confirmed: boolean) {
   const resolve = resolvePending;
-  pending = null;
   resolvePending = null;
-  emit();
+  prompt.set(null);
   resolve?.(confirmed);
 }
 
 export function useDuplicateDownloadPrompt(): DuplicateDownloadPrompt | null {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => pending,
-    () => pending,
-  );
+  return useStore(prompt);
 }

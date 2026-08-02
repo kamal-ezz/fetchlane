@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Manager } from "../services/manager";
+import type { JobsDb } from "../services/db";
 import type { Job } from "../services/manager.types";
 import {
   accumulateProgress,
@@ -32,6 +33,23 @@ function testYtdlp(): YtdlpBin {
     ensure: async () => ({ path: "yt-dlp", version: "test" }),
     setCookiesFromBrowser: () => {},
   } as unknown as YtdlpBin;
+}
+
+function fakeDb(overrides: Partial<JobsDb> = {}): JobsDb {
+  return {
+    loadAll: () => [],
+    upsert: () => {},
+    upsertMany: () => {},
+    delete: () => {},
+    deleteTerminalJobs: () => 0,
+    deleteTerminalJobsBefore: () => 0,
+    setQueueOrder: () => {},
+    kvGet: () => null,
+    kvSet: () => {},
+    kvSetMany: () => {},
+    close: () => {},
+    ...overrides,
+  } as JobsDb;
 }
 
 function cloneJob(job: Job): Job {
@@ -328,7 +346,7 @@ describe("Manager shutdown helpers", () => {
 
   it("restores unfinished persisted jobs as paused", () => {
     const saved: Job[] = [];
-    const db = {
+    const db = fakeDb({
       loadAll: () => [
         jobFixture({
           state: "running",
@@ -343,9 +361,9 @@ describe("Manager shutdown helpers", () => {
         }),
       ],
       upsert: (job: Job) => saved.push(cloneJob(job)),
-    };
+    });
 
-    const manager = new Manager(testYtdlp(), 1, () => {}, db as never);
+    const manager = new Manager(testYtdlp(), 1, () => {}, db);
     const [job] = manager.listJobs();
 
     expect(job.state).toBe("paused");
@@ -355,15 +373,15 @@ describe("Manager shutdown helpers", () => {
   });
 
   it("restores persisted queued jobs in saved queue order", () => {
-    const db = {
+    const db = fakeDb({
       loadAll: () => [
         jobFixture({ id: "job-a", state: "queued", queuePosition: 1, createdAt: 1 }),
         jobFixture({ id: "job-b", state: "queued", queuePosition: 0, createdAt: 2 }),
       ],
       upsert: () => {},
-    };
+    });
 
-    const manager = new Manager(testYtdlp(), 0, () => {}, db as never);
+    const manager = new Manager(testYtdlp(), 0, () => {}, db);
 
     expect(manager.queuedIds()).toEqual(["job-b", "job-a"]);
   });
@@ -378,11 +396,11 @@ describe("Manager shutdown helpers", () => {
       },
       setCookiesFromBrowser: () => {},
     } as unknown as YtdlpBin;
-    const db = {
+    const db = fakeDb({
       loadAll: () => [jobFixture({ state: "queued", queuePosition: 0 })],
       upsert: () => {},
-    };
-    const manager = new Manager(ytdlp, 1, () => {}, db as never);
+    });
+    const manager = new Manager(ytdlp, 1, () => {}, db);
 
     expect(manager.queuedIds()).toEqual(["job-1"]);
     manager.start();
@@ -393,12 +411,12 @@ describe("Manager shutdown helpers", () => {
 
   it("normalizes persisted pausing jobs back to paused on startup", () => {
     const saved: Job[] = [];
-    const db = {
+    const db = fakeDb({
       loadAll: () => [jobFixture({ state: "pausing" })],
       upsert: (job: Job) => saved.push(cloneJob(job)),
-    };
+    });
 
-    const manager = new Manager(testYtdlp(), 1, () => {}, db as never);
+    const manager = new Manager(testYtdlp(), 1, () => {}, db);
 
     expect(manager.listJobs()[0]?.state).toBe("paused");
     expect(saved[0]?.state).toBe("paused");
@@ -428,11 +446,11 @@ describe("Manager shutdown helpers", () => {
 
   it("resumes paused jobs by requeueing the same job", () => {
     const saved: Job[] = [];
-    const db = {
+    const db = fakeDb({
       loadAll: () => [jobFixture({ state: "paused" })],
       upsert: (job: Job) => saved.push(cloneJob(job)),
-    };
-    const manager = new Manager(testYtdlp(), 0, () => {}, db as never);
+    });
+    const manager = new Manager(testYtdlp(), 0, () => {}, db);
 
     manager.resume("job-1");
 
@@ -446,11 +464,11 @@ describe("Manager shutdown helpers", () => {
 
   it("clears queue position when pausing a queued job", () => {
     const saved: Job[] = [];
-    const db = {
+    const db = fakeDb({
       loadAll: () => [],
       upsert: (job: Job) => saved.push(cloneJob(job)),
-    };
-    const manager = new Manager(testYtdlp(), 0, () => {}, db as never);
+    });
+    const manager = new Manager(testYtdlp(), 0, () => {}, db);
     const id = manager.enqueue({ ...baseSpec, extraArgs: [] });
 
     manager.pause(id);
@@ -525,12 +543,12 @@ describe("Manager queue and history APIs", () => {
   it("reorders exactly the queued set and persists authoritative positions", () => {
     const savedOrders: string[][] = [];
     const saved: Job[] = [];
-    const db = {
+    const db = fakeDb({
       loadAll: () => [],
       upsert: (job: Job) => saved.push(cloneJob(job)),
       setQueueOrder: (ids: string[]) => savedOrders.push([...ids]),
-    };
-    const manager = new Manager(testYtdlp(), 0, () => {}, db as never);
+    });
+    const manager = new Manager(testYtdlp(), 0, () => {}, db);
     const ids = [
       manager.enqueue({ ...baseSpec, extraArgs: [] }),
       manager.enqueue({ ...baseSpec, extraArgs: [] }),
@@ -583,7 +601,7 @@ describe("Manager queue and history APIs", () => {
 
   it("clears and prunes only terminal history", () => {
     const dbCalls = { clear: 0, prune: 0 };
-    const db = {
+    const db = fakeDb({
       loadAll: () => [
         jobFixture({ id: "done-old", state: "completed", finishedAt: 10 }),
         jobFixture({ id: "done-new", state: "failed", finishedAt: 200 }),
@@ -598,8 +616,8 @@ describe("Manager queue and history APIs", () => {
         dbCalls.prune++;
         return 1;
       },
-    };
-    const manager = new Manager(testYtdlp(), 0, () => {}, db as never);
+    });
+    const manager = new Manager(testYtdlp(), 0, () => {}, db);
 
     expect(manager.pruneTerminalHistory(100)).toBe(1);
     expect(manager.listJobs().map((job) => job.id)).toEqual([

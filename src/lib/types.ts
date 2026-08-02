@@ -12,133 +12,39 @@ export type {
   Progress,
 } from "../../electron/services/manager.types";
 
-export interface ProbeFormat {
-  formatId: string;
-  ext: string | null;
-  resolution: string | null;
-  fps: number | null;
-  vcodec: string | null;
-  acodec: string | null;
-  filesize: number | null;
-  filesizeApprox: number | null;
-  tbr: number | null;
-  abr: number | null;
-  note: string | null;
-}
+export type {
+  ProbeEntry,
+  ProbeFormat,
+  ProbeResult,
+} from "../../electron/services/ytdlp";
 
-export interface ProbeEntry {
-  url: string;
-  title: string | null;
-  duration: number | null;
-  thumbnail: string | null;
-  uploader: string | null;
-}
+export type {
+  CapabilityKind,
+  ExtractionBackend,
+  ExtractionCapability,
+  ExtractionResult,
+  ResolvedMediaSource,
+} from "../../electron/extract/types";
 
-export interface ProbeResult {
-  kind: "video" | "playlist";
-  title: string | null;
-  uploader: string | null;
-  duration: number | null;
-  thumbnail: string | null;
-  formats: ProbeFormat[];
-  entries: ProbeEntry[];
-  originalUrl: string;
-}
+export type { StorageCheck } from "../../electron/services/storage";
 
-export type ExtractionBackend = "ytdlp" | "generic" | "ajax" | "browser";
+export type {
+  PostprocessingConfig,
+  Preset,
+  RecodeFormat,
+  SponsorBlockAction,
+  SponsorBlockCategory,
+  SponsorBlockConfig,
+  SubtitleConfig,
+  SubtitleMode,
+} from "../../electron/core/preset.types";
 
-export type CapabilityKind =
-  | "supported"
-  | "fallback"
-  | "unsupported"
-  | "drm"
-  | "auth"
-  | "blocked";
-
-export interface ExtractionCapability {
-  kind: CapabilityKind;
-  reason: string | null;
-  backend: ExtractionBackend | null;
-}
-
-export interface ResolvedMediaSource {
-  url: string;
-  kind: "direct" | "hls" | "dash";
-  formatId?: string;
-  headers?: Record<string, string>;
-}
-
-export interface ExtractionResult {
-  requestedUrl: string;
-  backend: ExtractionBackend;
-  capability: ExtractionCapability;
-  probe: ProbeResult | null;
-  sources: ResolvedMediaSource[];
-  warnings: string[];
-}
-
-export interface StorageCheck {
-  status: "ready" | "warning" | "error";
-  directory: string;
-  requiredBytes: number | null;
-  freeBytes: number | null;
-  message: string;
-  error: string | null;
-}
-
-export type SubtitleMode =
-  | "none"
-  | "embed"
-  | "write"
-  | "auto-embed"
-  | "auto-write";
-
-export interface SubtitleConfig {
-  mode: SubtitleMode;
-  langs: string;
-}
-
-export type SponsorBlockAction = "none" | "mark" | "remove";
-
-export const SPONSORBLOCK_CATEGORIES = [
-  "sponsor",
-  "intro",
-  "outro",
-  "selfpromo",
-  "interaction",
-  "preview",
-  "music_offtopic",
-  "filler",
-] as const;
-
-export type SponsorBlockCategory = (typeof SPONSORBLOCK_CATEGORIES)[number];
-
-export interface SponsorBlockConfig {
-  action: SponsorBlockAction;
-  categories: SponsorBlockCategory[];
-}
-
-export interface PostprocessingConfig {
-  embedMetadata: boolean;
-  embedThumbnail: boolean;
-  embedChapters: boolean;
-  writeThumbnail: boolean;
-  writeInfoJson: boolean;
-  splitChapters: boolean;
-  recodeVideo: string | null;
-}
-
-export interface Preset {
-  id: string;
-  name: string;
-  format: string;
-  outputDir: string | null;
-  outputTemplate: string | null;
-  extraArgs: string[];
-  subtitles: SubtitleConfig;
-  sponsorblock: SponsorBlockConfig;
-  postprocessing: PostprocessingConfig;
-}
+export {
+  RECODE_FORMATS,
+  SPONSORBLOCK_ACTIONS,
+  SPONSORBLOCK_CATEGORIES,
+  SUBTITLE_MODES,
+} from "../../electron/core/preset.types";
 
 export type {
   CookieBrowser,

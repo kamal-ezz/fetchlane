@@ -18,8 +18,12 @@ import {
 } from "@/components/ui/select";
 import SettingsField from "@/features/settings/SettingsField";
 import { cn } from "@/lib/cn";
-import type { Preset, SponsorBlockCategory } from "@/lib/types";
-import { SPONSORBLOCK_CATEGORIES } from "@/lib/types";
+import type { Preset, RecodeFormat, SponsorBlockCategory } from "@/lib/types";
+import { RECODE_FORMATS, SPONSORBLOCK_CATEGORIES } from "@/lib/types";
+
+function asRecodeFormat(value: string | null): RecodeFormat | null {
+  return RECODE_FORMATS.find((format) => format === value) ?? null;
+}
 
 interface Props {
   preset: Preset;
@@ -260,7 +264,7 @@ export default function PresetEditor({
                     patch({
                       postprocessing: {
                         ...preset.postprocessing,
-                        recodeVideo: value || null,
+                        recodeVideo: asRecodeFormat(value),
                       },
                     })
                   }
@@ -268,11 +272,11 @@ export default function PresetEditor({
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="">Don't recode</SelectItem>
-                    <SelectItem value="mp4">mp4</SelectItem>
-                    <SelectItem value="mkv">mkv</SelectItem>
-                    <SelectItem value="webm">webm</SelectItem>
-                    <SelectItem value="mov">mov</SelectItem>
-                    <SelectItem value="avi">avi</SelectItem>
+                    {RECODE_FORMATS.map((format) => (
+                      <SelectItem key={format} value={format}>
+                        {format}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </SettingsField>

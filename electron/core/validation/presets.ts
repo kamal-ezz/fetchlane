@@ -5,6 +5,20 @@ import {
   asRecord,
   rejectUnknownFields,
 } from "./primitives";
+import {
+  RECODE_FORMATS,
+  SPONSORBLOCK_ACTIONS,
+  SPONSORBLOCK_CATEGORIES,
+  SUBTITLE_MODES,
+  type PostprocessingConfig,
+  type Preset,
+  type RecodeFormat,
+  type SponsorBlockAction,
+  type SponsorBlockCategory,
+  type SponsorBlockConfig,
+  type SubtitleConfig,
+  type SubtitleMode,
+} from "../preset.types";
 
 const PRESET_KEYS = new Set([
   "id",
@@ -28,52 +42,25 @@ const POSTPROCESSING_KEYS = new Set([
   "splitChapters",
   "recodeVideo",
 ]);
-const SUBTITLE_MODES = new Set([
-  "none",
-  "embed",
-  "write",
-  "auto-embed",
-  "auto-write",
-]);
-const SPONSORBLOCK_ACTIONS = new Set(["none", "mark", "remove"]);
-const SPONSORBLOCK_CATEGORIES = new Set([
-  "sponsor",
-  "intro",
-  "outro",
-  "selfpromo",
-  "preview",
-  "filler",
-  "interaction",
-  "music_offtopic",
-]);
-const RECODE_FORMATS = new Set(["mp4", "mkv", "webm", "mov", "avi"]);
 
-export function validatePresets(value: unknown): unknown[] {
+export function validatePresets(value: unknown): Preset[] {
   if (!Array.isArray(value)) throw new Error("presets must be an array");
   if (value.length > 100) throw new Error("presets cannot contain more than 100 items");
   const ids = new Set<string>();
   return value.map((preset, index) => {
     const validated = validatePreset(preset, index);
-    const id = validated.id as string;
-    if (ids.has(id)) throw new Error(`presets contains duplicate id: ${id}`);
-    ids.add(id);
+    if (ids.has(validated.id)) {
+      throw new Error(`presets contains duplicate id: ${validated.id}`);
+    }
+    ids.add(validated.id);
     return validated;
   });
 }
 
-function validatePreset(value: unknown, index: number): Record<string, unknown> {
+function validatePreset(value: unknown, index: number): Preset {
   const name = `presets[${index}]`;
   const preset = asRecord(value, name);
   rejectUnknownFields(preset, name, PRESET_KEYS);
-  const subtitles = validateSubtitles(preset.subtitles, `${name}.subtitles`);
-  const sponsorblock = validateSponsorBlock(
-    preset.sponsorblock,
-    `${name}.sponsorblock`,
-  );
-  const postprocessing = validatePostprocessing(
-    preset.postprocessing,
-    `${name}.postprocessing`,
-  );
   return {
     id: asLimitedString(preset.id, `${name}.id`, 256),
     name: asLimitedString(preset.name, `${name}.name`, 256),
@@ -89,42 +76,54 @@ function validatePreset(value: unknown, index: number): Record<string, unknown> 
       8 * 1024,
     ),
     extraArgs: validateExtraArgs(preset.extraArgs),
-    subtitles,
-    sponsorblock,
-    postprocessing,
+    subtitles: validateSubtitles(preset.subtitles, `${name}.subtitles`),
+    sponsorblock: validateSponsorBlock(
+      preset.sponsorblock,
+      `${name}.sponsorblock`,
+    ),
+    postprocessing: validatePostprocessing(
+      preset.postprocessing,
+      `${name}.postprocessing`,
+    ),
   };
 }
 
-function validateSubtitles(value: unknown, name: string) {
+function validateSubtitles(value: unknown, name: string): SubtitleConfig {
   const config = asRecord(value, name);
   rejectUnknownFields(config, name, SUBTITLE_KEYS);
-  const mode = enumValue(config.mode, name + ".mode", SUBTITLE_MODES);
   return {
-    mode,
+    mode: enumValue<SubtitleMode>(config.mode, `${name}.mode`, SUBTITLE_MODES),
     langs: asLimitedString(config.langs, `${name}.langs`, 2 * 1024),
   };
 }
 
-function validateSponsorBlock(value: unknown, name: string) {
+function validateSponsorBlock(value: unknown, name: string): SponsorBlockConfig {
   const config = asRecord(value, name);
   rejectUnknownFields(config, name, SPONSORBLOCK_KEYS);
   if (!Array.isArray(config.categories) || config.categories.length > 8) {
     throw new Error(`${name}.categories must be an array of supported categories`);
   }
   const categories = config.categories.map((category, index) =>
-    enumValue(
+    enumValue<SponsorBlockCategory>(
       category,
       `${name}.categories[${index}]`,
       SPONSORBLOCK_CATEGORIES,
     ),
   );
   return {
-    action: enumValue(config.action, `${name}.action`, SPONSORBLOCK_ACTIONS),
+    action: enumValue<SponsorBlockAction>(
+      config.action,
+      `${name}.action`,
+      SPONSORBLOCK_ACTIONS,
+    ),
     categories: [...new Set(categories)],
   };
 }
 
-function validatePostprocessing(value: unknown, name: string) {
+function validatePostprocessing(
+  value: unknown,
+  name: string,
+): PostprocessingConfig {
   const config = asRecord(value, name);
   rejectUnknownFields(config, name, POSTPROCESSING_KEYS);
   return {
@@ -137,15 +136,23 @@ function validatePostprocessing(value: unknown, name: string) {
     recodeVideo:
       config.recodeVideo === null
         ? null
-        : enumValue(config.recodeVideo, `${name}.recodeVideo`, RECODE_FORMATS),
+        : enumValue<RecodeFormat>(
+            config.recodeVideo,
+            `${name}.recodeVideo`,
+            RECODE_FORMATS,
+          ),
   };
 }
 
-function enumValue(value: unknown, name: string, allowed: ReadonlySet<string>): string {
-  if (typeof value !== "string" || !allowed.has(value)) {
+function enumValue<T extends string>(
+  value: unknown,
+  name: string,
+  allowed: readonly T[],
+): T {
+  if (typeof value !== "string" || !(allowed as readonly string[]).includes(value)) {
     throw new Error(`${name} is not supported`);
   }
-  return value;
+  return value as T;
 }
 
 function booleanValue(value: unknown, name: string): boolean {
