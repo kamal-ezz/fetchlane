@@ -48,3 +48,4 @@
 - avoid this pattern of creating a var for classnames
 - do not kill processes you didnt run unless asked to
 - avoid patterns like min-w-[132px] if possible
+- prefer flattened JSX over complicated branching
