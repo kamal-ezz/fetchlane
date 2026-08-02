@@ -43,7 +43,7 @@ export function UrlBar({
           <Label htmlFor="url-probe-input" className="sr-only">
             Video URL
           </Label>
-          <Input className="h-auto px-[0.8rem] py-[0.6rem] text-base text-inherit focus:border-accent focus-visible:ring-0" type="text" id="url-probe-input" aria-label="Video URL" aria-describedby={error ? "url-probe-error" : undefined} placeholder="Paste a URL — YouTube, Twitch, Vimeo, TikTok, Twitter/X, …" value={url} onChange={event => {
+          <Input className="h-auto px-[0.8rem] py-[0.6rem] text-lead text-inherit focus:border-accent focus-visible:ring-0" type="text" id="url-probe-input" aria-label="Video URL" aria-describedby={error ? "url-probe-error" : undefined} placeholder="Paste a URL — YouTube, Twitch, Vimeo, TikTok, Twitter/X, …" value={url} onChange={event => {
           urlRef.current = event.target.value;
           setUrl(event.target.value);
         }} onKeyDown={event => {
@@ -61,7 +61,7 @@ export function UrlBar({
         </Button>
       </div>
       {loading && <Progress value={null} aria-label="Checking URL" aria-valuetext="Checking the URL for downloadable media" className="mt-1.5 h-[3px] rounded-sm bg-hover" indicatorClassName="w-2/5 animate-progress-slide rounded-sm bg-accent motion-reduce:w-full motion-reduce:animate-none" />}
-      {error && <p className="mt-2 mb-0 text-[0.9rem] text-danger" id="url-probe-error" role="alert">
+      {error && <p className="mt-2 mb-0 text-body text-danger" id="url-probe-error" role="alert">
 
           {error}
         </p>}

@@ -1,5 +1,6 @@
 import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion";
 import type { ComponentProps } from "react";
+import { ChevronRight } from "lucide-react";
 import Icon from "@/components/Icon";
 import { cn } from "@/lib/cn";
 
@@ -37,7 +38,7 @@ function AccordionTrigger({
         )}
         {...props}
       >
-        {children ?? <Icon name="chevron-right" />}
+        {children ?? <Icon icon={ChevronRight} />}
       </AccordionPrimitive.Trigger>
     </AccordionPrimitive.Header>
   );

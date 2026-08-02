@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-compact font-medium whitespace-nowrap transition-all outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
@@ -18,16 +18,16 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
         subtle:
           "cursor-pointer rounded-lg border border-transparent bg-transparent text-muted hover:bg-hover hover:text-text",
-        chip: "cursor-pointer border border-border bg-transparent font-[650] text-muted enabled:hover:border-accent enabled:hover:text-accent",
+        chip: "cursor-pointer border border-border bg-transparent font-semibold text-muted enabled:hover:border-accent enabled:hover:text-accent",
         accent:
-          "cursor-pointer border border-edge-accent bg-accent/12 font-[650] text-accent enabled:hover:border-accent enabled:hover:bg-accent/22",
+          "cursor-pointer border border-edge-accent bg-accent/12 font-semibold text-accent enabled:hover:border-accent enabled:hover:bg-accent/22",
       },
       size: {
         default: "h-9 px-4 py-2",
-        sm: "h-8 rounded-md px-3 text-xs",
+        sm: "h-8 rounded-md px-3 text-mini",
         lg: "h-10 rounded-md px-6",
         icon: "size-9 p-0",
-        toolbar: "min-h-[34px] px-[0.7rem] py-[0.35rem] text-[0.8rem]",
+        toolbar: "min-h-[34px] px-[0.7rem] py-[0.35rem] text-compact",
         cta: "min-h-11 rounded-lg px-[1.1rem] py-[0.65rem] font-semibold",
       },
     },

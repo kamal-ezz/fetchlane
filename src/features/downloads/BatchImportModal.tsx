@@ -97,75 +97,80 @@ export default function BatchImportModal({
     if (!open && !busy) onClose();
   }}>
 
-      <DialogContent ref={dialogRef} showCloseButton={false} aria-labelledby="batch-import-title" initialFocus={textareaRef} className={cn("flex max-h-[min(90vh,740px)] w-[min(960px,calc(100vw-40px))] !max-w-none flex-col overflow-hidden rounded-xl border border-border !bg-panel !p-0", "shadow-[0_20px_70px_rgb(0_0_0/0.3),0_4px_18px_rgb(0_0_0/0.14)]", "max-[700px]:max-h-[94vh] max-[700px]:w-full max-[700px]:self-end max-[700px]:-mx-5 max-[700px]:-mb-5 max-[700px]:rounded-b-none max-[700px]:border-r-0 max-[700px]:border-b-0")}>
+      <DialogContent ref={dialogRef} showCloseButton={false} aria-labelledby="batch-import-title" initialFocus={textareaRef} className={cn("flex max-h-[min(90vh,740px)] w-[min(960px,calc(100vw-40px))] !max-w-none flex-col overflow-hidden rounded-xl border border-border !bg-panel !p-0", "shadow-[0_20px_70px_rgb(0_0_0/0.3),0_4px_18px_rgb(0_0_0/0.14)]", "max-panel:max-h-[94vh] max-panel:w-full max-panel:self-end max-panel:-mx-5 max-panel:-mb-5 max-panel:rounded-b-none max-panel:border-r-0 max-panel:border-b-0")}>
 
-      <header className={cn("flex items-center justify-between gap-6 py-[1.1rem] max-[480px]:py-4", "px-[1.45rem] max-[700px]:px-4")}>
+      <header className={cn("flex items-center justify-between gap-6 py-[1.1rem] max-xs:py-4", "px-[1.45rem] max-panel:px-4")}>
 
-        <h2 id="batch-import-title" className="m-0 text-[1.25rem] font-bold">
+        <h2 id="batch-import-title" className="m-0 text-title font-bold">
           Import URLs
         </h2>
-        <DialogClose className={cn("rounded-lg border border-border bg-transparent px-[0.95rem] py-[0.72rem] text-inherit transition-[background-color,border-color] duration-120 ease-out motion-reduce:transition-none enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]", "inline-grid size-10 flex-none place-items-center rounded-lg border-transparent p-0 text-[0.95rem] text-muted enabled:hover:text-inherit")} type="button" disabled={busy} aria-label="Close batch import">
+        <DialogClose
+          render={<Button variant="subtle" size="icon" className="size-10 flex-none text-lead" />}
+          type="button"
+          disabled={busy}
+          aria-label="Close batch import"
+        >
 
           ✕
         </DialogClose>
       </header>
 
-      <div className={cn("grid min-h-0 grid-cols-[minmax(0,1fr)_minmax(230px,0.8fr)] gap-5 overflow-auto py-1", "px-[1.45rem] max-[700px]:px-4", "max-[700px]:grid-cols-1 max-[700px]:gap-6 max-[480px]:py-4")}>
+      <div className={cn("grid min-h-0 grid-cols-[minmax(0,1fr)_minmax(230px,0.8fr)] gap-5 overflow-auto py-1", "px-[1.45rem] max-panel:px-4", "max-panel:grid-cols-1 max-panel:gap-6 max-xs:py-4")}>
 
         <section className="flex min-w-0 flex-col" aria-label="URLs">
-          <Label className="mb-[0.4rem] block text-[0.82rem] font-[650]" htmlFor="batch-url-input">
+          <Label className="mb-[0.4rem] block text-compact font-semibold" htmlFor="batch-url-input">
             URLs
           </Label>
-          <Textarea className={cn("min-h-[270px] w-full min-w-0 resize-y rounded-[9px] border border-border bg-input px-[0.95rem] py-[0.85rem]", "font-mono text-[0.82rem] leading-[1.65] text-inherit placeholder:text-muted placeholder:opacity-72", "focus:border-accent focus:outline-2 focus:outline-offset-1 focus:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]", "max-[480px]:min-h-[180px]")} ref={textareaRef} id="batch-url-input" value={input} onChange={event => {
+          <Textarea className={cn("min-h-[270px] min-w-0 resize-y px-[0.95rem] py-[0.85rem]", "font-mono leading-[1.65] placeholder:opacity-72", "max-xs:min-h-[180px]")} ref={textareaRef} id="batch-url-input" value={input} onChange={event => {
             setInput(event.currentTarget.value);
             setError(null);
           }} placeholder={"https://example.com/video-one\nhttps://example.com/video-two"} spellCheck={false} rows={10} aria-describedby="batch-url-summary" disabled={busy} />
 
-          <p id="batch-url-summary" className="mt-2 mb-0 text-[0.78rem] leading-[1.45] text-muted" aria-live="polite" aria-atomic="true">
+          <p id="batch-url-summary" className="mt-2 mb-0 text-compact leading-[1.45] text-muted" aria-live="polite" aria-atomic="true">
 
             {analysis.valid.length} valid · {analysis.duplicateCount} duplicate
             {analysis.duplicateCount === 1 ? "" : "s"} · {analysis.invalidCount} invalid
           </p>
         </section>
 
-        <section className="flex min-h-0 min-w-0 flex-col max-[700px]:pt-0" aria-labelledby="batch-preview-title">
+        <section className="flex min-h-0 min-w-0 flex-col max-panel:pt-0" aria-labelledby="batch-preview-title">
 
-          <h3 id="batch-preview-title" className="mb-[0.4rem] block text-[0.82rem] font-[650]">
+          <h3 id="batch-preview-title" className="mb-[0.4rem] block text-compact font-semibold">
             Preview
           </h3>
           {previewUrls.length > 0 ? <ol className="m-0 min-h-[270px] list-none overflow-auto rounded-[9px] border border-border px-3 py-[0.2rem]" aria-label="Valid URL preview">
 
               {previewUrls.map((url, index) => <li key={url.key} className="grid min-w-0 grid-cols-[1.7rem_minmax(0,1fr)] items-start gap-[0.45rem] border-b border-border/75 py-[0.62rem] last:border-b-0">
 
-                  <span className="font-mono text-[0.72rem] font-bold text-muted" aria-hidden="true">
+                  <span className="font-mono text-mini font-bold text-muted" aria-hidden="true">
 
                     {String(index + 1).padStart(2, "0")}
                   </span>
-                  <span className="min-w-0 overflow-hidden text-ellipsis font-mono text-[0.78rem] leading-[1.45] text-inherit [overflow-wrap:anywhere]" title={url.value}>
+                  <span className="min-w-0 overflow-hidden text-ellipsis font-mono text-compact leading-[1.45] text-inherit [overflow-wrap:anywhere]" title={url.value}>
 
                     {url.value}
                   </span>
                 </li>)}
-            </ol> : <div className="flex min-h-[270px] items-center rounded-[9px] border border-dashed border-border px-4 text-[0.82rem] leading-[1.45] text-muted">
+            </ol> : <div className="flex min-h-[270px] items-center rounded-[9px] border border-dashed border-border px-4 text-compact leading-[1.45] text-muted">
               Valid URLs will appear here.
             </div>}
-          {remainingPreviewCount > 0 && <p className="mt-[0.65rem] mb-0 text-[0.76rem] text-muted">
+          {remainingPreviewCount > 0 && <p className="mt-[0.65rem] mb-0 text-mini text-muted">
               + {remainingPreviewCount} more URL
               {remainingPreviewCount === 1 ? "" : "s"} will be queued
             </p>}
         </section>
       </div>
 
-      <section className={cn("grid grid-cols-2 gap-5 py-4", "px-[1.45rem] max-[700px]:px-4", "max-[700px]:grid-cols-1 max-[700px]:gap-[0.85rem]")} aria-labelledby="batch-options-title">
+      <section className={cn("grid grid-cols-2 gap-5 py-4", "px-[1.45rem] max-panel:px-4", "max-panel:grid-cols-1 max-panel:gap-[0.85rem]")} aria-labelledby="batch-options-title">
 
         <div className="min-w-0">
-          <Label id="batch-options-title" className="mb-[0.4rem] block text-[0.82rem] font-[650]" htmlFor="batch-preset">
+          <Label id="batch-options-title" className="mb-[0.4rem] block text-compact font-semibold" htmlFor="batch-preset">
 
             Download preset
           </Label>
           {selectedPreset ? <Select value={selectedPreset.id} onValueChange={value => setSelectedPresetId(value ?? "")} disabled={busy}>
 
-              <SelectTrigger id="batch-preset" className="w-full min-w-0 rounded-[9px] border border-border bg-input px-[0.85rem] py-[0.72rem] text-inherit focus:border-accent focus:outline-2 focus:outline-offset-1 focus:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]">
+              <SelectTrigger id="batch-preset" className="w-full min-w-0 rounded-[9px] border border-border bg-input px-[0.85rem] py-[0.72rem] text-inherit focus:border-accent focus:ring-2 focus:ring-focus-ring">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -178,7 +183,7 @@ export default function BatchImportModal({
             </div>}
         </div>
         <div className="min-w-0">
-          <Label className="mb-[0.4rem] block text-[0.82rem] font-[650]" htmlFor="batch-destination">
+          <Label className="mb-[0.4rem] block text-compact font-semibold" htmlFor="batch-destination">
             Save to
           </Label>
           <DestinationPicker id="batch-destination" value={outputDir} onChange={setOutputDirOverride} disabled={busy} ariaLabel="Folder for this batch" triggerClassName="rounded-[9px] px-[0.85rem] py-[0.72rem]" />
@@ -186,14 +191,14 @@ export default function BatchImportModal({
         </div>
       </section>
 
-      {error && <p className={cn("m-0 border-t border-edge-danger bg-danger/6 py-3 text-[0.82rem] leading-[1.45] text-danger", "px-[1.45rem] max-[700px]:px-4")} role="alert">
+      {error && <p className={cn("m-0 border-t border-edge-danger bg-danger/6 py-3 text-compact leading-[1.45] text-danger", "px-[1.45rem] max-panel:px-4")} role="alert">
 
           {error}
         </p>}
 
-      <footer className={cn("flex items-center justify-end gap-4 py-4", "px-[1.45rem] max-[700px]:px-4", "max-[480px]:flex-col max-[480px]:items-stretch")}>
+      <footer className={cn("flex items-center justify-end gap-4 py-4", "px-[1.45rem] max-panel:px-4", "max-xs:flex-col max-xs:items-stretch")}>
 
-        <div className="mr-auto flex min-w-0 items-center gap-2 text-[0.78rem] leading-[1.35] text-muted" aria-live="polite">
+        <div className="mr-auto flex min-w-0 items-center gap-2 text-compact leading-[1.35] text-muted" aria-live="polite">
 
           {busy ? <>
               <Spinner />
@@ -203,12 +208,12 @@ export default function BatchImportModal({
               error.
             </span> : null}
         </div>
-        <div className="flex flex-none gap-[0.55rem] max-[480px]:grid max-[480px]:grid-cols-[1fr_1.4fr]">
-          <Button className="max-[480px]:w-full" type="button" variant="outline" size="cta" onClick={onClose} disabled={busy}>
+        <div className="flex flex-none gap-[0.55rem] max-xs:grid max-xs:grid-cols-[1fr_1.4fr]">
+          <Button className="max-xs:w-full" type="button" variant="outline" size="cta" onClick={onClose} disabled={busy}>
 
             Cancel
           </Button>
-          <Button className="max-[480px]:w-full" type="button" size="cta" onClick={() => void queueUrls()} disabled={busy || !selectedPreset || analysis.valid.length === 0 || analysis.valid.length > MAX_BATCH_URLS}>
+          <Button className="max-xs:w-full" type="button" size="cta" onClick={() => void queueUrls()} disabled={busy || !selectedPreset || analysis.valid.length === 0 || analysis.valid.length > MAX_BATCH_URLS}>
 
             {queueLabel}
           </Button>

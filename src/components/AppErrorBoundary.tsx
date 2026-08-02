@@ -96,7 +96,7 @@ export default class AppErrorBoundary extends Component<
 
     return (
       <main
-        className="grid min-h-screen place-items-center bg-bg p-[clamp(1.25rem,5vw,4rem)] text-text bg-[radial-gradient(circle_at_84%_14%,color-mix(in_srgb,var(--danger)_10%,transparent),transparent_31rem)] max-[420px]:p-3"
+        className="grid min-h-screen place-items-center bg-bg p-[clamp(1.25rem,5vw,4rem)] text-text bg-[radial-gradient(circle_at_84%_14%,color-mix(in_srgb,var(--danger)_10%,transparent),transparent_31rem)] max-xs:p-3"
         aria-labelledby="app-error-boundary-title"
       >
         <section
@@ -105,17 +105,17 @@ export default class AppErrorBoundary extends Component<
             "border border-[color-mix(in_srgb,var(--danger)_42%,var(--border))]",
             "shadow-[0_1.25rem_3.5rem_color-mix(in_srgb,var(--text)_13%,transparent)]",
             "before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-danger before:content-['']",
-            "max-[420px]:rounded-[10px]",
+            "max-xs:rounded-[10px]",
           )}
           role="alert"
           aria-atomic="true"
         >
           <div
-            className="inline-flex items-center gap-2 text-[0.82rem] font-[750] tracking-[0.04em] text-muted"
+            className="inline-flex items-center gap-2 text-compact font-extrabold tracking-[0.04em] text-muted"
             aria-label="Fetchlane"
           >
             <span
-              className="inline-grid size-[1.65rem] place-items-center rounded-[0.45rem] bg-[color-mix(in_srgb,var(--accent)_15%,var(--panel))] text-[0.62rem] font-extrabold tracking-[0.02em] text-accent"
+              className="inline-grid size-[1.65rem] place-items-center rounded-[0.45rem] bg-[color-mix(in_srgb,var(--accent)_15%,var(--panel))] text-micro font-extrabold tracking-[0.02em] text-accent"
               aria-hidden="true"
             >
               FL
@@ -136,14 +136,14 @@ export default class AppErrorBoundary extends Component<
           >
             Fetchlane needs to restart
           </h1>
-          <p className="mt-[0.7rem] max-w-[33rem] text-[0.95rem] leading-[1.55] text-muted">
+          <p className="mt-[0.7rem] max-w-[33rem] text-lead leading-[1.55] text-muted">
             The app hit an unexpected problem while loading. Reload Fetchlane to
             continue.
           </p>
 
-          <div className="mt-[1.6rem] flex flex-wrap gap-[0.55rem] max-[420px]:grid max-[420px]:grid-cols-1">
+          <div className="mt-[1.6rem] flex flex-wrap gap-[0.55rem] max-xs:grid max-xs:grid-cols-1">
             <Button
-              className="border-[color-mix(in_srgb,var(--danger)_65%,var(--border))] bg-danger text-panel enabled:hover:bg-[color-mix(in_srgb,var(--danger)_88%,var(--text))] max-[420px]:w-full"
+              className="border-[color-mix(in_srgb,var(--danger)_65%,var(--border))] bg-danger text-panel enabled:hover:bg-[color-mix(in_srgb,var(--danger)_88%,var(--text))] max-xs:w-full"
               type="button"
               variant="outline"
               size="cta"
@@ -152,7 +152,7 @@ export default class AppErrorBoundary extends Component<
               Reload app
             </Button>
             <Button
-              className="disabled:cursor-wait max-[420px]:w-full"
+              className="disabled:cursor-wait max-xs:w-full"
               type="button"
               variant="outline"
               size="cta"
@@ -163,7 +163,7 @@ export default class AppErrorBoundary extends Component<
             </Button>
           </div>
           <p
-            className="mt-[0.55rem] min-h-5 text-[0.78rem] leading-[1.4] text-muted"
+            className="mt-[0.55rem] min-h-5 text-compact leading-[1.4] text-muted"
             role="status"
             aria-live="polite"
           >

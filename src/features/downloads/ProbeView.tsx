@@ -279,11 +279,11 @@ function ProbeSession({ probe, onClear }: Props) {
     }
   }
   return <div className="mt-[1.35rem]">
-      <header className="flex min-w-0 items-center gap-[0.9rem] max-[720px]:items-start">
+      <header className="flex min-w-0 items-center gap-[0.9rem] max-panel:items-start">
         {probeData?.thumbnail && <img className="h-12 w-[84px] shrink-0 rounded-md border border-border object-cover" src={probeData.thumbnail} alt="" />}
         <div className="min-w-0 flex-1">
-          <h2 className="mt-0 mb-[0.3rem] line-clamp-2 text-[1.25rem] leading-[1.4] tracking-normal" dir="auto">{displayTitle}</h2>
-          <p className="m-0 flex flex-wrap items-center gap-[0.45rem] text-[0.9rem] text-muted">
+          <h2 className="mt-0 mb-[0.3rem] line-clamp-2 text-title leading-[1.4] tracking-normal" dir="auto">{displayTitle}</h2>
+          <p className="m-0 flex flex-wrap items-center gap-[0.45rem] text-body text-muted">
             {displaySubline ? <bdi>{displaySubline}</bdi> : null}
             <ProbeSummary
               probeData={probeData}
@@ -291,7 +291,7 @@ function ProbeSession({ probe, onClear }: Props) {
             />
           </p>
           {sourceChips.length > 0 && <div className="mt-[0.65rem] flex flex-wrap gap-[0.4rem]" aria-label="Detected stream summary">
-              {sourceChips.map(chip => <span key={chip} className="rounded-full bg-hover/75 px-[0.55rem] py-[0.18rem] text-[0.74rem] font-[650] text-muted">{chip}</span>)}
+              {sourceChips.map(chip => <span key={chip} className="rounded-full bg-hover/75 px-[0.55rem] py-[0.18rem] text-mini font-semibold text-muted">{chip}</span>)}
             </div>}
         </div>
         <Button variant="outline" size="toolbar" onClick={onClear}>
@@ -300,12 +300,12 @@ function ProbeSession({ probe, onClear }: Props) {
       </header>
 
       {(!canDownload || technicalWarnings.length > 0 || hasResolvedSources) && <section className="mt-4" aria-label="Probe result">
-          {!canDownload && <div className="flex items-center gap-[0.8rem] border-b border-border py-[0.95rem] max-[720px]:flex-wrap max-[720px]:items-start">
+          {!canDownload && <div className="flex items-center gap-[0.8rem] border-b border-border py-[0.95rem] max-panel:flex-wrap max-panel:items-start">
               <span className={cn("size-[0.62rem] shrink-0 rounded-full", capabilityDotColor(probe.capability.kind))} aria-hidden="true">
           </span>
               <div className="min-w-0 flex-1">
                 <strong className="mb-[0.2rem] block">{capabilityTitle()}</strong>
-                <p className="m-0 text-[0.84rem] text-muted">
+                <p className="m-0 text-compact text-muted">
                   {probe.capability.reason ?? "Fetchlane finished checking this URL."}
                 </p>
               </div>
@@ -313,19 +313,19 @@ function ProbeSession({ probe, onClear }: Props) {
 
           {(technicalWarnings.length > 0 || hasResolvedSources) && <details className="pt-3" open={showTechnical} onToggle={event => setShowTechnical((event.currentTarget as HTMLDetailsElement).open)}>
 
-              <summary className="cursor-pointer list-none text-[0.82rem] font-semibold text-muted hover:text-text">
+              <summary className="cursor-pointer list-none text-compact font-semibold text-muted hover:text-text">
                 {isNativeExtraction ? "Technical details" : "How this was found"}
               </summary>
-              {canDownload && resolvedSourceSummary && <p className="mt-[0.55rem] mb-0 text-[0.82rem] text-muted">
+              {canDownload && resolvedSourceSummary && <p className="mt-[0.55rem] mb-0 text-compact text-muted">
                   {resolvedSourceSummary} Resolved via {backendLabel()}.
                 </p>}
-              {technicalWarnings.length > 0 && <ul className="mt-[0.55rem] mb-0 list-disc pl-[1.1rem] text-[0.82rem] text-muted">
+              {technicalWarnings.length > 0 && <ul className="mt-[0.55rem] mb-0 list-disc pl-[1.1rem] text-compact text-muted">
                   {technicalWarnings.map(warning => <li key={warning}>{warning}</li>)}
                 </ul>}
               {probe.sources.length > 0 && <div className="mt-[0.7rem] flex flex-col gap-[0.35rem]">
                   {probe.sources.map((source, index) => <div className="flex flex-wrap items-start gap-[0.55rem]" key={`${source.url}-${index}`}>
-                      <span className="rounded-full border border-border px-[0.45rem] py-[0.14rem] text-[0.68rem] font-bold tracking-[0.04em] text-muted uppercase">{source.kind}</span>
-                      <span className="min-w-0 flex-1 text-[0.76rem] text-muted [overflow-wrap:anywhere]">
+                      <span className="rounded-full border border-border px-[0.45rem] py-[0.14rem] text-micro font-bold tracking-[0.04em] text-muted uppercase">{source.kind}</span>
+                      <span className="min-w-0 flex-1 text-mini text-muted [overflow-wrap:anywhere]">
                         {displaySourceLabel(source.url)}
                       </span>
                     </div>)}
@@ -335,10 +335,10 @@ function ProbeSession({ probe, onClear }: Props) {
 
       {canDownload && <section className="mt-[0.85rem] flex flex-wrap items-center justify-between gap-[0.6rem] rounded-[10px] border border-border bg-panel px-3 py-[0.6rem]" aria-label="Download location">
           <div className="flex min-w-0 flex-1 items-center gap-[0.55rem]">
-            <span className="text-[0.75rem] font-[650] tracking-[0.04em] text-muted uppercase">Save to</span>
+            <span className="text-mini font-semibold tracking-[0.04em] text-muted uppercase">Save to</span>
             <DestinationPicker value={outputDir} onChange={setOutputDirOverride} ariaLabel="Folder for this download" />
 
-            <span className="min-w-0 flex-1 truncate text-left text-[0.78rem] text-muted [direction:rtl]" title={outputDir}>
+            <span className="min-w-0 flex-1 truncate text-left text-compact text-muted [direction:rtl]" title={outputDir}>
               {outputDir}
             </span>
           </div>
@@ -354,7 +354,7 @@ function ProbeSession({ probe, onClear }: Props) {
           </div>
         </section>}
 
-      {enqueueError && <p className="mt-[0.85rem] mb-0 rounded-lg border border-edge-danger bg-danger/7 px-[0.8rem] py-[0.7rem] text-[0.82rem] text-danger" role="alert">{enqueueError}</p>}
+      {enqueueError && <p className="mt-[0.85rem] mb-0 rounded-lg border border-edge-danger bg-danger/7 px-[0.8rem] py-[0.7rem] text-compact text-danger" role="alert">{enqueueError}</p>}
 
       {probeData?.kind === "playlist" && (
         <PlaylistPanel
@@ -384,10 +384,10 @@ function ProbeSession({ probe, onClear }: Props) {
 
       {probeData?.kind === "video" && visibleFormats.length === 0 && canDownload && <section className="mt-4">
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3 ">
-              <h3 className="mt-4 mb-2 text-[0.85rem] tracking-[0.05em] text-muted uppercase">Single stream</h3>
+              <h3 className="mt-4 mb-2 text-compact tracking-[0.05em] text-muted uppercase">Single stream</h3>
             </div>
             <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
-              <span className="truncate text-[0.84rem] text-muted">
+              <span className="truncate text-compact text-muted">
                 This site offers one stream — yt-dlp picks the best available.
               </span>
               <Button size="cta" onClick={enqueueDefaultFormat} disabled={queueing}>

@@ -65,6 +65,22 @@
     Ubuntu, "Noto Sans Arabic UI", "Noto Sans Arabic", "Noto Naskh Arabic",
     "Noto Sans Hebrew", "Noto Sans JP", "Noto Sans SC", sans-serif;
 
+  --text-*: initial;
+  --text-micro: 0.69rem;
+  --text-mini: 0.74rem;
+  --text-compact: 0.82rem;
+  --text-body: 0.9rem;
+  --text-lead: 1rem;
+  --text-title: 1.17rem;
+  --text-display: 1.5rem;
+
+  --font-weight-semibold: 650;
+  --font-weight-extrabold: 750;
+
+  --breakpoint-xs: 32rem;
+  --breakpoint-panel: 45rem;
+  --breakpoint-wide: 60rem;
+
   --animate-spinner: spinner 700ms linear infinite;
   --animate-progress-slide: progress-slide 1.4s ease-in-out infinite;
   --animate-processing-pulse: processing-pulse 1.2s ease-in-out infinite;

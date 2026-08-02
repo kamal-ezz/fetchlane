@@ -71,13 +71,13 @@ export default function PresetEditor({
       value={preset.id}
       className="overflow-hidden data-[panel-open]:border-[color-mix(in_srgb,var(--accent)_36%,var(--border))]"
     >
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.85rem] py-[0.65rem] max-[720px]:grid-cols-[auto_minmax(0,1fr)]">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.85rem] py-[0.65rem] max-panel:grid-cols-[auto_minmax(0,1fr)]">
         <AccordionTrigger aria-label={`Toggle preset: ${preset.name}`} />
         <div className="grid min-w-0 gap-[0.15rem]">
           {renaming ? (
             <Input
               autoFocus
-              className="border-transparent bg-transparent px-0 text-base font-bold"
+              className="border-transparent bg-transparent px-0 text-lead font-bold"
               placeholder="Preset name"
               value={preset.name}
               onBlur={() => onRename(false)}
@@ -88,12 +88,12 @@ export default function PresetEditor({
               onChange={(event) => patch({ name: event.currentTarget.value })}
             />
           ) : (
-            <span className="truncate text-base font-bold">
+            <span className="truncate text-lead font-bold">
               {preset.name || "Untitled preset"}
             </span>
           )}
           <span
-            className="truncate text-[0.86rem] text-muted"
+            className="truncate text-compact text-muted"
             title={presetSummary(preset)}
           >
             {presetSummary(preset)}
@@ -123,7 +123,7 @@ export default function PresetEditor({
       </div>
 
       <AccordionPanel className="grid gap-4 pb-4">
-          <div className="grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1">
+          <div className="grid grid-cols-2 gap-[0.9rem] max-panel:grid-cols-1">
             <SettingsField>
               <span className="font-semibold">Format selector</span>
               <Input
@@ -161,9 +161,9 @@ export default function PresetEditor({
             </SettingsField>
           </div>
 
-          <div className="grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1">
+          <div className="grid grid-cols-2 gap-[0.9rem] max-panel:grid-cols-1">
             <div className="grid gap-[0.85rem] border-t border-border pt-4">
-              <h5 className="text-[0.83em] font-bold">Subtitles</h5>
+              <h5 className="text-compact font-bold">Subtitles</h5>
               <SettingsField>
                 <span className="font-semibold">Mode</span>
                 <Select
@@ -206,7 +206,7 @@ export default function PresetEditor({
             </div>
 
             <div className="grid gap-[0.85rem] border-t border-border pt-4">
-              <h5 className="text-[0.83em] font-bold">SponsorBlock</h5>
+              <h5 className="text-compact font-bold">SponsorBlock</h5>
               <SettingsField>
                 <span className="font-semibold">Action</span>
                 <Select
@@ -254,8 +254,8 @@ export default function PresetEditor({
           </div>
 
           <div className="grid gap-4 border-t border-border pt-4">
-            <div className="flex items-start justify-between gap-4 max-[720px]:flex-col max-[720px]:items-stretch">
-              <h5 className="text-[0.83em] font-bold">Post-processing</h5>
+            <div className="flex items-start justify-between gap-4 max-panel:flex-col max-panel:items-stretch">
+              <h5 className="text-compact font-bold">Post-processing</h5>
               <SettingsField className="max-w-[220px]">
                 <span className="font-semibold">Recode video</span>
                 <Select
@@ -281,7 +281,7 @@ export default function PresetEditor({
                 </Select>
               </SettingsField>
             </div>
-            <div className="grid grid-cols-3 gap-[0.6rem] max-[720px]:grid-cols-1">
+            <div className="grid grid-cols-3 gap-[0.6rem] max-panel:grid-cols-1">
               {POSTPROCESSING_OPTIONS.map(([key, label]) => (
                 <Label
                   key={key}

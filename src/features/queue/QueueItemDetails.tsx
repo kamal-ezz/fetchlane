@@ -50,10 +50,10 @@ function Detail({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="mb-[0.15rem] text-[0.68rem] font-bold tracking-[0.06em] text-muted uppercase">
+      <dt className="mb-[0.15rem] text-micro font-bold tracking-[0.06em] text-muted uppercase">
         {label}
       </dt>
-      <dd className="m-0 truncate text-[0.78rem]" title={title}>
+      <dd className="m-0 truncate text-compact" title={title}>
         {children}
       </dd>
     </div>

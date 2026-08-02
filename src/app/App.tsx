@@ -229,7 +229,7 @@ export default function App() {
               />
             )}
             {view === "queue" && counts.queued > 1 && (
-              <p className="mt-[-0.25rem] mb-[0.7rem] text-[0.75rem] text-muted">
+              <p className="mt-[-0.25rem] mb-[0.7rem] text-mini text-muted">
                 Drag queued downloads to reorder them, or use their move
                 buttons.
               </p>
@@ -259,7 +259,7 @@ export default function App() {
                 <Button
                   variant="outline"
                   size="toolbar"
-                  className="flex-none border-edge-warn font-[650]"
+                  className="flex-none border-edge-warn font-semibold"
                   onClick={() => void resumePaused()}
                 >
                   Resume recovered
@@ -293,7 +293,7 @@ export default function App() {
                     <Fragment key={job.id}>
                       {showDay && (
                         <TableRow className="hover:!bg-transparent">
-                          <TableCell><h3 className="sticky top-0 z-1 m-0 border-b border-border py-[0.55rem] text-[0.72rem] tracking-[0.08em] text-muted uppercase backdrop-blur-[8px] bg-[color-mix(in_srgb,var(--bg)_94%,transparent)]">{historyDayLabel(job)}</h3></TableCell>
+                          <TableCell><h3 className="sticky top-0 z-1 m-0 border-b border-border py-[0.55rem] text-mini tracking-[0.08em] text-muted uppercase backdrop-blur-[8px] bg-[color-mix(in_srgb,var(--bg)_94%,transparent)]">{historyDayLabel(job)}</h3></TableCell>
                         </TableRow>
                       )}
                       <TableRow

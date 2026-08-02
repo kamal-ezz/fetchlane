@@ -180,7 +180,7 @@ export default function SettingsModal({ onClose }: Props) {
       ref={dialogRef}
       showCloseButton={false}
       aria-labelledby="settings-title"
-      className="grid h-[min(92vh,980px)] w-[min(1120px,100%)] max-w-none grid-cols-[270px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-panel shadow-[0_20px_70px_rgb(0_0_0/0.3),0_4px_18px_rgb(0_0_0/0.14)] max-[960px]:h-[94vh] max-[960px]:grid-cols-1 max-[960px]:grid-rows-[auto_minmax(0,1fr)] max-[720px]:rounded-[18px]"
+      className="grid h-[min(92vh,980px)] w-[min(1120px,100%)] max-w-none grid-cols-[270px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-panel shadow-[0_20px_70px_rgb(0_0_0/0.3),0_4px_18px_rgb(0_0_0/0.14)] max-wide:h-[94vh] max-wide:grid-cols-1 max-wide:grid-rows-[auto_minmax(0,1fr)] max-panel:rounded-[18px]"
     >
       <Tabs
         className="contents"
@@ -188,15 +188,15 @@ export default function SettingsModal({ onClose }: Props) {
         value={activeSection}
         onValueChange={(value) => setActiveSection(value as SettingsSection)}
       >
-      <aside className="flex flex-col gap-[1.15rem] border-r border-border bg-[color-mix(in_srgb,var(--panel)_94%,var(--bg))] p-5 max-[960px]:border-r-0 max-[960px]:border-b max-[960px]:pb-4 max-[720px]:px-4">
+      <aside className="flex flex-col gap-[1.15rem] border-r border-border bg-[color-mix(in_srgb,var(--panel)_94%,var(--bg))] p-5 max-wide:border-r-0 max-wide:border-b max-wide:pb-4 max-panel:px-4">
         <div className="grid gap-[0.45rem]">
-          <h2 id="settings-title" className="text-[1.5em] font-bold">
+          <h2 id="settings-title" className="text-display font-bold">
             Settings
           </h2>
         </div>
 
         <TabsList
-          className="grid gap-[0.2rem] max-[960px]:grid-cols-4 max-[720px]:grid-cols-1"
+          className="grid gap-[0.2rem] max-wide:grid-cols-4 max-panel:grid-cols-1"
           aria-label="Settings sections"
         >
           {SECTION_META.map((section) => (
@@ -212,9 +212,9 @@ export default function SettingsModal({ onClose }: Props) {
       </aside>
 
       <div className="flex min-h-0 flex-col bg-panel">
-        <header className="flex items-center justify-between gap-4 py-[1.05rem] pr-1 pl-[1.3rem] max-[720px]:pl-4">
+        <header className="flex items-center justify-between gap-4 py-[1.05rem] pr-1 pl-[1.3rem] max-panel:pl-4">
           <div>
-            <h3 className="text-[1.17em] font-bold">
+            <h3 className="text-title font-bold">
               {
                 SECTION_META.find((section) => section.id === activeSection)
                   ?.title
@@ -222,7 +222,7 @@ export default function SettingsModal({ onClose }: Props) {
             </h3>
           </div>
           <DialogClose
-            className="inline-grid size-10 place-items-center rounded-md text-text hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]"
+            className="inline-grid size-10 place-items-center rounded-md text-text hover:bg-hover focus-visible:ring-2 focus-visible:ring-focus-ring"
             type="button"
             aria-label="Close settings"
           >
@@ -230,13 +230,13 @@ export default function SettingsModal({ onClose }: Props) {
           </DialogClose>
         </header>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-[1.2rem] overflow-auto px-[1.3rem] py-[1.1rem] max-[720px]:px-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-[1.2rem] overflow-auto px-[1.3rem] py-[1.1rem] max-panel:px-4">
           <TabsContent value="general">
               <section className="grid gap-4">
-                <div className="grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1">
+                <div className="grid grid-cols-2 gap-[0.9rem] max-panel:grid-cols-1">
                   <SettingsField className="col-span-full">
                     <span className="font-semibold">Default output directory</span>
-                    <div className="flex items-center gap-3 max-[720px]:flex-col max-[720px]:items-stretch">
+                    <div className="flex items-center gap-3 max-panel:flex-col max-panel:items-stretch">
                       <Input
                         type="text"
                         value={local.outputDir}
@@ -315,7 +315,7 @@ export default function SettingsModal({ onClose }: Props) {
                 </div>
 
                 <div className="grid gap-1 pt-2">
-                  <Label className="grid min-h-[4.5rem] cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3 transition-colors duration-120 hover:bg-hover/35 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]">
+                  <Label className="grid min-h-[4.5rem] cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3 transition-colors duration-120 hover:bg-hover/35 focus-visible:ring-2 focus-visible:ring-focus-ring">
                     <div className="grid gap-1">
                       <span className="font-semibold">Download notifications</span>
                     </div>
@@ -336,7 +336,7 @@ export default function SettingsModal({ onClose }: Props) {
 
           <TabsContent value="network">
             <section className="grid gap-4">
-              <div className="grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1">
+              <div className="grid grid-cols-2 gap-[0.9rem] max-panel:grid-cols-1">
                 <SettingsField>
                   <span className="font-semibold">Rate limit</span>
                   <Input
@@ -417,7 +417,7 @@ export default function SettingsModal({ onClose }: Props) {
             <section className="grid gap-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h4 className="text-[1em] font-bold">Browser cookies</h4>
+                  <h4 className="text-lead font-bold">Browser cookies</h4>
                   <p className="m-0 leading-[1.45] text-muted">
                     Use an existing signed-in browser session only when a site
                     requires it.
@@ -455,13 +455,13 @@ export default function SettingsModal({ onClose }: Props) {
           </TabsContent>
         </div>
 
-        <footer className="flex items-center justify-end gap-4 bg-[color-mix(in_srgb,var(--panel)_96%,var(--bg))] px-[1.3rem] py-[1.05rem] max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:px-4">
+        <footer className="flex items-center justify-end gap-4 bg-[color-mix(in_srgb,var(--panel)_96%,var(--bg))] px-[1.3rem] py-[1.05rem] max-panel:flex-col max-panel:items-stretch max-panel:px-4">
           <FooterStatus
             error={settingsError}
             valid={settingsValid}
             dirty={hasChanges}
           />
-          <div className="flex items-center gap-3 max-[720px]:flex-col max-[720px]:items-stretch">
+          <div className="flex items-center gap-3 max-panel:flex-col max-panel:items-stretch">
             <Button
               type="button"
               variant="outline"

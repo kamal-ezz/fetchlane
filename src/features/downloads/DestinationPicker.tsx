@@ -81,7 +81,7 @@ export default function DestinationPicker({
         >
           <SelectTrigger
             className={cn(
-              "min-h-[34px] max-w-full text-[0.85rem]",
+              "min-h-[34px] max-w-full text-compact",
               triggerClassName,
             )}
             id={id}
@@ -104,7 +104,7 @@ export default function DestinationPicker({
         <Button
           type="button"
           variant="outline"
-          className="h-auto shrink-0 px-3 text-[0.82rem]"
+          className="h-auto shrink-0 px-3 text-compact"
           onClick={() => void browse()}
           disabled={disabled}
         >
@@ -112,7 +112,7 @@ export default function DestinationPicker({
         </Button>
       </div>
       {error && (
-        <small id={errorId} className="text-[0.78rem] text-danger" role="alert">
+        <small id={errorId} className="text-compact text-danger" role="alert">
           {error}
         </small>
       )}

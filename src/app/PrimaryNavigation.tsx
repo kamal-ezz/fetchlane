@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Download, History, List, type LucideIcon } from "lucide-react";
 import Icon from "@/components/Icon";
 import { cn } from "@/lib/cn";
 
@@ -25,21 +26,21 @@ export default function PrimaryNavigation({
         aria-label="Primary views"
       >
         <TabsList className="flex flex-wrap">
-          <NavigationTab value="download" icon="download" active={view === "download"}>
+          <NavigationTab value="download" icon={Download} active={view === "download"}>
             Download
           </NavigationTab>
-          <NavigationTab value="queue" icon="list" active={view === "queue"}>
+          <NavigationTab value="queue" icon={List} active={view === "queue"}>
             Queue
             {activeCount > 0 && (
-              <Badge className="min-w-[18px] text-[0.7rem]" variant="default">
+              <Badge className="min-w-[18px] text-micro" variant="default">
                 {activeCount}
               </Badge>
             )}
           </NavigationTab>
-          <NavigationTab value="history" icon="history" active={view === "history"}>
+          <NavigationTab value="history" icon={History} active={view === "history"}>
             History
             {historyCount > 0 && (
-              <Badge className="min-w-[18px] text-[0.7rem]" variant="secondary">
+              <Badge className="min-w-[18px] text-micro" variant="secondary">
                 {historyCount}
               </Badge>
             )}
@@ -57,7 +58,7 @@ function NavigationTab({
   children,
 }: {
   value: AppView;
-  icon: "download" | "list" | "history";
+  icon: LucideIcon;
   active: boolean;
   children: React.ReactNode;
 }) {
@@ -65,12 +66,12 @@ function NavigationTab({
     <TabsTrigger
       value={value}
       className={cn(
-        "-mb-px inline-flex cursor-pointer items-center gap-[0.45rem] rounded-t-md border-b-2 border-transparent px-4 py-[0.6rem] text-[0.9rem] font-medium text-muted hover:text-inherit",
+        "-mb-px inline-flex cursor-pointer items-center gap-[0.45rem] rounded-t-md border-b-2 border-transparent px-4 py-[0.6rem] text-body font-medium text-muted hover:text-inherit",
         active && "border-b-accent text-accent",
       )}
     >
       <span className="inline-grid size-4 shrink-0 place-items-center opacity-85">
-        <Icon name={icon} />
+        <Icon icon={icon} />
       </span>
       {children}
     </TabsTrigger>

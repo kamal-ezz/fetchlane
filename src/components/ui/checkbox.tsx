@@ -17,7 +17,7 @@ function Checkbox({
       )}
       {...props}
     >
-      <CheckboxPrimitive.Indicator data-slot="checkbox-indicator" className="text-[0.7rem] leading-none">
+      <CheckboxPrimitive.Indicator data-slot="checkbox-indicator" className="text-micro leading-none">
         ✓
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>

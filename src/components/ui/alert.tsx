@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/cn";
 
 const alertVariants = cva(
-  "grid min-w-0 gap-[0.2rem] rounded-lg border px-[0.85rem] py-3 text-[0.86rem]",
+  "grid min-w-0 gap-[0.2rem] rounded-lg border px-[0.85rem] py-3 text-compact",
   {
     variants: {
       variant: {
@@ -42,7 +42,7 @@ function AlertTitle({ className, ...props }: ComponentProps<"strong">) {
   return (
     <strong
       data-slot="alert-title"
-      className={cn("font-[650]", className)}
+      className={cn("font-semibold", className)}
       {...props}
     />
   );
@@ -52,7 +52,7 @@ function AlertDescription({ className, ...props }: ComponentProps<"span">) {
   return (
     <span
       data-slot="alert-description"
-      className={cn("min-w-0 text-[0.8rem] text-muted", className)}
+      className={cn("min-w-0 text-compact text-muted", className)}
       {...props}
     />
   );
