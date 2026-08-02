@@ -21,7 +21,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { api } from "@/lib/api";
-import { clearTerminalHistory, jobs } from "@/stores/jobs";
+import { clearTerminalHistory, historyRevision, jobs } from "@/stores/jobs";
 import { useStore } from "@/stores/store";
 import { errorMessage } from "@/lib/format";
 import type { Job } from "@/lib/types";
@@ -83,6 +83,7 @@ function EmptyWorkspace({
 
 export default function App() {
   const jobMap = useStore(jobs);
+  const historyGeneration = useStore(historyRevision);
   const { isMaximized, platform, startupError } = useDesktopWindow();
   const [showSettings, setShowSettings] = useState(false);
   const [showBatchImport, setShowBatchImport] = useState(false);
@@ -107,7 +108,10 @@ export default function App() {
 
   const ordered = useMemo(() => orderJobs(jobMap), [jobMap]);
   const activeJobs = useMemo(() => selectActiveJobs(ordered), [ordered]);
-  const historyJobs = useMemo(() => selectHistoryJobs(jobMap), [jobMap]);
+  const historyJobs = useMemo(
+    () => selectHistoryJobs(jobs.getSnapshot()),
+    [historyGeneration],
+  );
   const filtered = useMemo(
     () =>
       filterJobs({
