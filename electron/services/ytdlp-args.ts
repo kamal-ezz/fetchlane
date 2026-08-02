@@ -1,5 +1,22 @@
 import { PROGRESS_TEMPLATE } from "./download-progress";
+import { isYouTubeUrl } from "../core/youtube";
+import type { SponsorBlockConfig } from "../core/preferences.types";
 import type { JobSpec, NetworkOptions } from "./manager.types";
+
+function sponsorBlockArgs(config: SponsorBlockConfig | null | undefined) {
+  if (!config || config.action === "none" || !config.categories.length) {
+    return [];
+  }
+  if (config.action === "remove") {
+    return ["--sponsorblock-remove", config.categories.join(",")];
+  }
+  return [
+    "--sponsorblock-mark",
+    config.categories.join(","),
+    "--sponsorblock-chapter-title",
+    "%(category_names)l",
+  ];
+}
 
 export function buildDownloadArgs(
   spec: JobSpec,
@@ -33,6 +50,9 @@ export function buildDownloadArgs(
   args.push("--fragment-retries", String(network.retries));
   if (network.concurrentFragments > 1) {
     args.push("-N", String(network.concurrentFragments));
+  }
+  if (isYouTubeUrl(spec.url)) {
+    args.push(...sponsorBlockArgs(spec.sponsorblock));
   }
   args.push(...spec.extraArgs);
   args.push(spec.url);

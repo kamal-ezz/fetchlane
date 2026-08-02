@@ -32,28 +32,28 @@ export type {
   PostprocessingConfig,
   Preset,
   RecodeFormat,
-  SponsorBlockAction,
-  SponsorBlockCategory,
-  SponsorBlockConfig,
   SubtitleConfig,
   SubtitleMode,
 } from "../../electron/core/preset.types";
 
 export {
   RECODE_FORMATS,
-  SPONSORBLOCK_ACTIONS,
-  SPONSORBLOCK_CATEGORIES,
   SUBTITLE_MODES,
 } from "../../electron/core/preset.types";
 
 export type {
   CookieBrowser,
   HistoryRetentionDays,
+  SponsorBlockAction,
+  SponsorBlockCategory,
+  SponsorBlockConfig,
 } from "../../electron/core/preferences.types";
 
 export {
   COOKIE_BROWSERS,
   HISTORY_RETENTION_DAYS,
+  SPONSORBLOCK_ACTIONS,
+  SPONSORBLOCK_CATEGORIES,
   isCookieBrowser,
   isHistoryRetentionDays,
 } from "../../electron/core/preferences.types";

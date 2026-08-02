@@ -13,28 +13,6 @@ export interface SubtitleConfig {
   langs: string;
 }
 
-export const SPONSORBLOCK_ACTIONS = ["none", "mark", "remove"] as const;
-
-export type SponsorBlockAction = (typeof SPONSORBLOCK_ACTIONS)[number];
-
-export const SPONSORBLOCK_CATEGORIES = [
-  "sponsor",
-  "intro",
-  "outro",
-  "selfpromo",
-  "interaction",
-  "preview",
-  "music_offtopic",
-  "filler",
-] as const;
-
-export type SponsorBlockCategory = (typeof SPONSORBLOCK_CATEGORIES)[number];
-
-export interface SponsorBlockConfig {
-  action: SponsorBlockAction;
-  categories: SponsorBlockCategory[];
-}
-
 export const RECODE_FORMATS = ["mp4", "mkv", "webm", "mov", "avi"] as const;
 
 export type RecodeFormat = (typeof RECODE_FORMATS)[number];
@@ -57,6 +35,5 @@ export interface Preset {
   outputTemplate: string | null;
   extraArgs: string[];
   subtitles: SubtitleConfig;
-  sponsorblock: SponsorBlockConfig;
   postprocessing: PostprocessingConfig;
 }

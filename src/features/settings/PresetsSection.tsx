@@ -71,7 +71,6 @@ function createPreset(): Preset {
     outputTemplate: "%(title)s.%(ext)s",
     extraArgs: [],
     subtitles: { mode: "none", langs: "en" },
-    sponsorblock: { action: "none", categories: [] },
     postprocessing: {
       embedMetadata: false,
       embedThumbnail: false,

@@ -21,6 +21,7 @@ import { COOKIE_BROWSERS, isCookieBrowser, type Preset } from "@/lib/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import PresetsSection from "@/features/settings/PresetsSection";
 import SettingsField from "@/features/settings/SettingsField";
+import SponsorBlockSettings from "@/features/settings/SponsorBlockSettings";
 interface Props {
   onClose: () => void;
 }
@@ -358,6 +359,12 @@ export default function SettingsModal({ onClose }: Props) {
                       />
                     </Label>
                   </div>
+                  <SponsorBlockSettings
+                    value={local.sponsorblock}
+                    onChange={(sponsorblock) =>
+                      setLocal((current) => ({ ...current, sponsorblock }))
+                    }
+                  />
                 </section>
               </TabsContent>
 
