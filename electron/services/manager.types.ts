@@ -10,6 +10,16 @@ export type JobState =
   | "failed"
   | "cancelled";
 
+export const TERMINAL_JOB_STATES = [
+  "completed",
+  "failed",
+  "cancelled",
+] as const satisfies readonly JobState[];
+
+export function isTerminal(state: JobState): boolean {
+  return (TERMINAL_JOB_STATES as readonly JobState[]).includes(state);
+}
+
 export type DownloadStage = "audio" | "processing";
 
 export interface Progress {

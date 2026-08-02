@@ -1,5 +1,5 @@
 import { api, events } from "@/lib/api";
-import type { Job, JobSpec } from "@/lib/types";
+import { isTerminal, type Job, type JobSpec } from "@/lib/types";
 import { createStore } from "@/stores/store";
 
 export const jobs = createStore<Map<string, Job>>(new Map());
@@ -142,10 +142,7 @@ function removeTerminalJobs(shouldRemove: (job: Job) => boolean): void {
   jobs.update((current) => {
     const next = new Map(current);
     for (const [id, job] of next) {
-      if (
-        ["completed", "failed", "cancelled"].includes(job.state) &&
-        shouldRemove(job)
-      ) {
+      if (isTerminal(job.state) && shouldRemove(job)) {
         next.delete(id);
       }
     }

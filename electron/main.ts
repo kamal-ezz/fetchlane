@@ -47,6 +47,7 @@ import {
 import {
   asBrowser,
 } from "./core/validation/primitives";
+import { isHistoryRetentionDays } from "./core/preferences.types";
 import { registerIpcHandlers } from "./ipc/register";
 
 const isDev = process.env.NODE_ENV === "development";
@@ -501,11 +502,8 @@ async function initializeRuntime(): Promise<boolean> {
     proxy: persisted?.proxy ?? DEFAULT_NETWORK_OPTIONS.proxy,
   });
   if (
-    persisted?.historyRetentionDays === 7 ||
-    persisted?.historyRetentionDays === 30 ||
-    persisted?.historyRetentionDays === 90 ||
-    persisted?.historyRetentionDays === 180 ||
-    persisted?.historyRetentionDays === 365
+    isHistoryRetentionDays(persisted?.historyRetentionDays) &&
+    persisted.historyRetentionDays > 0
   ) {
     manager.pruneTerminalHistory(
       Date.now() - persisted.historyRetentionDays * 24 * 60 * 60 * 1000,

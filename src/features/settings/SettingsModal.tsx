@@ -17,7 +17,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { Preset } from "@/lib/types";
+import { COOKIE_BROWSERS, isCookieBrowser, type Preset } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import PresetsSection from "@/features/settings/PresetsSection";
 import SettingsField from "@/features/settings/SettingsField";
@@ -50,16 +50,6 @@ const SECTION_META: {
     title: "Presets",
   },
 ];
-
-const COOKIE_BROWSERS = [
-  "firefox",
-  "chrome",
-  "chromium",
-  "brave",
-  "edge",
-  "opera",
-  "vivaldi",
-] as const;
 
 export default function SettingsModal({ onClose }: Props) {
   const $settings = useStore(settings);
@@ -419,7 +409,7 @@ export default function SettingsModal({ onClose }: Props) {
                   onValueChange={(value) =>
                     setLocal((prev) => ({
                       ...prev,
-                      cookiesFromBrowser: value || null,
+                      cookiesFromBrowser: isCookieBrowser(value) ? value : null,
                     }))
                   }
                 >

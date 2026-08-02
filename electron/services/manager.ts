@@ -1,11 +1,12 @@
 import { spawn, ChildProcess } from "child_process";
 import { randomUUID } from "crypto";
 import type { YtdlpBin } from "./ytdlp";
-import { JobsDb, isTerminal } from "./db";
+import { JobsDb } from "./db";
 import {
   DEFAULT_NETWORK_OPTIONS,
   MAX_CONCURRENT_FRAGMENTS,
   MAX_NETWORK_RETRIES,
+  isTerminal,
   type Job,
   type JobSpec,
   type JobState,

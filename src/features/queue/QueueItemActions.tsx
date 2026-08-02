@@ -3,7 +3,7 @@ import Icon from "@/components/Icon";
 import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorMessage } from "@/lib/format";
-import type { Job } from "@/lib/types";
+import { isTerminal, type Job } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { retryJob } from "@/stores/downloads";
 import { removeJob } from "@/stores/jobs";
@@ -114,7 +114,7 @@ export default function QueueItemActions({
           <Icon name="close" />
         </ActionButton>
       )}
-      {["completed", "failed", "cancelled"].includes(job.state) && (
+      {isTerminal(job.state) && (
         <>
           {(job.state === "failed" || job.state === "cancelled") && (
             <ActionButton onClick={() => void retry()} title="Retry" aria-label="Retry download">
