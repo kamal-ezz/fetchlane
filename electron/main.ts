@@ -61,8 +61,11 @@ const TRAY_DOWNLOADING_ICON_PATH = path.join(
   "download.png",
 );
 
+const TRAY_UPDATE_INTERVAL_MS = 250;
+
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let trayUpdateTimer: NodeJS.Timeout | null = null;
 let manager: Manager;
 let ytdlp: YtdlpBin;
 let extractionPipeline: ExtractionPipeline;
@@ -265,7 +268,7 @@ function safeEmit(channel: string, data: unknown) {
 
 function emitManagerEvent(channel: string, data: unknown) {
   safeEmit(channel, data);
-  if (channel === "job://state") updateTrayMenu();
+  if (channel === "job://state") scheduleTrayMenuUpdate();
   if (
     channel !== "job://state" ||
     !desktopNotificationsEnabled ||
@@ -312,6 +315,14 @@ function createTray() {
 
 function trayImage(source: string) {
   return nativeImage.createFromPath(source).resize({ width: 18, height: 18 });
+}
+
+function scheduleTrayMenuUpdate() {
+  if (!tray || trayUpdateTimer) return;
+  trayUpdateTimer = setTimeout(() => {
+    trayUpdateTimer = null;
+    updateTrayMenu();
+  }, TRAY_UPDATE_INTERVAL_MS);
 }
 
 function updateTrayMenu() {
@@ -563,6 +574,8 @@ app.on("before-quit", (event) => {
 });
 
 app.on("will-quit", () => {
+  if (trayUpdateTimer) clearTimeout(trayUpdateTimer);
+  trayUpdateTimer = null;
   tray?.destroy();
   tray = null;
   db?.close();

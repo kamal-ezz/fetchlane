@@ -756,7 +756,8 @@ export class Manager {
       job.queuePosition = nextPosition;
       changed.push(job);
     }
-    if (persist && changed.length) {
+    if (!changed.length) return;
+    if (persist) {
       const batchDb = this.db as
         | (JobsDb & { upsertMany?: (jobs: Job[]) => void })
         | null;
@@ -766,7 +767,11 @@ export class Manager {
         for (const job of changed) this.db?.upsert(job);
       }
     }
-    for (const job of changed) this.emitState(job.id, job.state, job.error);
+    this.emit("job://positions", {
+      positions: changed.map(
+        (job) => [job.id, job.queuePosition] as [string, number | null],
+      ),
+    });
   }
 
   private emitState(id: string, state: JobState, error: string | null): void {

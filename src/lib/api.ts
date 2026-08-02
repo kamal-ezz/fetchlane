@@ -51,6 +51,7 @@ declare global {
       windowPlatform: () => Promise<unknown>;
       onJobProgress: (cb: (data: unknown) => void) => () => void;
       onJobState: (cb: (data: unknown) => void) => () => void;
+      onJobPositions: (cb: (data: unknown) => void) => () => void;
       onJobLog: (cb: (data: unknown) => void) => () => void;
       onWindowMaximized: (cb: (data: unknown) => void) => () => void;
     };
@@ -136,11 +137,16 @@ export interface LogEvt {
   id: string;
   line: string;
 }
+export interface PositionsEvt {
+  positions: Array<[string, number | null]>;
+}
 export const events = {
   onProgress: (cb: (e: ProgressEvt) => void): Promise<UnlistenFn> =>
     Promise.resolve(bridge.onJobProgress((data) => cb(data as ProgressEvt))),
   onState: (cb: (e: StateEvt) => void): Promise<UnlistenFn> =>
     Promise.resolve(bridge.onJobState((data) => cb(data as StateEvt))),
+  onPositions: (cb: (e: PositionsEvt) => void): Promise<UnlistenFn> =>
+    Promise.resolve(bridge.onJobPositions((data) => cb(data as PositionsEvt))),
   onLog: (cb: (e: LogEvt) => void): Promise<UnlistenFn> =>
     Promise.resolve(bridge.onJobLog((data) => cb(data as LogEvt))),
   onMaximized: (cb: (maximized: boolean) => void): UnlistenFn =>
