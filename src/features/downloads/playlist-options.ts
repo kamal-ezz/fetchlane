@@ -31,7 +31,7 @@ export interface ResolvedPlaylistRule {
   presetId: string | null;
 }
 
-export const PLAYLIST_QUALITIES: Array<{
+const PLAYLIST_QUALITIES: Array<{
   value: PlaylistQuality;
   label: string;
 }> = [

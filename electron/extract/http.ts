@@ -1,7 +1,7 @@
 import { assertSafeProbeUrl } from "../core/url-security";
 
-export const PROBE_FETCH_TIMEOUT_MS = 10_000;
-export const PROBE_MAX_BODY_BYTES = 5 * 1024 * 1024;
+const PROBE_FETCH_TIMEOUT_MS = 10_000;
+const PROBE_MAX_BODY_BYTES = 5 * 1024 * 1024;
 const MAX_PROBE_REDIRECTS = 5;
 
 export type ProbeRequestInit = Omit<RequestInit, "redirect" | "signal">;

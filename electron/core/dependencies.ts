@@ -19,7 +19,7 @@ export type {
   FfmpegVersionCommandResult,
 } from "./dependencies.types";
 
-export const DEFAULT_FFMPEG_TIMEOUT_MS = 5_000;
+const DEFAULT_FFMPEG_TIMEOUT_MS = 5_000;
 const MAX_CAPTURE_BYTES = 64 * 1024;
 
 export async function checkFfmpegDependency(
@@ -92,7 +92,7 @@ export async function checkFfmpegDependency(
   });
 }
 
-export function runFfmpegVersion(options: {
+function runFfmpegVersion(options: {
   spawn?: FfmpegSpawner;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
@@ -105,7 +105,7 @@ export function runFfmpegVersion(options: {
   });
 }
 
-export function resolveExecutableOnPath(
+function resolveExecutableOnPath(
   command: string,
   context: FfmpegPathResolverContext = {
     platform: process.platform,

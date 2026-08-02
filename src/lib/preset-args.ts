@@ -5,7 +5,7 @@ import type {
   PostprocessingConfig,
 } from "@/lib/types";
 
-export function subtitleArgs(s: SubtitleConfig): string[] {
+function subtitleArgs(s: SubtitleConfig): string[] {
   if (s.mode === "none") return [];
   const args: string[] = [];
   const auto = s.mode.startsWith("auto");
@@ -16,14 +16,14 @@ export function subtitleArgs(s: SubtitleConfig): string[] {
   return args;
 }
 
-export function sponsorblockArgs(s: SponsorBlockConfig): string[] {
+function sponsorblockArgs(s: SponsorBlockConfig): string[] {
   if (s.action === "none" || s.categories.length === 0) return [];
   const flag =
     s.action === "remove" ? "--sponsorblock-remove" : "--sponsorblock-mark";
   return [flag, s.categories.join(",")];
 }
 
-export function postprocessingArgs(p: PostprocessingConfig): string[] {
+function postprocessingArgs(p: PostprocessingConfig): string[] {
   const args: string[] = [];
   if (p.embedMetadata) args.push("--embed-metadata");
   if (p.embedThumbnail) args.push("--embed-thumbnail");

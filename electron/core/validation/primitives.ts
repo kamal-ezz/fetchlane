@@ -7,7 +7,7 @@ export function asString(value: unknown, name: string): string {
   return value;
 }
 
-export function asOptionalString(value: unknown, name: string): string | null {
+function asOptionalString(value: unknown, name: string): string | null {
   if (value === null || value === undefined || value === "") return null;
   return asString(value, name);
 }

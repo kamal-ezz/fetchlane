@@ -97,25 +97,35 @@ export class YtdlpBin {
   }
 }
 
+function optionalString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function optionalNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
 function parseFormat(fmt: Record<string, unknown>): ProbeFormat | null {
-  const formatId = fmt.format_id as string | undefined;
+  const rawFormatId = fmt.format_id;
+  const formatId =
+    optionalString(rawFormatId) ?? optionalNumber(rawFormatId)?.toString() ?? null;
   if (!formatId) return null;
-  const width = fmt.width as number | undefined;
-  const height = fmt.height as number | undefined;
+  const width = optionalNumber(fmt.width);
+  const height = optionalNumber(fmt.height);
   return {
     formatId,
-    ext: (fmt.ext as string | undefined) ?? null,
+    ext: optionalString(fmt.ext),
     resolution:
-      (fmt.resolution as string | undefined) ??
+      optionalString(fmt.resolution) ??
       (width && height ? `${width}x${height}` : null),
-    fps: (fmt.fps as number | undefined) ?? null,
-    vcodec: (fmt.vcodec as string | undefined) ?? null,
-    acodec: (fmt.acodec as string | undefined) ?? null,
-    filesize: (fmt.filesize as number | undefined) ?? null,
-    filesizeApprox: (fmt.filesize_approx as number | undefined) ?? null,
-    tbr: (fmt.tbr as number | undefined) ?? null,
-    abr: (fmt.abr as number | undefined) ?? null,
-    note: (fmt.format_note as string | undefined) ?? null,
+    fps: optionalNumber(fmt.fps),
+    vcodec: optionalString(fmt.vcodec),
+    acodec: optionalString(fmt.acodec),
+    filesize: optionalNumber(fmt.filesize),
+    filesizeApprox: optionalNumber(fmt.filesize_approx),
+    tbr: optionalNumber(fmt.tbr),
+    abr: optionalNumber(fmt.abr),
+    note: optionalString(fmt.format_note),
   };
 }
 
@@ -124,8 +134,11 @@ export function parseProbe(
   originalUrl: string,
 ): ProbeResult {
   const isPlaylist = value._type === "playlist" || value.entries !== undefined;
-  const formats = ((value.formats as unknown[]) ?? [])
-    .map((format) => parseFormat(format as Record<string, unknown>))
+  const formats = (Array.isArray(value.formats) ? value.formats : [])
+    .filter((format): format is Record<string, unknown> =>
+      Boolean(format) && typeof format === "object",
+    )
+    .map(parseFormat)
     .filter((format): format is ProbeFormat => format !== null);
 
   if (!isPlaylist && formats.length === 0 && typeof value.url === "string") {
@@ -134,25 +147,26 @@ export function parseProbe(
   }
 
   const entries: ProbeEntry[] = [];
-  for (const raw of (value.entries as unknown[]) ?? []) {
+  for (const raw of Array.isArray(value.entries) ? value.entries : []) {
+    if (!raw || typeof raw !== "object") continue;
     const entry = raw as Record<string, unknown>;
-    const url = (entry.url ?? entry.webpage_url) as string | undefined;
+    const url = optionalString(entry.url) ?? optionalString(entry.webpage_url);
     if (!url) continue;
     entries.push({
       url,
-      title: (entry.title as string | undefined) ?? null,
-      duration: (entry.duration as number | undefined) ?? null,
-      thumbnail: (entry.thumbnail as string | undefined) ?? null,
-      uploader: (entry.uploader as string | undefined) ?? null,
+      title: optionalString(entry.title),
+      duration: optionalNumber(entry.duration),
+      thumbnail: optionalString(entry.thumbnail),
+      uploader: optionalString(entry.uploader),
     });
   }
 
   return {
     kind: isPlaylist ? "playlist" : "video",
-    title: (value.title as string | undefined) ?? null,
-    uploader: (value.uploader as string | undefined) ?? null,
-    duration: (value.duration as number | undefined) ?? null,
-    thumbnail: (value.thumbnail as string | undefined) ?? null,
+    title: optionalString(value.title),
+    uploader: optionalString(value.uploader),
+    duration: optionalNumber(value.duration),
+    thumbnail: optionalString(value.thumbnail),
     formats,
     entries,
     originalUrl,

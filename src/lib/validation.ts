@@ -10,18 +10,14 @@ const absolutePathPattern = /^(?:[a-zA-Z]:[\\/]|[\\/]{1,2})/;
 export const httpUrlSchema = z
   .string()
   .trim()
-  .url("Enter a complete HTTP or HTTPS URL.")
-  .refine(
-    (value) => {
-      try {
-        const protocol = new URL(value).protocol;
-        return protocol === "http:" || protocol === "https:";
-      } catch {
-        return false;
-      }
-    },
-    "Enter a complete HTTP or HTTPS URL.",
-  )
+  .refine((value) => {
+    try {
+      const protocol = new URL(value).protocol;
+      return protocol === "http:" || protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Enter a complete HTTP or HTTPS URL.")
   .refine(
     (value) => {
       try {
@@ -39,7 +35,7 @@ export const httpUrlSchema = z
     "Use a public URL. Local, private-network, and credential-bearing URLs are blocked.",
   );
 
-export const absolutePathSchema = z
+const absolutePathSchema = z
   .string()
   .trim()
   .min(1, "Choose an output folder.")
@@ -48,7 +44,7 @@ export const absolutePathSchema = z
     "Use an absolute folder path.",
   );
 
-export const optionalIntegerInput = (min: number, max: number, message: string) =>
+const optionalIntegerInput = (min: number, max: number, message: string) =>
   z
     .string()
     .trim()
@@ -59,7 +55,7 @@ export const optionalIntegerInput = (min: number, max: number, message: string) 
     )
     .transform((value) => (value ? Number(value) : undefined));
 
-export const proxySchema = z
+const proxySchema = z
   .string()
   .trim()
   .refine(
@@ -105,18 +101,16 @@ export const settingsSchema = z.object({
   historyRetentionDays: z.literal(HISTORY_RETENTION_DAYS),
 });
 
-export const jobSpecSchema = z
-  .object({
-    url: httpUrlSchema,
-    outputDir: absolutePathSchema,
-    networkOptions: z
-      .object({
-        rateLimit: z.string().optional(),
-        retries: z.number().int().min(0).max(100).optional(),
-        concurrentFragments: z.number().int().min(1).max(16).optional(),
-        proxy: proxySchema.optional(),
-      })
-      .nullable()
-      .optional(),
-  })
-  .passthrough();
+export const jobSpecSchema = z.looseObject({
+  url: httpUrlSchema,
+  outputDir: absolutePathSchema,
+  networkOptions: z
+    .object({
+      rateLimit: z.string().optional(),
+      retries: z.number().int().min(0).max(100).optional(),
+      concurrentFragments: z.number().int().min(1).max(16).optional(),
+      proxy: proxySchema.optional(),
+    })
+    .nullable()
+    .optional(),
+});
