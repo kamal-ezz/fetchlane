@@ -33,7 +33,6 @@ export interface ExtractionResult {
 }
 
 export interface ExtractionContext {
-  cookiesArgs(): string[];
   depth: number;
   probeNested(url: string, options?: { skipBackends?: ExtractionBackend[] }): Promise<ExtractionResult>;
 }

@@ -9,7 +9,7 @@ import type {
 } from "./types";
 import type { YtdlpBin } from "../services/ytdlp";
 
-export const DEFAULT_PROBE_ORDER = [
+const PROBE_ORDER = [
   "ytdlp",
   "generic",
   "ajax",
@@ -18,15 +18,13 @@ export const DEFAULT_PROBE_ORDER = [
 
 export interface ProbePipelineOptions {
   ytdlp: YtdlpBin;
-  order?: readonly ExtractionBackend[];
 }
 
 export function createProbePipeline({
   ytdlp,
-  order = DEFAULT_PROBE_ORDER,
 }: ProbePipelineOptions): ExtractionPipeline {
   return new ExtractionPipeline(
-    order.map((backend) => createBackend(backend, ytdlp)),
+    PROBE_ORDER.map((backend) => createBackend(backend, ytdlp)),
   );
 }
 

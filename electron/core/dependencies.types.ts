@@ -5,7 +5,6 @@ export type DependencyStatus = "ready" | "missing" | "error";
 export interface DependencyHealth {
   name: "ffmpeg";
   status: DependencyStatus;
-  phase: DependencyStatus;
   version: string | null;
   path: string | null;
   message: string;

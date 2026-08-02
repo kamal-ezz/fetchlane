@@ -3,6 +3,7 @@ import * as path from "path";
 import * as fs from "fs";
 import type { Job, JobState } from "./manager";
 import { restorePersistedSpec } from "./job-restore";
+export { isTerminal } from "./manager.types";
 
 interface Row {
   id: string;
@@ -17,16 +18,6 @@ interface Row {
   created_at: number;
   finished_at: number | null;
   log: string | null;
-}
-
-const TERMINAL_STATES: ReadonlySet<JobState> = new Set([
-  "completed",
-  "failed",
-  "cancelled",
-]);
-
-export function isTerminal(state: JobState): boolean {
-  return TERMINAL_STATES.has(state);
 }
 
 export class JobsDb {
@@ -111,10 +102,6 @@ export class JobsDb {
         statement.run(key, JSON.stringify(value));
       }
     })(entries);
-  }
-
-  kvDelete(key: string): void {
-    this.db.prepare("DELETE FROM kv WHERE key = ?").run(key);
   }
 
   upsertMany(jobs: Job[]): void {

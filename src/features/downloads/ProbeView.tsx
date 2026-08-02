@@ -19,7 +19,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { bestSize, displaySourceLabel, hasAudio, hasVideo, isCompatible, preferFormat, resolutionHeight as resHeight, summarizeUrl, vcodecShort, acodecShort } from "@/features/downloads/probe-format";
+import { audioCodecLabel, bestSize, displaySourceLabel, hasAudio, hasVideo, isCompatible, preferFormat, resolutionHeight as resHeight, summarizeUrl, videoCodecLabel } from "@/features/downloads/probe-format";
 import FormatChooser, {
   type FormatFilter,
   type FormatSort,
@@ -257,7 +257,7 @@ function ProbeSession({ probe, onClear }: Props) {
     if (!isNativeExtraction) return eligible;
     const byKey = new Map<string, ProbeFormat>();
     for (const f of eligible) {
-      const key = hasVideo(f) ? `v|${resHeight(f.resolution)}|${f.ext}|${vcodecShort(f)}|${f.fps ?? ""}` : `a|${f.ext}|${acodecShort(f)}`;
+      const key = hasVideo(f) ? `v|${resHeight(f.resolution)}|${f.ext}|${videoCodecLabel(f)}|${f.fps ?? ""}` : `a|${f.ext}|${audioCodecLabel(f)}`;
       const current = byKey.get(key);
       if (!current || preferFormat(f, current)) byKey.set(key, f);
     }
