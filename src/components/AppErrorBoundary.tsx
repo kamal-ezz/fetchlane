@@ -20,6 +20,14 @@ const initialState: AppErrorBoundaryState = {
   copyStatus: "idle",
 };
 
+const COPY_STATUS_MESSAGES: Record<AppErrorBoundaryState["copyStatus"], string> = {
+  idle: "",
+  copying: "Copying diagnostics…",
+  copied: "Diagnostics copied.",
+  failed:
+    "Could not copy diagnostics. Select the details below to copy them manually.",
+};
+
 function getUserAgent(): string {
   if (typeof navigator === "undefined") return "Unavailable";
   return navigator.userAgent || "Unavailable";
@@ -84,14 +92,7 @@ export default class AppErrorBoundary extends Component<
 
     const errorName = error.name || "Error";
     const errorMessage = error.message || "No message provided";
-    const copyMessage =
-      copyStatus === "copying"
-        ? "Copying diagnostics…"
-        : copyStatus === "copied"
-          ? "Diagnostics copied."
-          : copyStatus === "failed"
-            ? "Could not copy diagnostics. Select the details below to copy them manually."
-            : "";
+    const copyMessage = COPY_STATUS_MESSAGES[copyStatus];
 
     return (
       <main

@@ -369,7 +369,7 @@ export default function JobOptionsModal({
 
               Cancel
             </Button>
-            <Button className="min-w-[132px] max-[520px]:w-full" type="submit" size="cta" disabled={Boolean(busy)}>
+            <Button className="max-[520px]:w-full" type="submit" size="cta" disabled={Boolean(busy)}>
 
               {busy === "queueing" ? "Adding to queue…" : "Download again"}
             </Button>
