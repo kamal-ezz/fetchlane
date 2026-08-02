@@ -36,15 +36,6 @@ interface Props {
   onQueue: (specs: JobSpec[]) => void;
 }
 
-const TOOLBAR_BUTTON =
-  "inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50";
-const APPLY_BUTTON =
-  "!border-[color-mix(in_srgb,var(--accent)_45%,var(--border))] !bg-[color-mix(in_srgb,var(--accent)_12%,var(--input-bg))] !text-accent";
-const FIELD_LABEL =
-  "text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]";
-const TEXT_FIELD =
-  "min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] min-w-0 w-full normal-case tracking-normal text-text";
-
 function PlaylistSelect<T extends string>({
   value,
   options,
@@ -155,17 +146,17 @@ export default function PlaylistPanel({
         </div>
         <div className="flex flex-wrap items-center gap-[0.45rem]">
           <Button
-            variant="ghost"
+            variant="chip"
+            size="toolbar"
             type="button"
-            className={TOOLBAR_BUTTON}
             onClick={() => choices.setAllSelected(true)}
           >
             Select all
           </Button>
           <Button
-            variant="ghost"
+            variant="chip"
+            size="toolbar"
             type="button"
-            className={TOOLBAR_BUTTON}
             onClick={() => choices.setAllSelected(false)}
           >
             Clear
@@ -175,7 +166,7 @@ export default function PlaylistPanel({
 
       <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-lg border border-border bg-input/72 p-3 max-sm:items-stretch">
         <div className="flex flex-wrap items-end gap-[0.45rem] max-sm:items-stretch">
-          <Label className={FIELD_LABEL}>
+          <Label className="text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
             Quality
             <PlaylistSelect
               className="min-h-[34px]"
@@ -187,7 +178,7 @@ export default function PlaylistPanel({
               }
             />
           </Label>
-          <Label className={FIELD_LABEL}>
+          <Label className="text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
             Type
             <PlaylistSelect
               className="min-h-[34px]"
@@ -197,9 +188,9 @@ export default function PlaylistPanel({
             />
           </Label>
           <Button
-            variant="ghost"
+            variant="chipAccent"
+            size="toolbar"
             type="button"
-            className={cn(TOOLBAR_BUTTON, APPLY_BUTTON)}
             onClick={() =>
               choices.applyRuleToSelected({
                 quality: bulkQuality,
@@ -211,7 +202,7 @@ export default function PlaylistPanel({
           </Button>
         </div>
         <div className="flex flex-wrap items-end gap-[0.45rem] max-sm:items-stretch">
-          <Label className={FIELD_LABEL}>
+          <Label className="text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase flex min-w-[92px] flex-col gap-1 max-sm:flex-[1_1_140px]">
             Preset
             <PlaylistSelect
               className="min-h-[34px]"
@@ -221,9 +212,9 @@ export default function PlaylistPanel({
             />
           </Label>
           <Button
-            variant="ghost"
+            variant="chipAccent"
+            size="toolbar"
             type="button"
-            className={cn(TOOLBAR_BUTTON, APPLY_BUTTON)}
             onClick={() => choices.applyPresetToSelected(bulkPresetId)}
             disabled={!bulkPresetId}
           >
@@ -253,7 +244,7 @@ export default function PlaylistPanel({
             <Label className="grid gap-1 text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase">
               Folder name
               <Input
-                className={TEXT_FIELD}
+                className="min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] min-w-0 w-full normal-case tracking-normal text-text"
                 dir="auto"
                 value={folderName}
                 onChange={(event) => setFolderName(event.currentTarget.value)}
@@ -264,7 +255,7 @@ export default function PlaylistPanel({
           <Label className="grid gap-1 text-[0.72rem] font-[650] tracking-[0.04em] text-muted uppercase">
             File template
             <Input
-              className={TEXT_FIELD}
+              className="min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] min-w-0 w-full normal-case tracking-normal text-text"
               value={fileTemplate}
               onChange={(event) => setFileTemplate(event.currentTarget.value)}
               placeholder="{index} - %(title)s [%(id)s].%(ext)s"
@@ -406,8 +397,7 @@ export default function PlaylistPanel({
           {choices.selectedCount} selected
         </span>
         <Button
-          variant="ghost"
-          className="cursor-pointer self-center rounded-lg bg-accent px-[1.2rem] py-[0.6rem] font-semibold text-accent-contrast disabled:cursor-not-allowed disabled:opacity-50"
+          className="cursor-pointer self-center rounded-lg px-[1.2rem] py-[0.6rem] font-semibold"
           onClick={queueSelected}
           disabled={choices.selectedCount === 0 || busy}
         >

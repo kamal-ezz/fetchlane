@@ -4,9 +4,6 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
 import type { JobCounts, HistoryFilter, QueueFilter } from "@/app/job-workspace-model";
 
-const ACTION_BUTTON =
-  "min-h-[34px] cursor-pointer rounded-lg border border-transparent bg-transparent px-[0.65rem] py-[0.35rem] text-[0.85rem] text-muted hover:bg-hover hover:text-inherit";
-
 function FilterButton({
   active,
   className,
@@ -61,16 +58,12 @@ export function QueueToolbar({
       </div>
       <div className="flex flex-[1_1_220px] flex-wrap items-center justify-end gap-[0.35rem]">
         {counts.pausable > 0 && (
-          <Button variant="ghost" className={ACTION_BUTTON} onClick={onPauseAll}>
+          <Button variant="subtle" size="toolbar" onClick={onPauseAll}>
             Pause all
           </Button>
         )}
         {counts.paused > 0 && (
-          <Button
-            variant="ghost"
-            className={ACTION_BUTTON}
-            onClick={onResumePaused}
-          >
+          <Button variant="subtle" size="toolbar" onClick={onResumePaused}>
             Resume paused
           </Button>
         )}
@@ -113,8 +106,9 @@ export function HistoryToolbar({
       <div className="flex flex-[1_1_220px] flex-wrap items-center justify-end gap-[0.35rem]">
         {counts.done > 0 && (
           <Button
-            variant="ghost"
-            className={cn(ACTION_BUTTON, "hover:text-danger")}
+            variant="subtle"
+            size="toolbar"
+            className="hover:text-danger"
             onClick={onClearHistory}
           >
             Clear history
