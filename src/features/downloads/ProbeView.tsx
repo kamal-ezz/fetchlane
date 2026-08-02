@@ -268,7 +268,7 @@ function ProbeSession({ probe, onClear }: Props) {
               {sourceChips.map(chip => <span key={chip} className="rounded-full bg-hover/75 px-[0.55rem] py-[0.18rem] text-[0.74rem] font-[650] text-muted">{chip}</span>)}
             </div>}
         </div>
-        <Button variant="ghost" className="cursor-pointer rounded-lg border border-border bg-transparent px-[0.8rem] py-[0.4rem] text-muted" onClick={onClear}>
+        <Button variant="outline" size="toolbar" onClick={onClear}>
           Cancel
         </Button>
       </header>
@@ -317,11 +317,11 @@ function ProbeSession({ probe, onClear }: Props) {
             </span>
           </div>
           <div className="flex gap-[0.4rem]">
-            {isCustomOutputDir && <Button variant="ghost" type="button" className="inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50" onClick={() => void setCurrentOutputDirAsDefault()}>
+            {isCustomOutputDir && <Button variant="chip" size="toolbar" type="button" onClick={() => void setCurrentOutputDirAsDefault()}>
 
                 Make default
               </Button>}
-            <Button variant="ghost" type="button" className="inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-md border border-border bg-transparent px-[0.7rem] py-[0.35rem] text-[0.8rem] font-[650] text-muted hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50" disabled={!outputDir} onClick={() => void openCurrentOutputDir()}>
+            <Button variant="chip" size="toolbar" type="button" disabled={!outputDir} onClick={() => void openCurrentOutputDir()}>
 
               Open
             </Button>
@@ -364,7 +364,7 @@ function ProbeSession({ probe, onClear }: Props) {
               <span className="truncate text-[0.84rem] text-muted">
                 This site offers one stream — yt-dlp picks the best available.
               </span>
-              <Button variant="ghost" className="cursor-pointer rounded-lg bg-accent px-[1.2rem] py-[0.6rem] font-semibold text-accent-contrast disabled:cursor-not-allowed disabled:opacity-50" onClick={enqueueDefaultFormat} disabled={queueing}>
+              <Button size="cta" onClick={enqueueDefaultFormat} disabled={queueing}>
 
                 {queueing ? "Checking output…" : "Download"}
               </Button>

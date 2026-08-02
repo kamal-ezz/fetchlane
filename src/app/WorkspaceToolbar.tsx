@@ -145,7 +145,8 @@ export function WorkspaceSearch({
       {value && (
         <Button
           variant="ghost"
-          className="cursor-pointer border-0 bg-transparent text-[0.78rem] text-muted hover:text-accent"
+          size="sm"
+          className="text-muted hover:bg-transparent hover:text-accent"
           type="button"
           onClick={() => onChange("")}
           aria-label="Clear search"

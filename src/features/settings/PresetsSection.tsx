@@ -48,8 +48,8 @@ export default function PresetsSection({ presets, onChange }: Props) {
       <div className="flex justify-end">
         <Button
           type="button"
-          variant="outline"
-          className="rounded-lg border border-edge-accent bg-transparent px-[0.95rem] py-[0.72rem] text-accent enabled:hover:bg-accent/12"
+          variant="accent"
+          size="cta"
           onClick={addPreset}
         >
           Add preset

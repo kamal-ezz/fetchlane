@@ -74,7 +74,8 @@ export default function PresetEditor({
         <Button
           type="button"
           variant="ghost"
-          className="inline-grid size-10 flex-none place-items-center !p-0 !text-muted hover:!text-text"
+          size="icon"
+          className="size-10 flex-none text-muted"
           onClick={onToggle}
           aria-expanded={open}
           aria-label={`${open ? "Collapse" : "Expand"} preset: ${preset.name}`}
@@ -86,7 +87,7 @@ export default function PresetEditor({
           {renaming ? (
             <Input
               autoFocus
-              className="!border-transparent !bg-transparent !px-0 text-base font-bold"
+              className="border-transparent bg-transparent px-0 text-base font-bold"
               placeholder="Preset name"
               value={preset.name}
               onBlur={() => onRename(false)}
@@ -112,7 +113,8 @@ export default function PresetEditor({
           <Button
             type="button"
             variant="ghost"
-            className="h-9 px-2 text-xs !text-muted hover:!text-text"
+            size="sm"
+            className="text-muted"
             onClick={() => onRename(true)}
           >
             Rename
@@ -120,7 +122,8 @@ export default function PresetEditor({
           <Button
             type="button"
             variant="ghost"
-            className="inline-grid size-10 flex-none place-items-center !p-0 !text-muted hover:!text-danger"
+            size="icon"
+            className="size-10 flex-none text-muted hover:text-danger"
             onClick={onRemove}
             aria-label={`Delete preset: ${preset.name}`}
           >
@@ -242,12 +245,13 @@ export default function PresetEditor({
                     <Button
                       key={category}
                       type="button"
-                      variant="outline"
-                      className={cn(
-                        "rounded-full px-[0.8rem] py-2 capitalize",
-                        preset.sponsorblock.categories.includes(category) &&
-                          "!border-edge-accent-strong !bg-accent/14 !text-accent",
-                      )}
+                      variant={
+                        preset.sponsorblock.categories.includes(category)
+                          ? "accent"
+                          : "outline"
+                      }
+                      size="toolbar"
+                      className="rounded-full capitalize"
                       aria-pressed={preset.sponsorblock.categories.includes(category)}
                       onClick={() => toggleSponsorBlockCategory(category)}
                     >

@@ -65,13 +65,11 @@ export default function FormatChooser({
           aria-label="Filter formats"
         >
           {FILTERS.map((option) => (
-            <Button variant="ghost"
+            <Button
               key={option.key}
-              className={cn(
-                "cursor-pointer rounded-full border border-border bg-transparent px-[0.7rem] py-[0.3rem] text-[0.78rem] text-muted hover:border-accent hover:text-inherit",
-                filter === option.key &&
-                  "!border-accent !bg-accent/18 font-semibold !text-accent",
-              )}
+              variant={filter === option.key ? "accent" : "chip"}
+              size="toolbar"
+              className="rounded-full"
               role="radio"
               aria-checked={filter === option.key}
               onClick={() => onFilterChange(option.key)}
@@ -114,8 +112,8 @@ export default function FormatChooser({
             ? selectedFormatSummary(chosen, nativeExtraction)
             : "Select a format to download"}
         </span>
-        <Button variant="ghost"
-          className="cursor-pointer rounded-lg bg-accent px-[1.2rem] py-[0.6rem] font-semibold text-accent-contrast disabled:cursor-not-allowed disabled:opacity-50"
+        <Button
+          size="cta"
           onClick={onDownload}
           disabled={!activeFormat || busy}
         >
@@ -166,9 +164,10 @@ function SortButton({
   onClick: () => void;
 }) {
   return (
-    <Button variant="ghost"
+    <Button
+      variant="ghost"
       className={cn(
-        "inline-flex cursor-pointer items-center gap-[0.3em] border-none bg-transparent p-0 text-left text-inherit hover:text-accent",
+        "h-auto gap-[0.3em] p-0 text-left text-inherit hover:bg-transparent hover:text-accent",
         right && "justify-end text-right",
         active && "text-accent",
       )}
@@ -207,7 +206,7 @@ function FormatOption({
     <Label
       className={cn(
         "grid cursor-pointer grid-cols-[1.25rem_5.5rem_minmax(0,1fr)_auto] items-center gap-[0.85rem] border-b border-border border-l-3 border-l-transparent px-[0.85rem] py-[0.65rem] text-[0.85rem] last:border-b-0 hover:bg-hover max-sm:grid-cols-[1.25rem_1fr_auto] max-sm:rounded-[10px] max-sm:border max-sm:border-l-3 max-sm:bg-input max-sm:px-[0.85rem] max-sm:py-3 max-sm:[grid-template-areas:'radio_quality_size''radio_type_type']",
-        selected && "!border-l-accent !bg-accent/16",
+        selected && "border-l-accent bg-accent/16",
       )}
       title={detail || undefined}
     >

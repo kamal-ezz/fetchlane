@@ -365,11 +365,11 @@ export default function JobOptionsModal({
               </> : <span>The original job and its history stay unchanged.</span>}
           </div>
           <div className="flex flex-none gap-[0.55rem] max-[520px]:grid max-[520px]:grid-cols-[1fr_1.35fr]">
-            <Button className="min-h-10 rounded-lg border border-border bg-transparent px-[0.9rem] py-[0.67rem] text-inherit transition-[background-color,border-color] duration-120 ease-out motion-reduce:transition-none enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)] max-[520px]:w-full" type="button" variant="outline" onClick={onClose} disabled={Boolean(busy)}>
+            <Button className="max-[520px]:w-full" type="button" variant="outline" size="cta" onClick={onClose} disabled={Boolean(busy)}>
 
               Cancel
             </Button>
-            <Button className="min-h-10 min-w-[132px] rounded-lg border border-edge-accent-strong bg-accent px-[0.9rem] py-[0.67rem] font-[650] text-accent-contrast transition-[background-color,border-color] duration-120 ease-out enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:border-border disabled:bg-hover disabled:text-muted disabled:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)] motion-reduce:transition-none max-[520px]:w-full" type="submit" disabled={Boolean(busy)}>
+            <Button className="min-w-[132px] max-[520px]:w-full" type="submit" size="cta" disabled={Boolean(busy)}>
 
               {busy === "queueing" ? "Adding to queue…" : "Download again"}
             </Button>

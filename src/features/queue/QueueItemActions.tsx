@@ -22,8 +22,10 @@ interface QueueItemActionsProps {
 
 function ActionButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <Button variant="ghost"
-      className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-hover hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-8 text-muted hover:text-accent"
       {...props}
     />
   );

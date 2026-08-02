@@ -204,11 +204,11 @@ export default function BatchImportModal({
             </span> : null}
         </div>
         <div className="flex flex-none gap-[0.55rem] max-[480px]:grid max-[480px]:grid-cols-[1fr_1.4fr]">
-          <Button className="min-h-11 rounded-lg border border-border bg-transparent px-[0.95rem] py-[0.72rem] text-inherit transition-[background-color,border-color] duration-120 ease-out motion-reduce:transition-none enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)] max-[480px]:w-full" type="button" variant="outline" onClick={onClose} disabled={busy}>
+          <Button className="max-[480px]:w-full" type="button" variant="outline" size="cta" onClick={onClose} disabled={busy}>
 
             Cancel
           </Button>
-          <Button className="min-h-11 rounded-lg border border-edge-accent-strong bg-accent px-[0.95rem] py-[0.72rem] font-[650] text-accent-contrast transition-[background-color,border-color] duration-120 ease-out enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:border-border disabled:bg-hover disabled:text-muted disabled:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)] motion-reduce:transition-none max-[480px]:w-full" type="button" onClick={() => void queueUrls()} disabled={busy || !selectedPreset || analysis.valid.length === 0 || analysis.valid.length > MAX_BATCH_URLS}>
+          <Button className="max-[480px]:w-full" type="button" size="cta" onClick={() => void queueUrls()} disabled={busy || !selectedPreset || analysis.valid.length === 0 || analysis.valid.length > MAX_BATCH_URLS}>
 
             {queueLabel}
           </Button>

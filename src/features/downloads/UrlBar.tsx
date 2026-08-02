@@ -3,7 +3,6 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
-import { cn } from "@/lib/cn";
 import { httpUrlSchema } from "@/lib/validation";
 import { Label } from "@/components/ui/label";
 import type { ExtractionResult } from "@/lib/types";
@@ -52,11 +51,11 @@ export function UrlBar({
         }} disabled={loading} />
 
         </div>
-        {onBatchImport && <Button type="button" variant="outline" className={cn("cursor-pointer rounded-lg px-[1.2rem] py-[0.6rem] font-semibold disabled:cursor-not-allowed disabled:opacity-50 max-sm:flex-1", "border border-border bg-panel text-muted", "enabled:hover:border-accent enabled:hover:bg-hover enabled:hover:text-text")} onClick={onBatchImport} disabled={loading}>
+        {onBatchImport && <Button type="button" variant="outline" size="cta" className="max-sm:flex-1" onClick={onBatchImport} disabled={loading}>
 
             Batch import
           </Button>}
-        <Button variant="default" className={cn("cursor-pointer rounded-lg px-[1.2rem] py-[0.6rem] font-semibold disabled:cursor-not-allowed disabled:opacity-50 max-sm:flex-1", "bg-accent text-accent-contrast enabled:hover:bg-accent-hover")} onClick={() => void probe()} disabled={loading || !url.trim()}>
+        <Button size="cta" className="max-sm:flex-1" onClick={() => void probe()} disabled={loading || !url.trim()}>
 
           {loading ? "Probing…" : "Probe"}
         </Button>

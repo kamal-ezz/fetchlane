@@ -142,8 +142,9 @@ export default function App() {
               <strong>Fetchlane could not finish starting.</strong>
               <span className="text-[0.8rem] text-muted">{startupError}</span>
             </div>
-            <Button variant="ghost"
-              className="flex-none cursor-pointer rounded-[7px] border border-danger bg-panel px-3 py-[0.45rem] text-danger"
+            <Button
+              variant="outline"
+              className="flex-none border-danger text-danger"
               type="button"
               onClick={() => window.location.reload()}
             >
@@ -208,9 +209,11 @@ export default function App() {
                     when resumed.
                   </span>
                 </div>
-                <Button variant="ghost"
-                  className="min-h-[34px] flex-none cursor-pointer rounded-[7px] border border-edge-warn bg-panel px-3 py-[0.4rem] text-[0.8rem] font-[650] text-inherit hover:bg-hover"
-                  onClick={resumePaused}
+                <Button
+                  variant="outline"
+                  size="toolbar"
+                  className="flex-none border-edge-warn font-[650]"
+                  onClick={() => void resumePaused()}
                 >
                   Resume recovered
                 </Button>
@@ -227,8 +230,9 @@ export default function App() {
                 ) : activeJobs.length === 0 ? (
                   <>
                     No active downloads. Switch to{" "}
-                    <Button variant="ghost"
-                      className="cursor-pointer border-none bg-none p-0 text-accent underline"
+                    <Button
+                      variant="link"
+                      className="h-auto p-0 text-accent underline"
                       onClick={() => setView("download")}
                     >
                       Download

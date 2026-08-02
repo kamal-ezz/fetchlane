@@ -197,7 +197,7 @@ export default function SettingsModal({ onClose }: Props) {
             </h3>
           </div>
           <DialogClose
-            className="inline-grid size-10 place-items-center rounded-md !border-0 !bg-transparent !p-0 !text-text hover:!bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]"
+            className="inline-grid size-10 place-items-center rounded-md text-text hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]"
             type="button"
             aria-label="Close settings"
           >
@@ -235,7 +235,7 @@ export default function SettingsModal({ onClose }: Props) {
                       <Button
                         type="button"
                         variant="outline"
-                        className="!h-[42px] shrink-0 border-border !bg-transparent !text-text hover:!bg-hover"
+                        className="h-[42px] shrink-0"
                         onClick={pickOutputDir}
                       >
                         Browse…
@@ -446,14 +446,14 @@ export default function SettingsModal({ onClose }: Props) {
             <Button
               type="button"
               variant="outline"
-              className="rounded-lg border border-border bg-transparent px-[0.95rem] py-[0.72rem] text-text transition-[background-color,border-color] duration-120 ease-out enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)] motion-reduce:transition-none"
+              size="cta"
               onClick={cancel}
             >
               Cancel
             </Button>
             <Button
               type="button"
-              className="rounded-lg border border-edge-accent-strong bg-accent px-[0.95rem] py-[0.72rem] text-accent-contrast transition-[background-color,border-color] duration-120 ease-out enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:border-border disabled:bg-hover disabled:text-muted disabled:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)] motion-reduce:transition-none"
+              size="cta"
               onClick={save}
               disabled={!hasChanges || !settingsValid}
             >

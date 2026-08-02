@@ -8,17 +8,19 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        default:
+          "cursor-pointer border border-edge-accent-strong bg-accent text-accent-contrast enabled:hover:bg-accent-hover disabled:border-border disabled:bg-hover disabled:text-muted disabled:opacity-100",
         destructive: "bg-destructive text-white hover:bg-destructive/90",
-        outline: "border border-input bg-panel hover:bg-hover hover:text-text",
+        outline:
+          "cursor-pointer border border-border bg-transparent text-text enabled:hover:bg-hover",
         secondary: "bg-hover text-text hover:bg-hover/80",
-        ghost: "hover:bg-hover hover:text-text",
+        ghost: "cursor-pointer hover:bg-hover hover:text-text",
         link: "text-primary underline-offset-4 hover:underline",
         subtle:
           "cursor-pointer rounded-lg border border-transparent bg-transparent text-muted hover:bg-hover hover:text-text",
-        chip: "cursor-pointer border border-border bg-transparent font-[650] text-muted hover:border-accent hover:text-accent",
-        chipAccent:
-          "cursor-pointer border border-edge-accent-strong bg-accent/12 font-[650] text-accent hover:border-accent",
+        chip: "cursor-pointer border border-border bg-transparent font-[650] text-muted enabled:hover:border-accent enabled:hover:text-accent",
+        accent:
+          "cursor-pointer border border-edge-accent bg-accent/12 font-[650] text-accent enabled:hover:border-accent enabled:hover:bg-accent/22",
       },
       size: {
         default: "h-9 px-4 py-2",
@@ -26,6 +28,7 @@ const buttonVariants = cva(
         lg: "h-10 rounded-md px-6",
         icon: "size-9 p-0",
         toolbar: "min-h-[34px] px-[0.7rem] py-[0.35rem] text-[0.8rem]",
+        cta: "min-h-11 rounded-lg px-[1.1rem] py-[0.65rem] font-semibold",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

@@ -188,7 +188,7 @@ export default function PlaylistPanel({
             />
           </Label>
           <Button
-            variant="chipAccent"
+            variant="accent"
             size="toolbar"
             type="button"
             onClick={() =>
@@ -212,7 +212,7 @@ export default function PlaylistPanel({
             />
           </Label>
           <Button
-            variant="chipAccent"
+            variant="accent"
             size="toolbar"
             type="button"
             onClick={() => choices.applyPresetToSelected(bulkPresetId)}
@@ -397,7 +397,8 @@ export default function PlaylistPanel({
           {choices.selectedCount} selected
         </span>
         <Button
-          className="cursor-pointer self-center rounded-lg px-[1.2rem] py-[0.6rem] font-semibold"
+          size="cta"
+          className="self-center"
           onClick={queueSelected}
           disabled={choices.selectedCount === 0 || busy}
         >
