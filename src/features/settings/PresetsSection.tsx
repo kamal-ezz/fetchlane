@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Accordion } from "@/components/ui/accordion";
 import PresetEditor from "@/features/settings/PresetEditor";
 import type { Preset } from "@/lib/types";
 
@@ -9,13 +10,13 @@ interface Props {
 }
 
 export default function PresetsSection({ presets, onChange }: Props) {
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useState<string[]>([]);
   const [renamingId, setRenamingId] = useState<string | null>(null);
 
   function addPreset() {
     const preset = createPreset();
     onChange([...presets, preset]);
-    setExpanded((current) => new Set([...current, preset.id]));
+    setExpanded((current) => [...current, preset.id]);
   }
 
   function updatePreset(index: number, preset: Preset) {
@@ -26,21 +27,8 @@ export default function PresetsSection({ presets, onChange }: Props) {
     const id = presets[index]?.id;
     onChange(presets.filter((_, position) => position !== index));
     if (!id) return;
-    setExpanded((current) => {
-      const next = new Set(current);
-      next.delete(id);
-      return next;
-    });
+    setExpanded((current) => current.filter((value) => value !== id));
     if (renamingId === id) setRenamingId(null);
-  }
-
-  function togglePreset(id: string) {
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   }
 
   return (
@@ -55,20 +43,22 @@ export default function PresetsSection({ presets, onChange }: Props) {
           Add preset
         </Button>
       </div>
-      <div className="grid">
+      <Accordion
+        className="grid"
+        value={expanded}
+        onValueChange={(value) => setExpanded(value.map(String))}
+      >
         {presets.map((preset, index) => (
           <PresetEditor
             key={preset.id}
             preset={preset}
-            open={expanded.has(preset.id)}
             renaming={renamingId === preset.id}
-            onToggle={() => togglePreset(preset.id)}
             onRename={(renaming) => setRenamingId(renaming ? preset.id : null)}
             onChange={(next) => updatePreset(index, next)}
             onRemove={() => removePreset(index)}
           />
         ))}
-      </div>
+      </Accordion>
     </section>
   );
 }

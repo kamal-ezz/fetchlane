@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  AccordionItem,
+  AccordionPanel,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,9 +23,7 @@ import { SPONSORBLOCK_CATEGORIES } from "@/lib/types";
 
 interface Props {
   preset: Preset;
-  open: boolean;
   renaming: boolean;
-  onToggle: () => void;
   onRename: (renaming: boolean) => void;
   onChange: (preset: Preset) => void;
   onRemove: () => void;
@@ -36,9 +40,7 @@ const POSTPROCESSING_OPTIONS = [
 
 export default function PresetEditor({
   preset,
-  open,
   renaming,
-  onToggle,
   onRename,
   onChange,
   onRemove,
@@ -56,33 +58,17 @@ export default function PresetEditor({
     onChange({ ...preset, ...next });
   }
 
-  function toggleSponsorBlockCategory(category: SponsorBlockCategory) {
-    const categories = preset.sponsorblock.categories.includes(category)
-      ? preset.sponsorblock.categories.filter((value) => value !== category)
-      : [...preset.sponsorblock.categories, category];
+  function setSponsorBlockCategories(categories: SponsorBlockCategory[]) {
     patch({ sponsorblock: { ...preset.sponsorblock, categories } });
   }
 
   return (
-    <article
-      className={cn(
-        "overflow-hidden border-t border-border",
-        open && "border-[color-mix(in_srgb,var(--accent)_36%,var(--border))]",
-      )}
+    <AccordionItem
+      value={preset.id}
+      className="overflow-hidden data-[panel-open]:border-[color-mix(in_srgb,var(--accent)_36%,var(--border))]"
     >
       <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.85rem] py-[0.65rem] max-[720px]:grid-cols-[auto_minmax(0,1fr)]">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="size-10 flex-none text-muted"
-          onClick={onToggle}
-          aria-expanded={open}
-          aria-label={`${open ? "Collapse" : "Expand"} preset: ${preset.name}`}
-          aria-controls={`preset-${preset.id}-body`}
-        >
-          {open ? "▾" : "▸"}
-        </Button>
+        <AccordionTrigger aria-label={`Toggle preset: ${preset.name}`} />
         <div className="grid min-w-0 gap-[0.15rem]">
           {renaming ? (
             <Input
@@ -132,8 +118,7 @@ export default function PresetEditor({
         </div>
       </div>
 
-      {open && (
-        <div className="grid gap-4 pb-4" id={`preset-${preset.id}-body`}>
+      <AccordionPanel className="grid gap-4 pb-4">
           <div className="grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1">
             <SettingsField>
               <span className="font-semibold">Format selector</span>
@@ -240,25 +225,26 @@ export default function PresetEditor({
                 </Select>
               </SettingsField>
               {preset.sponsorblock.action !== "none" && (
-                <div className="flex flex-wrap gap-[0.6rem]">
+                <ToggleGroup
+                  multiple
+                  aria-label="SponsorBlock categories"
+                  className="gap-[0.6rem]"
+                  value={preset.sponsorblock.categories}
+                  onValueChange={setSponsorBlockCategories}
+                >
                   {SPONSORBLOCK_CATEGORIES.map((category) => (
-                    <Button
+                    <ToggleGroupItem
                       key={category}
-                      type="button"
-                      variant={
-                        preset.sponsorblock.categories.includes(category)
-                          ? "accent"
-                          : "outline"
-                      }
-                      size="toolbar"
-                      className="rounded-full capitalize"
-                      aria-pressed={preset.sponsorblock.categories.includes(category)}
-                      onClick={() => toggleSponsorBlockCategory(category)}
+                      value={category}
+                      className={cn(
+                        buttonVariants({ variant: "outline", size: "toolbar" }),
+                        "rounded-full capitalize data-[pressed]:border-edge-accent data-[pressed]:bg-accent/12 data-[pressed]:text-accent",
+                      )}
                     >
                       {category}
-                    </Button>
+                    </ToggleGroupItem>
                   ))}
-                </div>
+                </ToggleGroup>
               )}
             </div>
           </div>
@@ -313,9 +299,8 @@ export default function PresetEditor({
               ))}
             </div>
           </div>
-        </div>
-      )}
-    </article>
+      </AccordionPanel>
+    </AccordionItem>
   );
 }
 

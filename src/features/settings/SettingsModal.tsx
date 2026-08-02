@@ -18,7 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { COOKIE_BROWSERS, isCookieBrowser, type Preset } from "@/lib/types";
-import { cn } from "@/lib/cn";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import PresetsSection from "@/features/settings/PresetsSection";
 import SettingsField from "@/features/settings/SettingsField";
 interface Props {
@@ -160,6 +160,12 @@ export default function SettingsModal({ onClose }: Props) {
       aria-labelledby="settings-title"
       className="grid h-[min(92vh,980px)] w-[min(1120px,100%)] max-w-none grid-cols-[270px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-panel shadow-[0_20px_70px_rgb(0_0_0/0.3),0_4px_18px_rgb(0_0_0/0.14)] max-[960px]:h-[94vh] max-[960px]:grid-cols-1 max-[960px]:grid-rows-[auto_minmax(0,1fr)] max-[720px]:rounded-[18px]"
     >
+      <Tabs
+        className="contents"
+        orientation="vertical"
+        value={activeSection}
+        onValueChange={(value) => setActiveSection(value as SettingsSection)}
+      >
       <aside className="flex flex-col gap-[1.15rem] border-r border-border bg-[color-mix(in_srgb,var(--panel)_94%,var(--bg))] p-5 max-[960px]:border-r-0 max-[960px]:border-b max-[960px]:pb-4 max-[720px]:px-4">
         <div className="grid gap-[0.45rem]">
           <h2 id="settings-title" className="text-[1.5em] font-bold">
@@ -167,23 +173,20 @@ export default function SettingsModal({ onClose }: Props) {
           </h2>
         </div>
 
-        <nav className="grid gap-[0.2rem] max-[960px]:grid-cols-4 max-[720px]:grid-cols-1" aria-label="Settings sections">
+        <TabsList
+          className="grid gap-[0.2rem] max-[960px]:grid-cols-4 max-[720px]:grid-cols-1"
+          aria-label="Settings sections"
+        >
           {SECTION_META.map((section) => (
-            <Button
-              variant="ghost"
+            <TabsTrigger
               key={section.id}
-              type="button"
-              className={cn(
-                "w-full cursor-pointer rounded-lg px-3 py-[0.72rem] text-left font-bold text-inherit transition-colors duration-120 motion-reduce:transition-none hover:bg-accent/12 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color-mix(in_srgb,var(--accent)_60%,white_40%)]",
-                activeSection === section.id && "bg-accent/12 text-accent",
-              )}
-              aria-current={activeSection === section.id ? "page" : undefined}
-              onClick={() => setActiveSection(section.id)}
+              value={section.id}
+              className="w-full cursor-pointer rounded-lg px-3 py-[0.72rem] text-left font-bold text-inherit transition-colors duration-120 motion-reduce:transition-none hover:bg-accent/12 data-[selected]:bg-accent/12 data-[selected]:text-accent"
             >
-              <span>{section.title}</span>
-            </Button>
+              {section.title}
+            </TabsTrigger>
           ))}
-        </nav>
+        </TabsList>
       </aside>
 
       <div className="flex min-h-0 flex-col bg-panel">
@@ -206,8 +209,7 @@ export default function SettingsModal({ onClose }: Props) {
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col gap-[1.2rem] overflow-auto px-[1.3rem] py-[1.1rem] max-[720px]:px-4">
-          {activeSection === "general" && (
-            <>
+          <TabsContent value="general">
               <section className="grid gap-4">
                 <div className="grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1">
                   <SettingsField className="col-span-full">
@@ -308,10 +310,9 @@ export default function SettingsModal({ onClose }: Props) {
 
                 </div>
               </section>
-            </>
-          )}
+          </TabsContent>
 
-          {activeSection === "network" && (
+          <TabsContent value="network">
             <section className="grid gap-4">
               <div className="grid grid-cols-2 gap-[0.9rem] max-[720px]:grid-cols-1">
                 <SettingsField>
@@ -388,9 +389,9 @@ export default function SettingsModal({ onClose }: Props) {
               </div>
 
             </section>
-          )}
+          </TabsContent>
 
-          {activeSection === "advanced" && (
+          <TabsContent value="advanced">
             <section className="grid gap-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -425,11 +426,11 @@ export default function SettingsModal({ onClose }: Props) {
                 </Select>
               </SettingsField>
             </section>
-          )}
+          </TabsContent>
 
-          {activeSection === "presets" && (
+          <TabsContent value="presets">
             <PresetsSection presets={localPresets} onChange={setLocalPresets} />
-          )}
+          </TabsContent>
         </div>
 
         <footer className="flex items-center justify-end gap-4 bg-[color-mix(in_srgb,var(--panel)_96%,var(--bg))] px-[1.3rem] py-[1.05rem] max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:px-4">
@@ -462,6 +463,7 @@ export default function SettingsModal({ onClose }: Props) {
           </div>
         </footer>
       </div>
+      </Tabs>
       </DialogContent>
     </Dialog>
   );

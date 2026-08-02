@@ -1,4 +1,7 @@
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -59,32 +62,31 @@ export default function FormatChooser({
         <h3 className="mt-4 mb-2 text-[0.85rem] tracking-[0.05em] text-muted uppercase">
           Choose a format
         </h3>
-        <div
-          className="flex flex-wrap items-center gap-[0.35rem]"
-          role="radiogroup"
+        <ToggleGroup
           aria-label="Filter formats"
+          className="gap-[0.35rem]"
+          value={[filter]}
+          onValueChange={(next) => {
+            const [selected] = next;
+            if (selected) onFilterChange(selected);
+          }}
         >
           {FILTERS.map((option) => (
-            <Button
+            <ToggleGroupItem
               key={option.key}
-              variant={filter === option.key ? "accent" : "chip"}
-              size="toolbar"
-              className="rounded-full"
-              role="radio"
-              aria-checked={filter === option.key}
-              onClick={() => onFilterChange(option.key)}
+              value={option.key}
+              className={cn(
+                buttonVariants({ variant: "chip", size: "toolbar" }),
+                "rounded-full data-[pressed]:border-edge-accent data-[pressed]:bg-accent/12 data-[pressed]:text-accent",
+              )}
             >
               {option.label}
-            </Button>
+            </ToggleGroupItem>
           ))}
-        </div>
+        </ToggleGroup>
       </div>
 
-      <div
-        className="mt-2 mb-3 flex max-h-[380px] flex-col overflow-y-auto rounded-[10px] border border-border bg-input [scrollbar-gutter:stable] max-sm:max-h-[60vh] max-sm:gap-2 max-sm:border-none max-sm:bg-transparent"
-        role="radiogroup"
-        aria-label="Download format"
-      >
+      <div className="mt-2 mb-3 flex max-h-[380px] flex-col overflow-y-auto rounded-[10px] border border-border bg-input [scrollbar-gutter:stable] max-sm:max-h-[60vh] max-sm:gap-2 max-sm:border-none max-sm:bg-transparent">
         <FormatHeader
           sort={sort}
           ascending={ascending}
@@ -95,15 +97,21 @@ export default function FormatChooser({
             No formats match the current filter.
           </div>
         )}
-        {formats.slice(0, 30).map((format) => (
-          <FormatOption
-            key={format.formatId}
-            format={format}
-            selected={activeFormat === format.formatId}
-            recommended={recommendedId === format.formatId}
-            onSelect={onSelect}
-          />
-        ))}
+        <RadioGroup
+          aria-label="Download format"
+          className="gap-0"
+          value={activeFormat}
+          onValueChange={(value) => onSelect(String(value))}
+        >
+          {formats.slice(0, 30).map((format) => (
+            <FormatOption
+              key={format.formatId}
+              format={format}
+              selected={activeFormat === format.formatId}
+              recommended={recommendedId === format.formatId}
+            />
+          ))}
+        </RadioGroup>
       </div>
 
       <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
@@ -185,12 +193,10 @@ function FormatOption({
   format,
   selected,
   recommended,
-  onSelect,
 }: {
   format: ProbeFormat;
   selected: boolean;
   recommended: boolean;
-  onSelect: (formatId: string) => void;
 }) {
   const type = typeLabel(format);
   const size = dimensions(format);
@@ -210,14 +216,7 @@ function FormatOption({
       )}
       title={detail || undefined}
     >
-      <input
-        className="size-4 accent-accent"
-        type="radio"
-        name="fmt"
-        value={format.formatId}
-        checked={selected}
-        onChange={() => onSelect(format.formatId)}
-      />
+      <RadioGroupItem value={format.formatId} />
       <span className="flex flex-col leading-[1.15] max-sm:[grid-area:quality]">
         <span className="text-base font-bold">{qualityLabel(format)}</span>
         {size && <span className="text-[0.7rem] text-muted">{size}</span>}

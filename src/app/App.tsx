@@ -11,6 +11,15 @@ import HistoryView from "@/features/history/HistoryView";
 import JobTable from "@/features/queue/JobTable";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { api } from "@/lib/api";
 import { clearTerminalHistory, jobs } from "@/stores/jobs";
 import { useStore } from "@/stores/store";
@@ -50,6 +59,7 @@ export default function App() {
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const [queueQuery, setQueueQuery] = useState("");
   const [queueActionError, setQueueActionError] = useState<string | null>(null);
+  const [confirmClearHistory, setConfirmClearHistory] = useState(false);
   const [view, setViewState] = useState<AppView>(() => {
     const storedView = localStorage.getItem(VIEW_KEY);
     return storedView === "download" || storedView === "queue" || storedView === "history"
@@ -86,8 +96,7 @@ export default function App() {
   const reorder = useQueueReorder(queuedIds, jobMap, setQueueActionError);
 
   async function clearHistory() {
-    if (!window.confirm(`Remove ${counts.done} finished jobs from history?`))
-      return;
+    setConfirmClearHistory(false);
     setQueueActionError(null);
     try {
       await clearTerminalHistory();
@@ -137,10 +146,10 @@ export default function App() {
 
       <main className="mx-auto min-h-0 w-full max-w-[900px] flex-1 overflow-y-auto p-5">
         {startupError && (
-          <div className="mb-4 flex items-center justify-between gap-4 rounded-lg border border-edge-danger bg-danger/8 px-[0.85rem] py-3 max-sm:flex-col max-sm:items-stretch" role="alert">
+          <Alert variant="danger" layout="split" className="mb-4">
             <div className="grid min-w-0 gap-[0.2rem]">
-              <strong>Fetchlane could not finish starting.</strong>
-              <span className="text-[0.8rem] text-muted">{startupError}</span>
+              <AlertTitle>Fetchlane could not finish starting.</AlertTitle>
+              <AlertDescription>{startupError}</AlertDescription>
             </div>
             <Button
               variant="outline"
@@ -150,7 +159,7 @@ export default function App() {
             >
               Reload app
             </Button>
-          </div>
+          </Alert>
         )}
         {view === "download" ? (
           <DownloadView
@@ -173,7 +182,7 @@ export default function App() {
                 filter={historyFilter}
                 counts={counts}
                 onFilterChange={setHistoryFilter}
-                onClearHistory={() => void clearHistory()}
+                onClearHistory={() => setConfirmClearHistory(true)}
               />
             )}
             {(view === "queue" ? activeJobs.length : historyJobs.length) > 0 && (
@@ -193,21 +202,23 @@ export default function App() {
               {reorder.announcement}
             </p>
             {queueActionError && (
-              <p className="my-3 text-[0.82rem] text-danger" role="alert">
-                {queueActionError}
-              </p>
+              <Alert variant="danger" className="my-3">
+                <AlertDescription className="text-danger">
+                  {queueActionError}
+                </AlertDescription>
+              </Alert>
             )}
             {view === "queue" && counts.recovered > 0 && (
-              <div className="my-3 flex items-center justify-between gap-4 rounded-lg border border-edge-warn bg-warn/9 px-[0.85rem] py-3 max-sm:flex-col max-sm:items-stretch" role="status">
+              <Alert variant="warn" layout="split" role="status" className="my-3">
                 <div className="grid min-w-0 gap-[0.2rem]">
-                  <strong className="text-[0.86rem]">
+                  <AlertTitle>
                     {counts.recovered} interrupted download
                     {counts.recovered === 1 ? "" : "s"} recovered
-                  </strong>
-                  <span className="truncate text-[0.8rem] text-muted">
+                  </AlertTitle>
+                  <AlertDescription className="truncate">
                     Partial files are preserved and yt-dlp will continue them
                     when resumed.
-                  </span>
+                  </AlertDescription>
                 </div>
                 <Button
                   variant="outline"
@@ -217,7 +228,7 @@ export default function App() {
                 >
                   Resume recovered
                 </Button>
-              </div>
+              </Alert>
             )}
             {filtered.length === 0 ? (
               <div className="px-4 py-12 text-center text-muted">
@@ -312,6 +323,34 @@ export default function App() {
           </JobWorkspace>
         )}
       </main>
+
+      <AlertDialog
+        open={confirmClearHistory}
+        onOpenChange={setConfirmClearHistory}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear download history?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes {counts.done} finished download
+              {counts.done === 1 ? "" : "s"} from history. Downloaded files are
+              not deleted.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button
+              variant="outline"
+              size="cta"
+              onClick={() => setConfirmClearHistory(false)}
+            >
+              Keep history
+            </Button>
+            <Button size="cta" onClick={() => void clearHistory()}>
+              Clear history
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <DuplicateDownloadDialog />
       {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}

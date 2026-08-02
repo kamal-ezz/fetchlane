@@ -1,6 +1,24 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
+if (typeof window !== "undefined" && !("PointerEvent" in window)) {
+  class JsdomPointerEvent extends MouseEvent {
+    readonly pointerId: number;
+    readonly pointerType: string;
+    readonly isPrimary: boolean;
+
+    constructor(type: string, params: PointerEventInit = {}) {
+      super(type, params);
+      this.pointerId = params.pointerId ?? 1;
+      this.pointerType = params.pointerType ?? "mouse";
+      this.isPrimary = params.isPrimary ?? true;
+    }
+  }
+
+  (window as Window & { PointerEvent: typeof PointerEvent }).PointerEvent =
+    JsdomPointerEvent as unknown as typeof PointerEvent;
+}
+
 if (typeof window !== "undefined") {
   const defaults: Record<string, unknown> = {
     listJobs: [],
