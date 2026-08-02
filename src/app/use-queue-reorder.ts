@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { reorderJobs } from "@/stores/jobs";
-import { errorMessage } from "@/lib/format";
+import { errorMessage } from "@/lib/errors";
 import type { Job } from "@/lib/types";
 
 export interface QueueReorder {

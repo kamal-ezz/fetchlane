@@ -114,3 +114,7 @@ export const jobSpecSchema = z.looseObject({
     .nullable()
     .optional(),
 });
+
+export function isHttpUrl(value: string): boolean {
+  return httpUrlSchema.safeParse(value).success;
+}

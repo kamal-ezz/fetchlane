@@ -1,13 +1,3 @@
-import { httpUrlSchema } from "@/lib/validation";
-
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-export function isHttpUrl(value: string): boolean {
-  return httpUrlSchema.safeParse(value).success;
-}
-
 export function hostLabel(value: string): string {
   try {
     return new URL(value).hostname;

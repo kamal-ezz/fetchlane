@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Copy, Folder, Info, Pause, Play, Plus, Rotat
 import Icon from "@/components/Icon";
 import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { errorMessage } from "@/lib/format";
+import { errorMessage } from "@/lib/errors";
 import { isTerminal, type Job } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { retryJob } from "@/stores/downloads";

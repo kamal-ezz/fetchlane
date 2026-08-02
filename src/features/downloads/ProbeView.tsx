@@ -5,7 +5,8 @@ import type {
   ProbeFormat,
   ProbeResult,
 } from "@/lib/types";
-import { errorMessage, formatDuration, hostLabel } from "@/lib/format";
+import { formatDuration, hostLabel } from "@/lib/format";
+import { errorMessage } from "@/lib/errors";
 import { enqueueJob } from "@/stores/downloads";
 import { setDefaultOutputDir, settings } from "@/stores/settings";
 import { useStore } from "@/stores/store";

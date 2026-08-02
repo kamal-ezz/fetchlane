@@ -3,7 +3,7 @@ import { presets } from "@/stores/presets";
 import { savePreferences, settings } from "@/stores/settings";
 import { useStore } from "@/stores/store";
 import { api } from "@/lib/api";
-import { errorMessage } from "@/lib/format";
+import { errorMessage } from "@/lib/errors";
 import { settingsSchema } from "@/lib/validation";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";

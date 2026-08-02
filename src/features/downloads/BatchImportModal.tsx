@@ -5,7 +5,7 @@ import { settings } from "@/stores/settings";
 import { useStore } from "@/stores/store";
 import { presetExtraArgs } from "@/lib/preset-args";
 import { analyzeBatchUrls } from "@/lib/batch-import";
-import { errorMessage } from "@/lib/format";
+import { errorMessage } from "@/lib/errors";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import Spinner from "@/components/ui/Spinner";
 import DestinationPicker from "@/features/downloads/DestinationPicker";

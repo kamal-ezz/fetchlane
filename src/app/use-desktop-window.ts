@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, events, type UnlistenFn } from "@/lib/api";
 import { initJobs } from "@/stores/jobs";
 import { initSettings } from "@/stores/settings";
-import { errorMessage } from "@/lib/format";
+import { errorMessage } from "@/lib/errors";
 
 interface DesktopWindowState {
   isMaximized: boolean;
