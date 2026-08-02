@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6,17 +6,18 @@ import { Progress } from "@/components/ui/progress";
 import { httpUrlSchema } from "@/lib/validation";
 import { Label } from "@/components/ui/label";
 import type { ExtractionResult } from "@/lib/types";
+import { downloadDraft, setDraftUrl } from "@/stores/download-draft";
+import { useStore } from "@/stores/store";
 export interface UrlBarProps {
   onProbe: (r: ExtractionResult) => void;
   onBatchImport?: () => void;
 }
 export function UrlBar({ onProbe, onBatchImport }: UrlBarProps) {
-  const [url, setUrl] = useState("");
+  const { url } = useStore(downloadDraft);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const urlRef = useRef(url);
   const probe = useCallback(async () => {
-    const nextUrl = urlRef.current.trim();
+    const nextUrl = downloadDraft.getSnapshot().url.trim();
     if (!nextUrl) return;
     const validation = httpUrlSchema.safeParse(nextUrl);
     if (!validation.success) {
@@ -49,10 +50,7 @@ export function UrlBar({ onProbe, onBatchImport }: UrlBarProps) {
             aria-describedby={error ? "url-probe-error" : undefined}
             placeholder="Paste a URL — YouTube, Twitch, Vimeo, TikTok, Twitter/X, …"
             value={url}
-            onChange={(event) => {
-              urlRef.current = event.target.value;
-              setUrl(event.target.value);
-            }}
+            onChange={(event) => setDraftUrl(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") void probe();
             }}

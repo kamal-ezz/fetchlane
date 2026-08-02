@@ -1,8 +1,8 @@
-import { useState } from "react";
-import type { ExtractionResult } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import ProbeView from "@/features/downloads/ProbeView";
 import UrlBar from "@/features/downloads/UrlBar";
+import { downloadDraft, setDraftProbe } from "@/stores/download-draft";
+import { useStore } from "@/stores/store";
 
 interface DownloadViewProps {
   activeDownloadCount: number;
@@ -15,16 +15,16 @@ export default function DownloadView({
   onOpenBatchImport,
   onShowQueue,
 }: DownloadViewProps) {
-  const [probe, setProbe] = useState<ExtractionResult | null>(null);
+  const { probe } = useStore(downloadDraft);
 
   return (
     <>
-      <UrlBar onProbe={setProbe} onBatchImport={onOpenBatchImport} />
+      <UrlBar onProbe={setDraftProbe} onBatchImport={onOpenBatchImport} />
       {probe && (
         <ProbeView
           key={probe.requestedUrl}
           probe={probe}
-          onClear={() => setProbe(null)}
+          onClear={() => setDraftProbe(null)}
         />
       )}
       {activeDownloadCount > 0 && (
