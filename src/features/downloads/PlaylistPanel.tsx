@@ -23,6 +23,7 @@ import {
   PLAYLIST_TYPES,
   qualityOptionsForType,
   resolvePlaylistRule,
+  type PlaylistChoice,
   type PlaylistMode,
   type PlaylistQuality,
   type PlaylistType,
@@ -66,6 +67,56 @@ function PlaylistSelect<T extends string>({
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+function PlaylistChoiceFields({
+  choice,
+  presetOptions,
+  onChange,
+}: {
+  choice: PlaylistChoice;
+  presetOptions: ReadonlyArray<{ value: string; label: string }>;
+  onChange: (patch: Partial<PlaylistChoice>) => void;
+}) {
+  if (choice.mode === "preset") {
+    return (
+      <PlaylistSelect
+        className="min-h-[34px] w-full min-w-0"
+        value={choice.presetId}
+        options={presetOptions}
+        onValueChange={(presetId) => onChange({ presetId })}
+      />
+    );
+  }
+
+  if (choice.mode === "custom") {
+    return (
+      <Input
+        className="col-span-2 min-h-[34px] w-full min-w-0 rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit max-sm:col-span-full"
+        value={choice.customFormat}
+        placeholder="yt-dlp format, e.g. bv*[height<=720]+ba/b"
+        onInput={(event) => onChange({ customFormat: event.currentTarget.value })}
+      />
+    );
+  }
+
+  return (
+    <>
+      <PlaylistSelect
+        className="min-h-[34px] w-full min-w-0"
+        value={choice.quality}
+        options={qualityOptionsForType(choice.type)}
+        disabled={isAudioPlaylistType(choice.type)}
+        onValueChange={(quality: PlaylistQuality) => onChange({ quality })}
+      />
+      <PlaylistSelect
+        className="min-h-[34px] w-full min-w-0"
+        value={choice.type}
+        options={PLAYLIST_TYPES}
+        onValueChange={(type: PlaylistType) => onChange({ type })}
+      />
+    </>
   );
 }
 
@@ -331,47 +382,11 @@ export default function PlaylistPanel({
                     }
                   />
 
-                  {choice.mode === "rule" ? (
-                    <>
-                      <PlaylistSelect
-                        className="min-h-[34px] w-full min-w-0"
-                        value={choice.quality}
-                        options={qualityOptionsForType(choice.type)}
-                        disabled={isAudioPlaylistType(choice.type)}
-                        onValueChange={(quality: PlaylistQuality) =>
-                          choices.updateChoice(index, { quality })
-                        }
-                      />
-                      <PlaylistSelect
-                        className="min-h-[34px] w-full min-w-0"
-                        value={choice.type}
-                        options={PLAYLIST_TYPES}
-                        onValueChange={(type: PlaylistType) =>
-                          choices.updateChoice(index, { type })
-                        }
-                      />
-                    </>
-                  ) : choice.mode === "preset" ? (
-                    <PlaylistSelect
-                      className="min-h-[34px] w-full min-w-0"
-                      value={choice.presetId}
-                      options={presetOptions("Default preset")}
-                      onValueChange={(presetId) =>
-                        choices.updateChoice(index, { presetId })
-                      }
-                    />
-                  ) : (
-                    <Input
-                      className="min-h-[34px] rounded-md border border-border bg-input px-[0.55rem] py-[0.35rem] text-inherit col-span-2 w-full min-w-0 max-sm:col-span-full"
-                      value={choice.customFormat}
-                      placeholder="yt-dlp format, e.g. bv*[height<=720]+ba/b"
-                      onInput={(event) =>
-                        choices.updateChoice(index, {
-                          customFormat: event.currentTarget.value,
-                        })
-                      }
-                    />
-                  )}
+                  <PlaylistChoiceFields
+                    choice={choice}
+                    presetOptions={presetOptions("Default preset")}
+                    onChange={(patch) => choices.updateChoice(index, patch)}
+                  />
 
                   <DestinationPicker
                     className="min-w-0"

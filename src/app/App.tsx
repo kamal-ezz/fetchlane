@@ -49,6 +49,38 @@ import {
 
 const VIEW_KEY = "fetchlane-view";
 
+function EmptyWorkspace({
+  view,
+  hasHistory,
+  hasActive,
+  onShowDownload,
+}: {
+  view: AppView;
+  hasHistory: boolean;
+  hasActive: boolean;
+  onShowDownload: () => void;
+}) {
+  if (view === "history") {
+    return hasHistory
+      ? "No history matches these filters."
+      : "Finished downloads will appear here.";
+  }
+  if (hasActive) return "No downloads match these filters.";
+  return (
+    <>
+      No active downloads. Switch to{" "}
+      <Button
+        variant="link"
+        className="h-auto p-0 text-accent underline"
+        onClick={onShowDownload}
+      >
+        Download
+      </Button>{" "}
+      to add one.
+    </>
+  );
+}
+
 export default function App() {
   const jobMap = useStore(jobs);
   const { isMaximized, platform, startupError } = useDesktopWindow();
@@ -232,27 +264,12 @@ export default function App() {
             )}
             {filtered.length === 0 ? (
               <div className="px-4 py-12 text-center text-muted">
-                {view === "history" ? (
-                  historyJobs.length === 0 ? (
-                    "Finished downloads will appear here."
-                  ) : (
-                    "No history matches these filters."
-                  )
-                ) : activeJobs.length === 0 ? (
-                  <>
-                    No active downloads. Switch to{" "}
-                    <Button
-                      variant="link"
-                      className="h-auto p-0 text-accent underline"
-                      onClick={() => setView("download")}
-                    >
-                      Download
-                    </Button>{" "}
-                    to add one.
-                  </>
-                ) : (
-                  "No downloads match these filters."
-                )}
+                <EmptyWorkspace
+                  view={view}
+                  hasHistory={historyJobs.length > 0}
+                  hasActive={activeJobs.length > 0}
+                  onShowDownload={() => setView("download")}
+                />
               </div>
             ) : (
               <JobTable

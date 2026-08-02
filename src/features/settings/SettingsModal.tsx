@@ -51,6 +51,28 @@ const SECTION_META: {
   },
 ];
 
+function FooterStatus({
+  error,
+  valid,
+  dirty,
+}: {
+  error: string | null;
+  valid: boolean;
+  dirty: boolean;
+}) {
+  if (!valid) {
+    return (
+      <span className="mr-auto border-t border-edge-danger py-3 text-danger">
+        {error ?? "Check the highlighted fields."}
+      </span>
+    );
+  }
+  if (dirty) {
+    return <span className="mr-auto font-bold text-accent">Unsaved changes</span>;
+  }
+  return null;
+}
+
 export default function SettingsModal({ onClose }: Props) {
   const $settings = useStore(settings);
   const $presets = useStore(presets);
@@ -434,15 +456,11 @@ export default function SettingsModal({ onClose }: Props) {
         </div>
 
         <footer className="flex items-center justify-end gap-4 bg-[color-mix(in_srgb,var(--panel)_96%,var(--bg))] px-[1.3rem] py-[1.05rem] max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:px-4">
-          {settingsError && !settingsValid ? (
-            <span className="mr-auto border-t border-edge-danger py-3 text-danger">{settingsError}</span>
-          ) : !settingsValid ? (
-            <span className="mr-auto border-t border-edge-danger py-3 text-danger">
-              Check the highlighted fields.
-            </span>
-          ) : hasChanges ? (
-            <span className="mr-auto font-bold text-accent">Unsaved changes</span>
-          ) : null}
+          <FooterStatus
+            error={settingsError}
+            valid={settingsValid}
+            dirty={hasChanges}
+          />
           <div className="flex items-center gap-3 max-[720px]:flex-col max-[720px]:items-stretch">
             <Button
               type="button"

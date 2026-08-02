@@ -1,5 +1,10 @@
 import { useMemo, useRef, useState } from "react";
-import type { ExtractionResult, ProbeFormat, JobSpec } from "@/lib/types";
+import type {
+  ExtractionResult,
+  JobSpec,
+  ProbeFormat,
+  ProbeResult,
+} from "@/lib/types";
 import { errorMessage, formatDuration, hostLabel } from "@/lib/format";
 import { enqueueJob } from "@/stores/downloads";
 import { setDefaultOutputDir, settings } from "@/stores/settings";
@@ -29,6 +34,27 @@ function capabilityDotColor(kind: string): string {
 interface Props {
   probe: ExtractionResult;
   onClear: () => void;
+}
+
+function ProbeSummary({
+  probeData,
+  capabilityKind,
+}: {
+  probeData: ProbeResult | null;
+  capabilityKind: string;
+}) {
+  if (probeData?.kind === "playlist") {
+    return (
+      <>
+        <span>Playlist</span>
+        <span>{probeData.entries.length} items</span>
+      </>
+    );
+  }
+  if (probeData?.duration != null) {
+    return <span>{formatDuration(probeData.duration)}</span>;
+  }
+  return <span>{capabilityKind}</span>;
 }
 
 export default function ProbeView({
@@ -259,10 +285,10 @@ function ProbeSession({ probe, onClear }: Props) {
           <h2 className="mt-0 mb-[0.3rem] line-clamp-2 text-[1.25rem] leading-[1.4] tracking-normal" dir="auto">{displayTitle}</h2>
           <p className="m-0 flex flex-wrap items-center gap-[0.45rem] text-[0.9rem] text-muted">
             {displaySubline ? <bdi>{displaySubline}</bdi> : null}
-            {probeData?.kind === "playlist" ? <>
-                <span>Playlist</span>
-                <span>{probeData.entries.length} items</span>
-              </> : probeData?.duration != null ? <span>{formatDuration(probeData.duration)}</span> : <span>{probe.capability.kind}</span>}
+            <ProbeSummary
+              probeData={probeData}
+              capabilityKind={probe.capability.kind}
+            />
           </p>
           {sourceChips.length > 0 && <div className="mt-[0.65rem] flex flex-wrap gap-[0.4rem]" aria-label="Detected stream summary">
               {sourceChips.map(chip => <span key={chip} className="rounded-full bg-hover/75 px-[0.55rem] py-[0.18rem] text-[0.74rem] font-[650] text-muted">{chip}</span>)}
