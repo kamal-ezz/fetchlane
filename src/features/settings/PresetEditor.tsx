@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   AccordionItem,
   AccordionPanel,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,9 +16,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import SettingsField from "@/features/settings/SettingsField";
-import { cn } from "@/lib/cn";
-import type { Preset, RecodeFormat, SponsorBlockCategory } from "@/lib/types";
-import { RECODE_FORMATS, SPONSORBLOCK_CATEGORIES } from "@/lib/types";
+import type { Preset, RecodeFormat } from "@/lib/types";
+import { RECODE_FORMATS } from "@/lib/types";
 
 function asRecodeFormat(value: string | null): RecodeFormat | null {
   return RECODE_FORMATS.find((format) => format === value) ?? null;
@@ -60,10 +58,6 @@ export default function PresetEditor({
 
   function patch(next: Partial<Preset>) {
     onChange({ ...preset, ...next });
-  }
-
-  function setSponsorBlockCategories(categories: SponsorBlockCategory[]) {
-    patch({ sponsorblock: { ...preset.sponsorblock, categories } });
   }
 
   return (
@@ -212,56 +206,6 @@ export default function PresetEditor({
               />
             </SettingsField>
           </div>
-
-          <div className="grid gap-[0.85rem] border-t border-border pt-4">
-            <h5 className="text-compact font-bold">SponsorBlock</h5>
-            <SettingsField>
-              <span className="font-semibold">Action</span>
-              <Select
-                value={preset.sponsorblock.action}
-                onValueChange={(value) =>
-                  patch({
-                    sponsorblock: {
-                      ...preset.sponsorblock,
-                      action: (value ??
-                        "none") as Preset["sponsorblock"]["action"],
-                    },
-                  })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Off</SelectItem>
-                  <SelectItem value="mark">Mark chapters</SelectItem>
-                  <SelectItem value="remove">Remove segments</SelectItem>
-                </SelectContent>
-              </Select>
-            </SettingsField>
-            {preset.sponsorblock.action !== "none" && (
-              <ToggleGroup
-                multiple
-                aria-label="SponsorBlock categories"
-                className="gap-[0.6rem]"
-                value={preset.sponsorblock.categories}
-                onValueChange={setSponsorBlockCategories}
-              >
-                {SPONSORBLOCK_CATEGORIES.map((category) => (
-                  <ToggleGroupItem
-                    key={category}
-                    value={category}
-                    className={cn(
-                      buttonVariants({ variant: "outline", size: "toolbar" }),
-                      "rounded-full capitalize data-[pressed]:border-edge-accent data-[pressed]:bg-accent/12 data-[pressed]:text-accent",
-                    )}
-                  >
-                    {category}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            )}
-          </div>
         </div>
 
         <div className="grid gap-4 border-t border-border pt-4">
@@ -327,12 +271,6 @@ function presetSummary(preset: Preset): string {
     parts.push(
       `subs: ${preset.subtitles.mode} (${preset.subtitles.langs || "en"})`,
     );
-  }
-  if (
-    preset.sponsorblock.action !== "none" &&
-    preset.sponsorblock.categories.length
-  ) {
-    parts.push(`SB ${preset.sponsorblock.action}`);
   }
   const processing: string[] = [];
   if (preset.postprocessing.embedMetadata) processing.push("meta");

@@ -7,6 +7,7 @@ import {
   rejectUnknownFields,
 } from "./primitives";
 import { validateNetworkOptions } from "./network";
+import { validateSponsorBlock } from "./sponsorblock";
 import { isHistoryRetentionDays, type Preferences } from "../preferences.types";
 
 const SETTINGS_KEYS = new Set([
@@ -20,6 +21,7 @@ const SETTINGS_KEYS = new Set([
   "proxy",
   "desktopNotifications",
   "historyRetentionDays",
+  "sponsorblock",
 ]);
 export type ValidatedSettings = Preferences;
 
@@ -62,6 +64,10 @@ export function validateSettings(value: unknown): ValidatedSettings {
     ...network,
     desktopNotifications: record.desktopNotifications,
     historyRetentionDays: record.historyRetentionDays,
+    sponsorblock: validateSponsorBlock(
+      record.sponsorblock,
+      "settings.sponsorblock",
+    ),
   };
 }
 

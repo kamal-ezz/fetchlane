@@ -19,6 +19,7 @@ export const settings = createStore<Settings>({
   proxy: "",
   desktopNotifications: true,
   historyRetentionDays: 0,
+  sponsorblock: { action: "none", categories: [] },
 });
 
 export function withRecentOutputDir(list: string[], dir: string): string[] {
@@ -86,6 +87,14 @@ export async function initSettings(): Promise<void> {
     proxy: stored?.proxy ?? "",
     desktopNotifications: stored?.desktopNotifications ?? true,
     historyRetentionDays: validRetention(stored?.historyRetentionDays),
+    sponsorblock: stored?.sponsorblock
+      ? {
+          action: stored.sponsorblock.action ?? "none",
+          categories: Array.isArray(stored.sponsorblock.categories)
+            ? stored.sponsorblock.categories
+            : [],
+        }
+      : { action: "none", categories: [] },
   });
 
   await initPresets();

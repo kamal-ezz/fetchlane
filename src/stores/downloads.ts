@@ -56,6 +56,10 @@ export async function enqueueJob(
   const defaults = settings.getSnapshot();
   const resolvedSpec: JobSpec = {
     ...spec,
+    sponsorblock: spec.sponsorblock ?? {
+      ...defaults.sponsorblock,
+      categories: [...defaults.sponsorblock.categories],
+    },
     networkOptions: {
       rateLimit: defaults.rateLimit,
       retries: defaults.retries,

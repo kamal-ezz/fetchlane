@@ -13,6 +13,7 @@ const settings = {
   proxy: "",
   desktopNotifications: true,
   historyRetentionDays: 30,
+  sponsorblock: { action: "none", categories: [] },
 };
 
 const preset = {
@@ -23,7 +24,6 @@ const preset = {
   outputTemplate: "%(title)s.%(ext)s",
   extraArgs: ["--merge-output-format", "mp4"],
   subtitles: { mode: "none", langs: "en" },
-  sponsorblock: { action: "none", categories: [] },
   postprocessing: {
     embedMetadata: false,
     embedThumbnail: false,

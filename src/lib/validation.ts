@@ -2,6 +2,8 @@ import { z } from "zod";
 import {
   COOKIE_BROWSERS,
   HISTORY_RETENTION_DAYS,
+  SPONSORBLOCK_ACTIONS,
+  SPONSORBLOCK_CATEGORIES,
 } from "../../electron/core/preferences.types";
 import { isBlockedHostname } from "../../electron/core/host-security";
 
@@ -101,6 +103,10 @@ export const settingsSchema = z.object({
   proxy: proxySchema,
   desktopNotifications: z.boolean(),
   historyRetentionDays: z.literal(HISTORY_RETENTION_DAYS),
+  sponsorblock: z.object({
+    action: z.enum(SPONSORBLOCK_ACTIONS),
+    categories: z.array(z.enum(SPONSORBLOCK_CATEGORIES)),
+  }),
 });
 
 export const jobSpecSchema = z.looseObject({

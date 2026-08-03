@@ -68,6 +68,7 @@ describe("settingsSchema", () => {
       proxy: "https://proxy.example.com:8443",
       desktopNotifications: true,
       historyRetentionDays: 30,
+      sponsorblock: { action: "none", categories: [] },
     });
 
     expect(result.success).toBe(true);

@@ -4,7 +4,6 @@ import { createStore } from "@/stores/store";
 
 const LEGACY_STORAGE_KEY = "fetchlane-presets";
 const NO_SUBTITLES = { mode: "none" as const, langs: "en" };
-const NO_SPONSORBLOCK = { action: "none" as const, categories: [] };
 const NO_POSTPROCESSING = {
   embedMetadata: false,
   embedThumbnail: false,
@@ -28,7 +27,6 @@ const DEFAULT_PRESETS: Preset[] = [
     outputTemplate: "%(title)s.%(ext)s",
     extraArgs: ["-x", "--audio-format", "mp3", "--audio-quality", "0"],
     subtitles: { ...NO_SUBTITLES },
-    sponsorblock: { ...NO_SPONSORBLOCK, categories: [] },
     postprocessing: { ...NO_POSTPROCESSING },
   },
   {
@@ -39,7 +37,6 @@ const DEFAULT_PRESETS: Preset[] = [
     outputTemplate: "%(title)s [%(id)s].%(ext)s",
     extraArgs: [],
     subtitles: { ...NO_SUBTITLES },
-    sponsorblock: { ...NO_SPONSORBLOCK, categories: [] },
     postprocessing: { ...NO_POSTPROCESSING },
   },
 ];
@@ -53,7 +50,6 @@ function createVideoPreset(id: string, name: string, height: string): Preset {
     outputTemplate: "%(title)s [%(id)s].%(ext)s",
     extraArgs: ["--merge-output-format", "mp4"],
     subtitles: { ...NO_SUBTITLES },
-    sponsorblock: { ...NO_SPONSORBLOCK, categories: [] },
     postprocessing: { ...NO_POSTPROCESSING },
   };
 }
@@ -74,14 +70,6 @@ function normalizePreset(
           langs: preset.subtitles.langs ?? "en",
         }
       : { ...NO_SUBTITLES },
-    sponsorblock: preset.sponsorblock
-      ? {
-          action: preset.sponsorblock.action ?? "none",
-          categories: Array.isArray(preset.sponsorblock.categories)
-            ? preset.sponsorblock.categories
-            : [],
-        }
-      : { ...NO_SPONSORBLOCK, categories: [] },
     postprocessing: preset.postprocessing
       ? { ...NO_POSTPROCESSING, ...preset.postprocessing }
       : { ...NO_POSTPROCESSING },

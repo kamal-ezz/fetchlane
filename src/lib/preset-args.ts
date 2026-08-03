@@ -1,9 +1,4 @@
-import type {
-  Preset,
-  SubtitleConfig,
-  SponsorBlockConfig,
-  PostprocessingConfig,
-} from "@/lib/types";
+import type { Preset, SubtitleConfig, PostprocessingConfig } from "@/lib/types";
 
 function subtitleArgs(s: SubtitleConfig): string[] {
   if (s.mode === "none") return [];
@@ -14,13 +9,6 @@ function subtitleArgs(s: SubtitleConfig): string[] {
   args.push("--sub-langs", langs);
   if (s.mode.endsWith("embed")) args.push("--embed-subs");
   return args;
-}
-
-function sponsorblockArgs(s: SponsorBlockConfig): string[] {
-  if (s.action === "none" || s.categories.length === 0) return [];
-  const flag =
-    s.action === "remove" ? "--sponsorblock-remove" : "--sponsorblock-mark";
-  return [flag, s.categories.join(",")];
 }
 
 function postprocessingArgs(p: PostprocessingConfig): string[] {
@@ -40,7 +28,6 @@ function postprocessingArgs(p: PostprocessingConfig): string[] {
 export function presetExtraArgs(p: Preset): string[] {
   return [
     ...subtitleArgs(p.subtitles),
-    ...sponsorblockArgs(p.sponsorblock),
     ...postprocessingArgs(p.postprocessing),
     ...p.extraArgs,
   ];

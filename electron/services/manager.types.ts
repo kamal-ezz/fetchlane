@@ -1,3 +1,5 @@
+import type { SponsorBlockConfig } from "../core/preferences.types";
+
 export const MAX_NETWORK_RETRIES = 100;
 export const MAX_CONCURRENT_FRAGMENTS = 16;
 
@@ -64,6 +66,7 @@ export interface JobSpec {
   playlistItems: string | null;
   networkOptions?: Partial<NetworkOptions> | null;
   collection?: CollectionContext | null;
+  sponsorblock?: SponsorBlockConfig | null;
 }
 
 export interface Job {

@@ -1,6 +1,7 @@
 import type { JobSpec } from "../../services/manager.types";
 import { validateExtraArgs } from "./extra-args";
 import { validatePartialNetworkOptions } from "./network";
+import { validateSponsorBlock } from "./sponsorblock";
 import {
   asHttpUrl,
   asLimitedOptionalString,
@@ -23,6 +24,7 @@ const JOB_SPEC_KEYS = new Set([
   "playlistItems",
   "networkOptions",
   "collection",
+  "sponsorblock",
 ]);
 const COLLECTION_KEYS = new Set(["sourceUrl", "title", "index", "total"]);
 
@@ -48,6 +50,12 @@ export function validateJobSpec(value: unknown): JobSpec {
   }
   if (raw.collection !== undefined) {
     spec.collection = validateCollection(raw.collection);
+  }
+  if (raw.sponsorblock !== undefined && raw.sponsorblock !== null) {
+    spec.sponsorblock = validateSponsorBlock(
+      raw.sponsorblock,
+      "jobSpec.sponsorblock",
+    );
   }
   return spec;
 }
