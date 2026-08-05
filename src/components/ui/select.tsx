@@ -2,7 +2,6 @@ import type * as React from "react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cn } from "@/lib/cn";
 import { ChevronDown } from "lucide-react";
-import Icon from "@/components/Icon";
 
 function Select<Value, Multiple extends boolean | undefined = false>(
   props: SelectPrimitive.Root.Props<Value, Multiple>,
@@ -41,7 +40,7 @@ function SelectTrigger({
     >
       {children}
       <SelectPrimitive.Icon>
-        <Icon icon={ChevronDown} size={16} />
+        <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );

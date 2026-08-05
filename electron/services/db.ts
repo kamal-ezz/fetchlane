@@ -202,7 +202,7 @@ export class JobsDb {
       const completed = state === "completed";
       const total = r.total_bytes ?? r.total_bytes_estimate;
       const downloaded = completed
-        ? (r.total_bytes ?? r.downloaded_bytes)
+        ? (r.downloaded_bytes ?? r.total_bytes ?? r.total_bytes_estimate)
         : r.downloaded_bytes;
       return {
         id: r.id,

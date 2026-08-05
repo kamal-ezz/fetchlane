@@ -250,6 +250,7 @@ export class Manager {
     if (job.state === "queued") {
       const idx = this.queue.indexOf(id);
       if (idx >= 0) this.queue.splice(idx, 1);
+      this.db?.setQueueOrder([...this.queue]);
       this.persistQueuePositions();
       this.setJobState(id, "paused", null);
     }
@@ -297,6 +298,7 @@ export class Manager {
     const idx = this.queue.indexOf(id);
     if (idx >= 0) {
       this.queue.splice(idx, 1);
+      this.db?.setQueueOrder([...this.queue]);
       this.persistQueuePositions();
     }
     this.setJobState(id, "cancelled", null);

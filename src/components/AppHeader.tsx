@@ -2,7 +2,6 @@ import logoUrl from "@/assets/logo.svg";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { Maximize2, Minimize2, Minus, Settings2, X } from "lucide-react";
-import Icon from "@/components/Icon";
 import { Button } from "@/components/ui/button";
 
 interface AppHeaderProps {
@@ -48,7 +47,7 @@ export default function AppHeader({
           title="Settings"
           aria-label="Open settings"
         >
-          <Icon icon={Settings2} size={18} />
+          <Settings2 size={18} strokeWidth={1.8} aria-hidden="true" />
         </Button>
         {!isMac && (
           <div className="flex h-full">
@@ -60,7 +59,7 @@ export default function AppHeader({
               title="Minimize"
               aria-label="Minimize"
             >
-              <Icon icon={Minus} size={10} />
+              <Minus size={10} strokeWidth={1.8} aria-hidden="true" />
             </Button>
             <Button
               variant="ghost"
@@ -70,7 +69,11 @@ export default function AppHeader({
               title={isMaximized ? "Restore" : "Maximize"}
               aria-label={isMaximized ? "Restore" : "Maximize"}
             >
-              <Icon icon={isMaximized ? Minimize2 : Maximize2} size={10} />
+              {isMaximized ? (
+                <Minimize2 size={10} strokeWidth={1.8} aria-hidden="true" />
+              ) : (
+                <Maximize2 size={10} strokeWidth={1.8} aria-hidden="true" />
+              )}
             </Button>
             <Button
               variant="ghost"
@@ -80,7 +83,7 @@ export default function AppHeader({
               title="Close"
               aria-label="Close"
             >
-              <Icon icon={X} size={10} />
+              <X size={10} strokeWidth={1.8} aria-hidden="true" />
             </Button>
           </div>
         )}
