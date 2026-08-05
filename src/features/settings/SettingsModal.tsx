@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { COOKIE_BROWSERS, isCookieBrowser, type Preset } from "@/lib/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { X } from "lucide-react";
 import PresetsSection from "@/features/settings/PresetsSection";
 import SettingsField from "@/features/settings/SettingsField";
 import SponsorBlockSettings from "@/features/settings/SponsorBlockSettings";
@@ -234,7 +235,7 @@ export default function SettingsModal({ onClose }: Props) {
                 type="button"
                 aria-label="Close settings"
               >
-                ✕
+                <X size={16} strokeWidth={1.8} aria-hidden="true" />
               </DialogClose>
             </header>
 

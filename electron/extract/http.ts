@@ -76,6 +76,7 @@ function redirectedRequest(
 export async function readBodyCapped(
   response: Response,
   maxBytes: number = PROBE_MAX_BODY_BYTES,
+  timeoutMs: number = PROBE_FETCH_TIMEOUT_MS,
 ): Promise<string> {
   const body = response.body;
   if (!body) return "";
@@ -83,6 +84,10 @@ export async function readBodyCapped(
   const decoder = new TextDecoder();
   let text = "";
   let total = 0;
+  const timer = setTimeout(() => {
+    void reader.cancel();
+  }, timeoutMs);
+
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -97,6 +102,7 @@ export async function readBodyCapped(
       text += decoder.decode(value, { stream: true });
     }
   } finally {
+    clearTimeout(timer);
     reader.releaseLock();
   }
   return text + decoder.decode();
