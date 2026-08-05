@@ -1,7 +1,9 @@
+import { Loader2 } from "lucide-react";
+
 export default function Spinner() {
   return (
-    <span
-      className="inline-block size-[0.85rem] flex-none rounded-full border-2 border-accent/25 border-t-accent animate-spinner motion-reduce:animate-none"
+    <Loader2
+      className="size-3.5 flex-none animate-spin text-accent motion-reduce:animate-none"
       aria-hidden="true"
     />
   );
