@@ -18,7 +18,7 @@
     "build:preload": "esbuild electron/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=electron-dist/preload.js",
     "build:electron": "bun scripts/clean-electron-dist.mjs && tsc -p electron/tsconfig.json && tsc -p electron/tsconfig.preload.json && bun run build:preload && bun scripts/write-cjs-pkg.mjs",
     "build": "bun run build:renderer && bun run build:electron",
-    "postinstall": "electron-builder install-app-deps",
+    "postinstall": "node node_modules/electron-builder/out/cli/cli.js install-app-deps",
     "dist": "bun run build && electron-builder",
     "check:renderer": "tsc --noEmit",
     "check:electron": "tsc -p electron/tsconfig.json --noEmit && tsc -p electron/tsconfig.preload.json --noEmit",

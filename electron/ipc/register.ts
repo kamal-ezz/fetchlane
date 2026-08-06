@@ -178,8 +178,9 @@ function sanitizeOpenDialogOptions(value: unknown) {
   }
   const properties = options.properties;
   if (
-    !Array.isArray(properties) ||
-    properties.some((property) => property !== "openDirectory")
+    properties !== undefined &&
+    (!Array.isArray(properties) ||
+      properties.some((property) => property !== "openDirectory"))
   ) {
     throw new Error("Only directory selection is supported");
   }

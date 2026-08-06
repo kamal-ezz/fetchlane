@@ -4,6 +4,7 @@ import {
   HISTORY_RETENTION_DAYS,
   SPONSORBLOCK_ACTIONS,
   SPONSORBLOCK_CATEGORIES,
+  isHistoryRetentionDays,
 } from "../../electron/core/preferences.types";
 import { isBlockedHostname } from "../../electron/core/host-security";
 
@@ -73,12 +74,13 @@ const proxySchema = z
           "socks4a:",
           "socks5:",
           "socks5h:",
-        ].includes(parsed.protocol)
+        ].includes(parsed.protocol) &&
+        !isBlockedHostname(parsed.hostname)
       );
     } catch {
       return false;
     }
-  }, "Use an HTTP, HTTPS, SOCKS4, or SOCKS5 proxy URL.");
+  }, "Use a public HTTP, HTTPS, or SOCKS proxy URL. Local proxies are blocked.");
 
 export const jobFormSchema = z.object({
   url: httpUrlSchema,
@@ -102,7 +104,7 @@ export const settingsSchema = z.object({
   concurrentFragments: z.number().int().min(1).max(16),
   proxy: proxySchema,
   desktopNotifications: z.boolean(),
-  historyRetentionDays: z.literal(HISTORY_RETENTION_DAYS),
+  historyRetentionDays: z.number().refine(isHistoryRetentionDays),
   sponsorblock: z.object({
     action: z.enum(SPONSORBLOCK_ACTIONS),
     categories: z.array(z.enum(SPONSORBLOCK_CATEGORIES)),
