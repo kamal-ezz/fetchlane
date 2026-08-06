@@ -1,7 +1,6 @@
 import { z } from "zod";
 import {
   COOKIE_BROWSERS,
-  HISTORY_RETENTION_DAYS,
   SPONSORBLOCK_ACTIONS,
   SPONSORBLOCK_CATEGORIES,
   isHistoryRetentionDays,
