@@ -1,12 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import type {
-  ExtractionBackend,
-  ExtractionResult,
-  JobSpec,
-  ProbeFormat,
-  ProbeResult,
-} from "@/lib/types";
-import { formatDuration, hostLabel } from "@/lib/format";
+import type { ExtractionResult, JobSpec, ProbeFormat } from "@/lib/types";
+import { hostLabel } from "@/lib/format";
 import { errorMessage } from "@/lib/errors";
 import { enqueueJob } from "@/stores/downloads";
 import { setDefaultOutputDir, settings } from "@/stores/settings";
@@ -32,49 +26,15 @@ import FormatChooser, {
   type FormatFilter,
   type FormatSort,
 } from "@/features/downloads/FormatChooser";
-function capabilityDotColor(kind: string): string {
-  if (kind === "supported") {
-    return "bg-ok shadow-[0_0_0_3px_color-mix(in_srgb,var(--ok)_14%,transparent)]";
-  }
-  if (kind === "fallback") {
-    return "bg-warn shadow-[0_0_0_3px_color-mix(in_srgb,var(--warn)_14%,transparent)]";
-  }
-  if (["unsupported", "blocked", "drm", "auth"].includes(kind)) {
-    return "bg-danger shadow-[0_0_0_3px_color-mix(in_srgb,var(--danger)_14%,transparent)]";
-  }
-  return "bg-muted shadow-[0_0_0_3px_color-mix(in_srgb,var(--muted)_12%,transparent)]";
-}
+import {
+  backendLabel,
+  capabilityDotColor,
+  ProbeSummary,
+} from "@/features/downloads/ProbeHeader";
+
 interface Props {
   probe: ExtractionResult;
   onClear: () => void;
-}
-
-function ProbeSummary({
-  probeData,
-  capabilityKind,
-}: {
-  probeData: ProbeResult | null;
-  capabilityKind: string;
-}) {
-  if (probeData?.kind === "playlist") {
-    return (
-      <>
-        <span>Playlist</span>
-        <span>{probeData.entries.length} items</span>
-      </>
-    );
-  }
-  if (probeData?.duration != null) {
-    return <span>{formatDuration(probeData.duration)}</span>;
-  }
-  return <span>{capabilityKind}</span>;
-}
-
-function backendLabel(backend: ExtractionBackend): string {
-  if (backend === "browser") return "browser assist";
-  if (backend === "ajax") return "player handoff";
-  if (backend === "generic") return "page source";
-  return "yt-dlp";
 }
 
 export default function ProbeView({ probe, onClear }: Props) {

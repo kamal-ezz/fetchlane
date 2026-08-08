@@ -19,9 +19,10 @@ const storageChecks = new Map<
 function rememberStorageCheck(key: string, result: StorageCheck): void {
   storageChecks.delete(key);
   storageChecks.set(key, { checkedAt: Date.now(), result });
-  for (const [oldest] of storageChecks) {
-    if (storageChecks.size <= MAX_STORAGE_CHECKS) break;
-    storageChecks.delete(oldest);
+  while (storageChecks.size > MAX_STORAGE_CHECKS) {
+    const oldestKey = storageChecks.keys().next().value;
+    if (oldestKey !== undefined) storageChecks.delete(oldestKey);
+    else break;
   }
 }
 

@@ -1,7 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Download, History, List, type LucideIcon } from "lucide-react";
-import Icon from "@/components/Icon";
 import { cn } from "@/lib/cn";
 
 export type AppView = "download" | "queue" | "history";
@@ -61,7 +60,7 @@ export default function PrimaryNavigation({
 
 function NavigationTab({
   value,
-  icon,
+  icon: IconComponent,
   active,
   children,
 }: {
@@ -79,7 +78,7 @@ function NavigationTab({
       )}
     >
       <span className="inline-grid size-4 shrink-0 place-items-center opacity-85">
-        <Icon icon={icon} />
+        <IconComponent size={16} strokeWidth={1.8} aria-hidden="true" />
       </span>
       {children}
     </TabsTrigger>

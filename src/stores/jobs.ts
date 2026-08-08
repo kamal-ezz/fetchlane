@@ -64,12 +64,12 @@ async function initialize(): Promise<void> {
   const unlisten: Array<() => void> = [];
   try {
     unlisten.push(
-      await events.onProgress(({ id, progress }) =>
+      events.onProgress(({ id, progress }) =>
         afterSnapshot(() => patchJob(id, { progress })),
       ),
     );
     unlisten.push(
-      await events.onState(
+      events.onState(
         ({ id, state, error, outputFile, queuePosition, finishedAt }) => {
           afterSnapshot(() =>
             patchJob(id, (job) => ({
@@ -85,12 +85,12 @@ async function initialize(): Promise<void> {
       ),
     );
     unlisten.push(
-      await events.onPositions(({ positions }) =>
+      events.onPositions(({ positions }) =>
         afterSnapshot(() => applyQueuePositions(positions)),
       ),
     );
     unlisten.push(
-      await events.onLog(({ id, line }) => {
+      events.onLog(({ id, line }) => {
         afterSnapshot(() =>
           patchJob(id, (job) => ({
             ...job,

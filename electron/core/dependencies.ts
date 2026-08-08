@@ -74,7 +74,10 @@ export async function checkFfmpegDependency(
 
   if (result.exitCode !== 0) {
     const detail =
-      result.stderr.trim() || `FFmpeg exited with code ${result.exitCode}.`;
+      result.stderr.trim() ||
+      (result.exitCode !== null
+        ? `FFmpeg exited with code ${result.exitCode}.`
+        : `FFmpeg was terminated with signal ${result.signal}.`);
     return health("error", {
       path: executablePath,
       version,

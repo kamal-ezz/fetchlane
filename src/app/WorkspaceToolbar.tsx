@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Search } from "lucide-react";
 import type {
   JobCounts,
   HistoryFilter,
@@ -137,7 +138,7 @@ export function WorkspaceSearch({
 
   return (
     <div className="my-3 grid min-h-10 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.55rem] rounded-lg border border-border bg-input px-[0.7rem] text-muted focus-within:border-accent">
-      <span aria-hidden="true">⌕</span>
+      <Search size={16} strokeWidth={1.8} aria-hidden="true" />
       <Input
         className="min-w-0 border-0 bg-transparent text-text outline-0"
         type="search"

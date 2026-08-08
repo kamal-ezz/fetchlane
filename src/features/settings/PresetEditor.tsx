@@ -18,6 +18,7 @@ import {
 import SettingsField from "@/features/settings/SettingsField";
 import type { Preset, RecodeFormat } from "@/lib/types";
 import { RECODE_FORMATS } from "@/lib/types";
+import { Trash2 } from "lucide-react";
 
 function asRecodeFormat(value: string | null): RecodeFormat | null {
   return RECODE_FORMATS.find((format) => format === value) ?? null;
@@ -111,7 +112,7 @@ export default function PresetEditor({
             onClick={onRemove}
             aria-label={`Delete preset: ${preset.name}`}
           >
-            ✕
+            <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />
           </Button>
         </div>
       </div>

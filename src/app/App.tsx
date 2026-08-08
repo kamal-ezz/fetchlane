@@ -1,14 +1,21 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import JobRow from "@/features/queue/JobRow";
-import SettingsModal from "@/features/settings/SettingsModal";
-import BatchImportModal from "@/features/downloads/BatchImportModal";
-import JobOptionsModal from "@/features/downloads/JobOptionsModal";
-import DuplicateDownloadDialog from "@/features/downloads/DuplicateDownloadDialog";
 import AppHeader from "@/components/AppHeader";
 import DownloadView from "@/features/downloads/DownloadView";
 import QueueView from "@/features/queue/QueueView";
 import HistoryView from "@/features/history/HistoryView";
 import JobTable from "@/features/queue/JobTable";
+
+const SettingsModal = lazy(() => import("@/features/settings/SettingsModal"));
+const BatchImportModal = lazy(
+  () => import("@/features/downloads/BatchImportModal"),
+);
+const JobOptionsModal = lazy(
+  () => import("@/features/downloads/JobOptionsModal"),
+);
+const DuplicateDownloadDialog = lazy(
+  () => import("@/features/downloads/DuplicateDownloadDialog"),
+);
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -333,21 +340,25 @@ export default function App() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <DuplicateDownloadDialog />
-      {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
-      {showBatchImport && (
-        <BatchImportModal
-          onClose={() => setShowBatchImport(false)}
-          onQueued={() => setView("queue")}
-        />
-      )}
-      {optionsJob && (
-        <JobOptionsModal
-          job={optionsJob}
-          onClose={() => setOptionsJob(null)}
-          onQueued={() => setView("queue")}
-        />
-      )}
+      <Suspense fallback={null}>
+        <DuplicateDownloadDialog />
+        {showSettings && (
+          <SettingsModal onClose={() => setShowSettings(false)} />
+        )}
+        {showBatchImport && (
+          <BatchImportModal
+            onClose={() => setShowBatchImport(false)}
+            onQueued={() => setView("queue")}
+          />
+        )}
+        {optionsJob && (
+          <JobOptionsModal
+            job={optionsJob}
+            onClose={() => setOptionsJob(null)}
+            onQueued={() => setView("queue")}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

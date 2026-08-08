@@ -250,6 +250,7 @@ export class Manager {
     if (job.state === "queued") {
       const idx = this.queue.indexOf(id);
       if (idx >= 0) this.queue.splice(idx, 1);
+      this.db?.setQueueOrder([...this.queue]);
       this.persistQueuePositions();
       this.setJobState(id, "paused", null);
     }
@@ -297,6 +298,7 @@ export class Manager {
     const idx = this.queue.indexOf(id);
     if (idx >= 0) {
       this.queue.splice(idx, 1);
+      this.db?.setQueueOrder([...this.queue]);
       this.persistQueuePositions();
     }
     this.setJobState(id, "cancelled", null);
@@ -657,14 +659,24 @@ export class Manager {
   }
 
   private syncQueuePositions(persist: boolean): void {
-    const positions = new Map(this.queue.map((id, index) => [id, index]));
+    const queueSet = new Set(this.queue);
     const changed: Job[] = [];
+
+    this.queue.forEach((id, index) => {
+      const job = this.jobs.get(id);
+      if (job && job.queuePosition !== index) {
+        job.queuePosition = index;
+        changed.push(job);
+      }
+    });
+
     for (const job of this.jobs.values()) {
-      const nextPosition = positions.get(job.id) ?? null;
-      if (job.queuePosition === nextPosition) continue;
-      job.queuePosition = nextPosition;
-      changed.push(job);
+      if (job.queuePosition !== null && !queueSet.has(job.id)) {
+        job.queuePosition = null;
+        changed.push(job);
+      }
     }
+
     if (!changed.length) return;
     if (persist) this.db?.upsertMany(changed);
     this.emit("job://positions", {

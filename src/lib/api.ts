@@ -140,14 +140,14 @@ export interface PositionsEvt {
   positions: Array<[string, number | null]>;
 }
 export const events = {
-  onProgress: (cb: (e: ProgressEvt) => void): Promise<UnlistenFn> =>
-    Promise.resolve(bridge.onJobProgress((data) => cb(data as ProgressEvt))),
-  onState: (cb: (e: StateEvt) => void): Promise<UnlistenFn> =>
-    Promise.resolve(bridge.onJobState((data) => cb(data as StateEvt))),
-  onPositions: (cb: (e: PositionsEvt) => void): Promise<UnlistenFn> =>
-    Promise.resolve(bridge.onJobPositions((data) => cb(data as PositionsEvt))),
-  onLog: (cb: (e: LogEvt) => void): Promise<UnlistenFn> =>
-    Promise.resolve(bridge.onJobLog((data) => cb(data as LogEvt))),
+  onProgress: (cb: (e: ProgressEvt) => void): UnlistenFn =>
+    bridge.onJobProgress((data) => cb(data as ProgressEvt)),
+  onState: (cb: (e: StateEvt) => void): UnlistenFn =>
+    bridge.onJobState((data) => cb(data as StateEvt)),
+  onPositions: (cb: (e: PositionsEvt) => void): UnlistenFn =>
+    bridge.onJobPositions((data) => cb(data as PositionsEvt)),
+  onLog: (cb: (e: LogEvt) => void): UnlistenFn =>
+    bridge.onJobLog((data) => cb(data as LogEvt)),
   onMaximized: (cb: (maximized: boolean) => void): UnlistenFn =>
     bridge.onWindowMaximized((data) => cb(data as boolean)),
 };

@@ -12,7 +12,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import Icon from "@/components/Icon";
 import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorMessage } from "@/lib/errors";
@@ -115,7 +114,7 @@ export default function QueueItemActions({
             title="Pause"
             aria-label="Pause download"
           >
-            <Icon icon={Pause} />
+            <Pause size={16} strokeWidth={1.8} aria-hidden="true" />
           </ActionButton>
           <CancelButton job={job} />
         </>
@@ -123,7 +122,7 @@ export default function QueueItemActions({
       {job.state === "pausing" && (
         <>
           <ActionButton disabled title="Pausing" aria-label="Pausing download">
-            <Icon icon={Pause} />
+            <Pause size={16} strokeWidth={1.8} aria-hidden="true" />
           </ActionButton>
           <CancelButton job={job} />
         </>
@@ -135,7 +134,7 @@ export default function QueueItemActions({
             title="Resume"
             aria-label="Resume download"
           >
-            <Icon icon={Play} />
+            <Play size={16} strokeWidth={1.8} aria-hidden="true" />
           </ActionButton>
           <CancelButton job={job} />
         </>
@@ -146,7 +145,7 @@ export default function QueueItemActions({
           title="Remove from queue"
           aria-label="Remove from queue"
         >
-          <Icon icon={X} />
+          <X size={16} strokeWidth={1.8} aria-hidden="true" />
         </ActionButton>
       )}
       {isTerminal(job.state) && (
@@ -157,7 +156,7 @@ export default function QueueItemActions({
               title="Retry"
               aria-label="Retry download"
             >
-              <Icon icon={RotateCcw} />
+              <RotateCcw size={16} strokeWidth={1.8} aria-hidden="true" />
             </ActionButton>
           )}
           {onDownloadAgain && (
@@ -166,7 +165,7 @@ export default function QueueItemActions({
               title="Download again with options"
               aria-label="Download again with options"
             >
-              <Icon icon={Plus} />
+              <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
             </ActionButton>
           )}
           {job.state === "completed" && job.outputFile && (
@@ -175,7 +174,7 @@ export default function QueueItemActions({
               title="Play"
               aria-label="Play downloaded file"
             >
-              <Icon icon={Play} />
+              <Play size={16} strokeWidth={1.8} aria-hidden="true" />
             </ActionButton>
           )}
           {(job.outputFile || job.spec.outputDir) && (
@@ -184,7 +183,7 @@ export default function QueueItemActions({
               title="Show in folder"
               aria-label="Show download in folder"
             >
-              <Icon icon={Folder} />
+              <Folder size={16} strokeWidth={1.8} aria-hidden="true" />
             </ActionButton>
           )}
           {job.state === "failed" && job.logTail.length > 0 && (
@@ -193,7 +192,7 @@ export default function QueueItemActions({
               title="Copy diagnostics"
               aria-label="Copy diagnostics"
             >
-              <Icon icon={Copy} />
+              <Copy size={16} strokeWidth={1.8} aria-hidden="true" />
             </ActionButton>
           )}
           <ActionButton
@@ -201,7 +200,7 @@ export default function QueueItemActions({
             title="Remove"
             aria-label="Remove from history"
           >
-            <Icon icon={Trash2} />
+            <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />
           </ActionButton>
         </>
       )}
@@ -213,7 +212,7 @@ export default function QueueItemActions({
         aria-expanded={detailsVisible}
         aria-controls={`${job.id}-details`}
       >
-        <Icon icon={Info} />
+        <Info size={16} strokeWidth={1.8} aria-hidden="true" />
       </ActionButton>
       <ActionButton
         onClick={onToggleLog}
@@ -222,7 +221,11 @@ export default function QueueItemActions({
         aria-expanded={logVisible}
         aria-controls={`${job.id}-log`}
       >
-        <Icon icon={logVisible ? ChevronDown : ChevronRight} />
+        {logVisible ? (
+          <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
+        ) : (
+          <ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" />
+        )}
       </ActionButton>
     </div>
   );
@@ -235,7 +238,7 @@ function CancelButton({ job }: { job: Job }) {
       title="Cancel"
       aria-label="Cancel download"
     >
-      <Icon icon={X} />
+      <X size={16} strokeWidth={1.8} aria-hidden="true" />
     </ActionButton>
   );
 }
