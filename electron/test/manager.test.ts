@@ -656,7 +656,7 @@ describe("Manager queue and history APIs", () => {
     expect(dbCalls.clear).toBe(1);
   });
 
-  it("merges per-job network options over the global snapshot", () => {
+  it("merges per-job network options over the global snapshot", async () => {
     const manager = new Manager(testYtdlp(), 0, () => {});
     manager.setNetworkOptions({
       rateLimit: "1M",
@@ -668,10 +668,10 @@ describe("Manager queue and history APIs", () => {
       manager as unknown as {
         buildArgs: (
           spec: typeof baseSpec & { networkOptions?: object },
-        ) => string[];
+        ) => Promise<string[]>;
       }
     ).buildArgs.bind(manager);
-    const args = buildArgs({
+    const args = await buildArgs({
       ...baseSpec,
       extraArgs: [],
       networkOptions: { retries: 7, proxy: "http://job-proxy" },
