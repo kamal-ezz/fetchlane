@@ -55,6 +55,8 @@ export interface CollectionContext {
   total: number;
 }
 
+export type DownloadEngine = "ytdlp" | "direct" | "hls";
+
 export interface JobSpec {
   url: string;
   format: string | null;
@@ -67,6 +69,8 @@ export interface JobSpec {
   networkOptions?: Partial<NetworkOptions> | null;
   collection?: CollectionContext | null;
   sponsorblock?: SponsorBlockConfig | null;
+  downloadEngine?: DownloadEngine;
+  requestContext?: string;
 }
 
 export interface Job {

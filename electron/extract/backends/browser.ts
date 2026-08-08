@@ -1,6 +1,10 @@
 import { BrowserWindow, session } from "electron";
 import { isHttpOrHttpsUrl } from "../../core/security";
 import { assertSafeProbeUrl, parseProbeUrl } from "../../core/url-security";
+import {
+  pickRequestContextHeaders,
+  sealRequestContext,
+} from "../../services/request-context";
 import type {
   ExtractionBackendModule,
   ExtractionContext,
@@ -17,6 +21,7 @@ import {
 const PROBE_TIMEOUT_MS = 9000;
 const SETTLE_DELAY_MS = 1200;
 const MAX_RUNTIME_HTML_CHARS = 5 * 1024 * 1024;
+const MAX_TRACKED_REQUESTS = 512;
 
 type RenderedPage = {
   html: string;
@@ -25,7 +30,11 @@ type RenderedPage = {
 };
 
 type SourceCollector = {
-  add(url: string, contentType?: string): void;
+  add(
+    url: string,
+    contentType?: string,
+    requestHeaders?: Readonly<Record<string, string>>,
+  ): void;
   merge(sources: readonly ResolvedMediaSource[]): void;
   values(): ResolvedMediaSource[];
 };
@@ -75,9 +84,22 @@ function createSourceCollector(): SourceCollector {
   const sources = new Map<string, ResolvedMediaSource>();
   let nextFormatId = 1;
 
-  const add = (url: string, contentType = "") => {
+  const add = (
+    url: string,
+    contentType = "",
+    requestHeaders: Readonly<Record<string, string>> = {},
+  ) => {
     const source = sourceFromUrl(url, contentType, `browser-${nextFormatId}`);
-    if (!source || sources.has(source.url)) return;
+    if (!source) return;
+    const requestContext = sealRequestContext(source.url, requestHeaders);
+    const existing = sources.get(source.url);
+    if (existing) {
+      if (requestContext && !existing.requestContext) {
+        sources.set(source.url, { ...existing, requestContext });
+      }
+      return;
+    }
+    if (requestContext) source.requestContext = requestContext;
     sources.set(source.url, source);
     nextFormatId++;
   };
@@ -102,6 +124,7 @@ function guardSession(
   sources: SourceCollector,
 ): () => void {
   const checkedHosts = new Map<string, Promise<string>>();
+  const requestHeaders = new Map<number, Record<string, string>>();
   const onBeforeRequest = (
     details: Electron.OnBeforeRequestListenerDetails,
     callback: (response: Electron.CallbackResponse) => void,
@@ -132,6 +155,20 @@ function guardSession(
       () => callback({ cancel: true }),
     );
   };
+  const onBeforeSendHeaders = (
+    details: Electron.OnBeforeSendHeadersListenerDetails,
+    callback: (response: Electron.BeforeSendResponse) => void,
+  ) => {
+    requestHeaders.set(
+      details.id,
+      pickRequestContextHeaders(details.requestHeaders),
+    );
+    if (requestHeaders.size > MAX_TRACKED_REQUESTS) {
+      const oldestId = requestHeaders.keys().next().value;
+      if (oldestId !== undefined) requestHeaders.delete(oldestId);
+    }
+    callback({ cancel: false, requestHeaders: details.requestHeaders });
+  };
   const onHeaders = (
     details: Electron.OnHeadersReceivedListenerDetails,
     callback: (response: Electron.HeadersReceivedResponse) => void,
@@ -140,7 +177,12 @@ function guardSession(
       details.responseHeaders?.["content-type"]?.[0] ??
       details.responseHeaders?.["Content-Type"]?.[0] ??
       "";
-    sources.add(details.url, contentType.toLowerCase());
+    sources.add(
+      details.url,
+      contentType.toLowerCase(),
+      requestHeaders.get(details.id),
+    );
+    requestHeaders.delete(details.id);
     callback({ cancel: false, responseHeaders: details.responseHeaders });
   };
   const onWillDownload = (event: Electron.Event) => event.preventDefault();
@@ -151,11 +193,13 @@ function guardSession(
   );
   isolatedSession.setDevicePermissionHandler(() => false);
   isolatedSession.webRequest.onBeforeRequest(onBeforeRequest);
+  isolatedSession.webRequest.onBeforeSendHeaders(onBeforeSendHeaders);
   isolatedSession.webRequest.onHeadersReceived(onHeaders);
   isolatedSession.on("will-download", onWillDownload);
 
   return () => {
     isolatedSession.webRequest.onBeforeRequest(null);
+    isolatedSession.webRequest.onBeforeSendHeaders(null);
     isolatedSession.webRequest.onHeadersReceived(null);
     isolatedSession.removeListener("will-download", onWillDownload);
     isolatedSession.setPermissionCheckHandler(null);

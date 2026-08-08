@@ -28,7 +28,7 @@ describe("jobFormSchema", () => {
       outputDir: " /tmp/downloads ",
       retries: "10",
       concurrentFragments: "",
-      proxy: " socks5://127.0.0.1:1080 ",
+      proxy: " socks5://proxy.example:1080 ",
     });
 
     expect(result.success).toBe(true);
@@ -38,7 +38,7 @@ describe("jobFormSchema", () => {
       outputDir: "/tmp/downloads",
       retries: 10,
       concurrentFragments: undefined,
-      proxy: "socks5://127.0.0.1:1080",
+      proxy: "socks5://proxy.example:1080",
     });
   });
 

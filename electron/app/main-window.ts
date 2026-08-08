@@ -1,9 +1,9 @@
 import { BrowserWindow, screen } from "electron";
 import type { JobsDb } from "../services/db";
 import { isTrustedRendererUrl } from "../core/security";
+import { isVisibleOnAnyWorkArea } from "../core/window-bounds";
 
 const BOUNDS_PERSIST_DELAY_MS = 400;
-const MIN_VISIBLE_EDGE_PX = 80;
 
 export interface WindowState {
   width: number;
@@ -20,27 +20,6 @@ export interface MainWindowOptions {
   preloadPath: string;
   db: JobsDb | null;
   shouldHideOnClose: () => boolean;
-}
-
-export interface WorkArea {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export function isVisibleOnAnyWorkArea(
-  bounds: WorkArea,
-  workAreas: readonly WorkArea[],
-): boolean {
-  return workAreas.some((area) => {
-    const left = Math.max(bounds.x, area.x);
-    const top = Math.max(bounds.y, area.y);
-    const width = Math.min(bounds.x + bounds.width, area.x + area.width) - left;
-    const height =
-      Math.min(bounds.y + bounds.height, area.y + area.height) - top;
-    return width > MIN_VISIBLE_EDGE_PX && height > MIN_VISIBLE_EDGE_PX;
-  });
 }
 
 function denySessionPermissions(targetSession: Electron.Session): void {

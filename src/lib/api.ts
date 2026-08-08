@@ -1,4 +1,5 @@
 import type {
+  DownloadEngine,
   Job,
   JobSpec,
   ExtractionResult,
@@ -131,6 +132,8 @@ export interface StateEvt {
   outputFile: string | null;
   queuePosition: number | null;
   finishedAt: number | null;
+  downloadEngine?: DownloadEngine;
+  requestContext: string | null;
 }
 export interface LogEvt {
   id: string;

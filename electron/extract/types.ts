@@ -20,7 +20,7 @@ export interface ResolvedMediaSource {
   url: string;
   kind: "direct" | "hls" | "dash";
   formatId?: string;
-  headers?: Record<string, string>;
+  requestContext?: string;
 }
 
 export interface ExtractionResult {

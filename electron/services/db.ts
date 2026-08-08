@@ -3,6 +3,11 @@ import * as path from "path";
 import * as fs from "fs";
 import type { Job, JobState } from "./manager.types";
 import { restorePersistedSpec } from "./job-restore";
+import type {
+  DirectDownloadCheckpoint,
+  DirectDownloadPart,
+} from "./direct-download.types";
+import type { HlsDownloadCheckpoint } from "./hls-download.types";
 export { isTerminal } from "./manager.types";
 
 interface Row {
@@ -18,6 +23,27 @@ interface Row {
   created_at: number;
   finished_at: number | null;
   log: string | null;
+}
+
+interface DirectDownloadRow {
+  url: string;
+  temp_path: string;
+  output_path: string;
+  etag: string | null;
+  last_modified: string | null;
+  total_bytes: number | null;
+  parts: string;
+  phase: string;
+}
+
+interface HlsDownloadRow {
+  source_url: string;
+  media_url: string;
+  output_path: string;
+  work_dir: string;
+  fingerprint: string;
+  completed: string;
+  phase: string;
 }
 
 export class JobsDb {
@@ -50,6 +76,29 @@ export class JobsDb {
         value TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS direct_downloads (
+        job_id        TEXT PRIMARY KEY,
+        url           TEXT NOT NULL,
+        temp_path     TEXT NOT NULL,
+        output_path   TEXT NOT NULL,
+        etag          TEXT,
+        last_modified TEXT,
+        total_bytes   INTEGER,
+        parts         TEXT NOT NULL DEFAULT '[]',
+        phase         TEXT NOT NULL DEFAULT 'downloading'
+      );
+
+      CREATE TABLE IF NOT EXISTS hls_downloads (
+        job_id      TEXT PRIMARY KEY,
+        source_url  TEXT NOT NULL,
+        media_url   TEXT NOT NULL,
+        output_path TEXT NOT NULL,
+        work_dir    TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        completed   TEXT NOT NULL DEFAULT '[]',
+        phase       TEXT NOT NULL DEFAULT 'downloading'
+      );
+
       DROP TABLE IF EXISTS recent_urls;
     `);
     if (!this.hasColumn("jobs", "log")) {
@@ -63,6 +112,16 @@ export class JobsDb {
     }
     if (!this.hasColumn("jobs", "queue_position")) {
       this.db.exec("ALTER TABLE jobs ADD COLUMN queue_position INTEGER");
+    }
+    if (!this.hasColumn("direct_downloads", "parts")) {
+      this.db.exec(
+        "ALTER TABLE direct_downloads ADD COLUMN parts TEXT NOT NULL DEFAULT '[]'",
+      );
+    }
+    if (!this.hasColumn("direct_downloads", "phase")) {
+      this.db.exec(
+        "ALTER TABLE direct_downloads ADD COLUMN phase TEXT NOT NULL DEFAULT 'downloading'",
+      );
     }
   }
 
@@ -158,8 +217,137 @@ export class JobsDb {
       });
   }
 
+  loadDirectDownload(jobId: string): DirectDownloadCheckpoint | null {
+    const row = this.db
+      .prepare(
+        `SELECT url, temp_path, output_path, etag, last_modified, total_bytes, parts, phase
+         FROM direct_downloads
+         WHERE job_id = ?`,
+      )
+      .get(jobId) as DirectDownloadRow | undefined;
+    if (!row) return null;
+    return {
+      jobId,
+      url: row.url,
+      tempPath: row.temp_path,
+      outputPath: row.output_path,
+      etag: row.etag,
+      lastModified: row.last_modified,
+      totalBytes: row.total_bytes,
+      parts: JSON.parse(row.parts) as DirectDownloadPart[],
+      phase: row.phase === "published" ? "published" : "downloading",
+    };
+  }
+
+  saveDirectDownload(
+    jobId: string,
+    checkpoint: DirectDownloadCheckpoint,
+  ): void {
+    if (checkpoint.jobId !== jobId) {
+      throw new Error("Direct checkpoint job ID mismatch");
+    }
+    this.db
+      .prepare(
+        `INSERT INTO direct_downloads (
+           job_id, url, temp_path, output_path, etag, last_modified, total_bytes, parts, phase
+         )
+         VALUES (
+           @job_id, @url, @temp_path, @output_path, @etag, @last_modified, @total_bytes, @parts, @phase
+         )
+         ON CONFLICT(job_id) DO UPDATE SET
+           url           = excluded.url,
+           temp_path     = excluded.temp_path,
+           output_path   = excluded.output_path,
+           etag          = excluded.etag,
+           last_modified = excluded.last_modified,
+           total_bytes   = excluded.total_bytes,
+           parts         = excluded.parts,
+           phase         = excluded.phase`,
+      )
+      .run({
+        job_id: jobId,
+        url: checkpoint.url,
+        temp_path: checkpoint.tempPath,
+        output_path: checkpoint.outputPath,
+        etag: checkpoint.etag,
+        last_modified: checkpoint.lastModified,
+        total_bytes: checkpoint.totalBytes,
+        parts: JSON.stringify(checkpoint.parts),
+        phase: checkpoint.phase,
+      });
+  }
+
+  deleteDirectDownload(jobId: string): void {
+    this.db.prepare("DELETE FROM direct_downloads WHERE job_id = ?").run(jobId);
+  }
+
+  loadHlsDownload(jobId: string): HlsDownloadCheckpoint | null {
+    const row = this.db
+      .prepare(
+        `SELECT source_url, media_url, output_path, work_dir, fingerprint, completed, phase
+         FROM hls_downloads
+         WHERE job_id = ?`,
+      )
+      .get(jobId) as HlsDownloadRow | undefined;
+    if (!row) return null;
+    return {
+      jobId,
+      sourceUrl: row.source_url,
+      mediaUrl: row.media_url,
+      outputPath: row.output_path,
+      workDir: row.work_dir,
+      fingerprint: row.fingerprint,
+      completed: JSON.parse(row.completed) as string[],
+      phase:
+        row.phase === "assembled" || row.phase === "remuxed"
+          ? row.phase
+          : "downloading",
+    };
+  }
+
+  saveHlsDownload(jobId: string, checkpoint: HlsDownloadCheckpoint): void {
+    if (checkpoint.jobId !== jobId) {
+      throw new Error("HLS checkpoint job ID mismatch");
+    }
+    this.db
+      .prepare(
+        `INSERT INTO hls_downloads (
+           job_id, source_url, media_url, output_path, work_dir, fingerprint, completed, phase
+         )
+         VALUES (
+           @job_id, @source_url, @media_url, @output_path, @work_dir, @fingerprint, @completed, @phase
+         )
+         ON CONFLICT(job_id) DO UPDATE SET
+           source_url  = excluded.source_url,
+           media_url   = excluded.media_url,
+           output_path = excluded.output_path,
+           work_dir    = excluded.work_dir,
+           fingerprint = excluded.fingerprint,
+           completed   = excluded.completed,
+           phase       = excluded.phase`,
+      )
+      .run({
+        job_id: jobId,
+        source_url: checkpoint.sourceUrl,
+        media_url: checkpoint.mediaUrl,
+        output_path: checkpoint.outputPath,
+        work_dir: checkpoint.workDir,
+        fingerprint: checkpoint.fingerprint,
+        completed: JSON.stringify(checkpoint.completed),
+        phase: checkpoint.phase,
+      });
+  }
+
+  deleteHlsDownload(jobId: string): void {
+    this.db.prepare("DELETE FROM hls_downloads WHERE job_id = ?").run(jobId);
+  }
+
   delete(id: string): void {
-    this.db.prepare("DELETE FROM jobs WHERE id = ?").run(id);
+    this.db.transaction(() => {
+      this.deleteDirectDownload(id);
+      this.deleteHlsDownload(id);
+      this.db.prepare("DELETE FROM jobs WHERE id = ?").run(id);
+    })();
   }
 
   deleteTerminalJobs(): number {

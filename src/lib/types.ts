@@ -3,8 +3,11 @@ export {
   TERMINAL_JOB_STATES,
 } from "../../electron/services/manager.types";
 
+export { supportsNativeDirectNetwork } from "../../electron/core/direct-network";
+
 export type {
   CollectionContext,
+  DownloadEngine,
   DownloadStage,
   Job,
   JobSpec,

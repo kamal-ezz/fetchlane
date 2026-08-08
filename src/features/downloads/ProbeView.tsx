@@ -197,6 +197,23 @@ function ProbeSession({ probe, onClear }: Props) {
       probe.sources.find((source) => source.formatId === formatId)?.url ?? null
     );
   }
+  function downloadEngineForFormat(formatId?: string) {
+    if (probe.backend === "ytdlp") return "ytdlp" as const;
+    const source = formatId
+      ? probe.sources.find((candidate) => candidate.formatId === formatId)
+      : probe.sources[0];
+    if (source?.kind === "direct") return "direct" as const;
+    return source?.kind === "hls" ? ("hls" as const) : ("ytdlp" as const);
+  }
+  function requestContextForFormat(formatId?: string) {
+    if (probe.backend === "ytdlp") return undefined;
+    const source = formatId
+      ? probe.sources.find((candidate) => candidate.formatId === formatId)
+      : probe.sources[0];
+    return source?.kind === "direct" || source?.kind === "hls"
+      ? source.requestContext
+      : undefined;
+  }
   function preferredDownloadUrl(): string {
     const fallbackUrl = probeData?.originalUrl ?? probe.requestedUrl;
     return probe.backend === "ytdlp"
@@ -235,6 +252,8 @@ function ProbeSession({ probe, onClear }: Props) {
         title: probeData.title,
         playlistItems: null,
         collection: null,
+        downloadEngine: downloadEngineForFormat(),
+        requestContext: requestContextForFormat(),
       };
       await enqueueJob(spec);
     });
@@ -269,6 +288,8 @@ function ProbeSession({ probe, onClear }: Props) {
         title: probeData.title,
         playlistItems: null,
         collection: null,
+        downloadEngine: downloadEngineForFormat(activeFormat),
+        requestContext: requestContextForFormat(activeFormat),
       };
       await enqueueJob(spec, requiredBytes);
     });

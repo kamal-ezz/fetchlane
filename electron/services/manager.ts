@@ -29,6 +29,13 @@ import {
   retryDelayMs,
   retryableFailureReason,
 } from "./download-failure";
+import { isRetryableDirectDownloadError } from "./direct-download-error";
+import { discardDirectDownload } from "./direct-download-file";
+import type { DirectDownloadCheckpoint } from "./direct-download.types";
+import { supportsNativeDirectNetwork } from "./direct-download-network";
+import { isHlsFallbackError } from "./hls-download-error";
+import { discardHlsDownload } from "./hls-download-file";
+import type { HlsDownloadCheckpoint } from "./hls-download.types";
 
 const LOG_TAIL_MAX = 200;
 const PROGRESS_EMIT_INTERVAL_MS = 150;
@@ -40,6 +47,7 @@ type Emit = (channel: string, data: unknown) => void;
 
 interface RunningJob {
   proc: ChildProcess | null;
+  abortController: AbortController | null;
   pauseRequested: boolean;
   cancelRequested: boolean;
   retryTimer: NodeJS.Timeout | null;
@@ -49,12 +57,29 @@ interface RunningJob {
   tracker: StreamProgressTracker;
 }
 
-interface JobRunPreparation {
-  binPath: string;
+interface PreparedJobRun {
   runningJob: RunningJob;
   network: NetworkOptions;
   retryLimit: number;
 }
+
+interface DirectJobRunPreparation extends PreparedJobRun {
+  engine: "direct";
+}
+
+interface HlsJobRunPreparation extends PreparedJobRun {
+  engine: "hls";
+}
+
+interface YtdlpJobRunPreparation extends PreparedJobRun {
+  engine: "ytdlp";
+  binPath: string;
+}
+
+type JobRunPreparation =
+  | DirectJobRunPreparation
+  | HlsJobRunPreparation
+  | YtdlpJobRunPreparation;
 
 interface JobRunOutcome {
   state: JobState;
@@ -104,6 +129,8 @@ export class Manager {
     string,
     { lastEmitMs: number; timer: NodeJS.Timeout | null }
   >();
+  private directCheckpoints = new Map<string, DirectDownloadCheckpoint>();
+  private hlsCheckpoints = new Map<string, HlsDownloadCheckpoint>();
   private queue: string[] = [];
   private maxConcurrent: number;
   private activeCount = 0;
@@ -243,7 +270,7 @@ export class Manager {
       if (rj.retryTimer && rj.wakeRetryWait) {
         rj.wakeRetryWait();
       }
-      this.stopProcess(rj, "SIGTERM");
+      this.stopRunningJob(rj, "SIGTERM");
       this.setJobState(id, "pausing", null);
       return;
     }
@@ -277,6 +304,7 @@ export class Manager {
   }
 
   cancel(id: string): void {
+    const job = this.jobs.get(id);
     const rj = this.running.get(id);
     if (rj) {
       rj.cancelRequested = true;
@@ -288,8 +316,8 @@ export class Manager {
         rj.wakeRetryWait();
         rj.wakeRetryWait = null;
       }
-      if (rj.proc) {
-        this.stopProcess(rj, "SIGKILL");
+      if (rj.proc || rj.abortController) {
+        this.stopRunningJob(rj, "SIGKILL");
       } else {
         this.setJobState(id, "cancelled", null);
       }
@@ -300,6 +328,11 @@ export class Manager {
       this.queue.splice(idx, 1);
       this.db?.setQueueOrder([...this.queue]);
       this.persistQueuePositions();
+    }
+    if (job?.spec.downloadEngine === "direct") {
+      void this.discardDirectCheckpoint(id);
+    } else if (job?.spec.downloadEngine === "hls") {
+      void this.discardHlsCheckpoint(id);
     }
     this.setJobState(id, "cancelled", null);
   }
@@ -363,8 +396,20 @@ export class Manager {
   private async runJob(id: string): Promise<void> {
     const preparation = await this.prepareJobRun(id);
     if (!preparation) return;
-    const outcome = await this.runWithRetries(id, preparation);
-    this.finalizeJobRun(id, outcome);
+    try {
+      if (preparation.engine === "direct") {
+        await this.runDirectJob(id, preparation);
+        return;
+      }
+      if (preparation.engine === "hls") {
+        await this.runHlsJob(id, preparation);
+        return;
+      }
+      const outcome = await this.runWithRetries(id, preparation);
+      this.finalizeJobRun(id, outcome);
+    } finally {
+      this.running.delete(id);
+    }
   }
 
   private async prepareJobRun(id: string): Promise<JobRunPreparation | null> {
@@ -378,16 +423,27 @@ export class Manager {
       return null;
     }
 
-    let binPath: string;
-    try {
-      binPath = (await this.ytdlp.ensure()).path;
-    } catch (error) {
-      this.setJobState(id, "failed", `yt-dlp not available: ${error}`);
-      return null;
+    const network = this.networkForSpec(job.spec);
+    const nativeEngine =
+      job.spec.downloadEngine === "direct" || job.spec.downloadEngine === "hls"
+        ? job.spec.downloadEngine
+        : null;
+    const useNative =
+      nativeEngine !== null &&
+      supportsNativeDirectNetwork(network.rateLimit, network.proxy);
+    let binPath: string | null = null;
+    if (!useNative) {
+      try {
+        binPath = (await this.ytdlp.ensure()).path;
+      } catch (error) {
+        this.setJobState(id, "failed", `yt-dlp not available: ${error}`);
+        return null;
+      }
+      if (job.state !== "queued") return null;
     }
-
     const runningJob: RunningJob = {
       proc: null,
+      abortController: null,
       pauseRequested: false,
       cancelRequested: false,
       retryTimer: null,
@@ -398,18 +454,292 @@ export class Manager {
     };
     this.running.set(id, runningJob);
     this.setJobState(id, "running", null);
-    const network = this.networkForSpec(job.spec);
-    return {
-      binPath,
+    const shared = {
       runningJob,
       network,
       retryLimit: automaticRetryAttempts(network.retries),
     };
+    if (useNative) return { ...shared, engine: nativeEngine };
+    if (nativeEngine) {
+      this.appendLog(
+        id,
+        "[fetchlane] This network configuration is not supported by the native engine, so Fetchlane is using yt-dlp.",
+      );
+    }
+    return { ...shared, engine: "ytdlp", binPath: binPath! };
+  }
+
+  private async runDirectJob(
+    id: string,
+    { runningJob, network, retryLimit }: DirectJobRunPreparation,
+  ): Promise<void> {
+    const job = this.jobs.get(id);
+    if (!job) {
+      this.running.delete(id);
+      return;
+    }
+    let checkpoint =
+      this.directCheckpoints.get(id) ?? this.db?.loadDirectDownload(id) ?? null;
+    const { runDirectDownload } = await import("./direct-download.js");
+    let state: JobState = "failed";
+    let errorMessage: string | null = null;
+    try {
+      for (let attempt = 0; ; attempt++) {
+        runningJob.attempt = attempt + 1;
+        const abortController = new AbortController();
+        runningJob.abortController = abortController;
+        try {
+          const result = await runDirectDownload({
+            jobId: id,
+            url: job.spec.url,
+            outputDir: job.spec.outputDir,
+            title: job.spec.title,
+            outputTemplate: job.spec.outputTemplate,
+            connections: network.concurrentFragments,
+            rateLimit: network.rateLimit,
+            proxy: network.proxy,
+            requestContext: job.spec.requestContext,
+            checkpoint,
+            signal: abortController.signal,
+            onCheckpoint: (nextCheckpoint) => {
+              checkpoint = nextCheckpoint;
+              this.directCheckpoints.set(id, nextCheckpoint);
+              this.db?.saveDirectDownload(id, nextCheckpoint);
+              job.outputFile = nextCheckpoint.outputPath;
+              this.db?.upsert(job);
+            },
+            onProgress: (progress) => {
+              job.progress = {
+                ...progress,
+                totalBytesEstimate: null,
+              };
+              this.emitProgress(id);
+            },
+          });
+          job.outputFile = result.outputPath;
+          job.progress = {
+            downloadedBytes: result.downloadedBytes,
+            totalBytes: result.totalBytes,
+            totalBytesEstimate: null,
+            speedBps: null,
+            etaSeconds: 0,
+            percent: 100,
+          };
+          this.emitProgress(id);
+          state = "completed";
+          break;
+        } catch (error) {
+          if (runningJob.cancelRequested) {
+            state = "cancelled";
+            break;
+          }
+          if (runningJob.pauseRequested) {
+            state = "paused";
+            break;
+          }
+          errorMessage =
+            error instanceof Error
+              ? error.message
+              : "The direct download stopped unexpectedly.";
+          if (attempt >= retryLimit || !isRetryableDirectDownloadError(error)) {
+            state = "failed";
+            break;
+          }
+          const delay = retryDelayMs(attempt + 1);
+          this.appendLog(
+            id,
+            `[fetchlane] Temporary network issue; retrying in ${Math.round(delay / 1000)}s (attempt ${attempt + 2}/${retryLimit + 1})`,
+          );
+          if (!(await this.waitForRetryDelay(runningJob, delay))) {
+            state = runningJob.pauseRequested ? "paused" : "cancelled";
+            break;
+          }
+        } finally {
+          runningJob.abortController = null;
+        }
+      }
+    } finally {
+      this.running.delete(id);
+    }
+
+    if (state !== "paused") {
+      try {
+        await discardDirectDownload(checkpoint);
+      } catch (error) {
+        this.appendLog(
+          id,
+          `[fetchlane] Could not remove partial download: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      this.directCheckpoints.delete(id);
+      this.db?.deleteDirectDownload(id);
+    }
+    this.setJobState(id, state, state === "failed" ? errorMessage : null);
+  }
+
+  private async runHlsJob(
+    id: string,
+    { runningJob, network, retryLimit }: HlsJobRunPreparation,
+  ): Promise<void> {
+    const job = this.jobs.get(id);
+    if (!job) {
+      this.running.delete(id);
+      return;
+    }
+    let checkpoint =
+      this.hlsCheckpoints.get(id) ?? this.db?.loadHlsDownload(id) ?? null;
+    const { runHlsDownload } = await import("./hls-download.js");
+    let state: JobState = "failed";
+    let errorMessage: string | null = null;
+    let fallbackReason: string | null = null;
+
+    for (let attempt = 0; ; attempt++) {
+      runningJob.attempt = attempt + 1;
+      const abortController = new AbortController();
+      runningJob.abortController = abortController;
+      try {
+        const result = await runHlsDownload({
+          jobId: id,
+          url: job.spec.url,
+          outputDir: job.spec.outputDir,
+          title: job.spec.title,
+          outputTemplate: job.spec.outputTemplate,
+          connections: network.concurrentFragments,
+          rateLimit: network.rateLimit,
+          proxy: network.proxy,
+          requestContext: job.spec.requestContext,
+          checkpoint,
+          signal: abortController.signal,
+          onProcess: (process) => {
+            runningJob.proc = process;
+            if (!process && runningJob.forceKillTimer) {
+              clearTimeout(runningJob.forceKillTimer);
+              runningJob.forceKillTimer = null;
+            }
+          },
+          onCheckpoint: (nextCheckpoint) => {
+            checkpoint = nextCheckpoint;
+            this.hlsCheckpoints.set(id, nextCheckpoint);
+            this.db?.saveHlsDownload(id, nextCheckpoint);
+            job.outputFile = nextCheckpoint.outputPath;
+            this.db?.upsert(job);
+          },
+          onProgress: (progress) => {
+            job.progress = {
+              ...progress,
+              totalBytesEstimate: null,
+            };
+            this.emitProgress(id);
+          },
+        });
+        job.outputFile = result.outputPath;
+        job.progress = {
+          downloadedBytes: result.downloadedBytes,
+          totalBytes: result.totalBytes,
+          totalBytesEstimate: null,
+          speedBps: null,
+          etaSeconds: 0,
+          percent: 100,
+        };
+        this.emitProgress(id);
+        state = "completed";
+        break;
+      } catch (error) {
+        if (runningJob.cancelRequested) {
+          state = "cancelled";
+          break;
+        }
+        if (runningJob.pauseRequested) {
+          state = "paused";
+          break;
+        }
+        if (isHlsFallbackError(error)) {
+          fallbackReason = error.message;
+          break;
+        }
+        errorMessage =
+          error instanceof Error
+            ? error.message
+            : "The HLS download stopped unexpectedly.";
+        if (attempt >= retryLimit || !isRetryableDirectDownloadError(error)) {
+          state = "failed";
+          break;
+        }
+        const delay = retryDelayMs(attempt + 1);
+        this.appendLog(
+          id,
+          `[fetchlane] Temporary HLS network issue; retrying in ${Math.round(delay / 1000)}s (attempt ${attempt + 2}/${retryLimit + 1})`,
+        );
+        if (!(await this.waitForRetryDelay(runningJob, delay))) {
+          state = runningJob.pauseRequested ? "paused" : "cancelled";
+          break;
+        }
+      } finally {
+        runningJob.abortController = null;
+        runningJob.proc = null;
+      }
+    }
+
+    if (fallbackReason) {
+      await this.clearHlsCheckpoint(id, checkpoint);
+      job.outputFile = null;
+      this.db?.upsert(job);
+      if (runningJob.cancelRequested || runningJob.pauseRequested) {
+        this.running.delete(id);
+        this.setJobState(
+          id,
+          runningJob.pauseRequested ? "paused" : "cancelled",
+          null,
+        );
+        return;
+      }
+      let binPath: string;
+      try {
+        binPath = (await this.ytdlp.ensure()).path;
+      } catch (error) {
+        this.running.delete(id);
+        this.setJobState(id, "failed", `yt-dlp not available: ${error}`);
+        return;
+      }
+      if (runningJob.cancelRequested || runningJob.pauseRequested) {
+        this.running.delete(id);
+        this.setJobState(
+          id,
+          runningJob.pauseRequested ? "paused" : "cancelled",
+          null,
+        );
+        return;
+      }
+      this.appendLog(
+        id,
+        `[fetchlane] ${fallbackReason} Fetchlane is using yt-dlp instead.`,
+      );
+      job.spec = {
+        ...job.spec,
+        downloadEngine: "ytdlp",
+        requestContext: undefined,
+      };
+      this.db?.upsert(job);
+      this.emitState(id, job.state, job.error);
+      const outcome = await this.runWithRetries(id, {
+        engine: "ytdlp",
+        binPath,
+        runningJob,
+        network,
+        retryLimit,
+      });
+      this.finalizeJobRun(id, outcome);
+      return;
+    }
+
+    this.running.delete(id);
+    if (state !== "paused") await this.clearHlsCheckpoint(id, checkpoint);
+    this.setJobState(id, state, state === "failed" ? errorMessage : null);
   }
 
   private async runWithRetries(
     id: string,
-    { binPath, runningJob, network, retryLimit }: JobRunPreparation,
+    { binPath, runningJob, network, retryLimit }: YtdlpJobRunPreparation,
   ): Promise<JobRunOutcome> {
     let state: JobState = "failed";
     let error: string | null = "yt-dlp exited with non-zero status";
@@ -519,7 +849,8 @@ export class Manager {
     return result;
   }
 
-  private stopProcess(rj: RunningJob, signal: TerminationSignal): void {
+  private stopRunningJob(rj: RunningJob, signal: TerminationSignal): void {
+    rj.abortController?.abort();
     const proc = rj.proc;
     if (!proc) return;
     terminateProcessTree(proc, signal);
@@ -528,6 +859,43 @@ export class Manager {
       rj.forceKillTimer = null;
       if (rj.proc) terminateProcessTree(rj.proc, "SIGKILL");
     }, FORCE_KILL_GRACE_MS);
+  }
+
+  private async discardDirectCheckpoint(id: string): Promise<void> {
+    const checkpoint =
+      this.directCheckpoints.get(id) ?? this.db?.loadDirectDownload(id) ?? null;
+    this.directCheckpoints.delete(id);
+    this.db?.deleteDirectDownload(id);
+    try {
+      await discardDirectDownload(checkpoint);
+    } catch (error) {
+      this.appendLog(
+        id,
+        `[fetchlane] Could not remove partial download: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  private async discardHlsCheckpoint(id: string): Promise<void> {
+    const checkpoint =
+      this.hlsCheckpoints.get(id) ?? this.db?.loadHlsDownload(id) ?? null;
+    await this.clearHlsCheckpoint(id, checkpoint);
+  }
+
+  private async clearHlsCheckpoint(
+    id: string,
+    checkpoint: HlsDownloadCheckpoint | null,
+  ): Promise<void> {
+    this.hlsCheckpoints.delete(id);
+    this.db?.deleteHlsDownload(id);
+    try {
+      await discardHlsDownload(checkpoint);
+    } catch (error) {
+      this.appendLog(
+        id,
+        `[fetchlane] Could not remove HLS working files: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private waitForRetryDelay(rj: RunningJob, delayMs: number): Promise<boolean> {
@@ -695,6 +1063,8 @@ export class Manager {
       outputFile: job?.outputFile ?? null,
       queuePosition: job?.queuePosition ?? null,
       finishedAt: job?.finishedAt ?? null,
+      downloadEngine: job?.spec.downloadEngine,
+      requestContext: job?.spec.requestContext ?? null,
     });
   }
 }
