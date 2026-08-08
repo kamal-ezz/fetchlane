@@ -6,7 +6,6 @@ const settings = {
   outputDir: "/tmp/downloads",
   recentOutputDirs: ["/tmp/downloads"],
   maxConcurrent: 4,
-  cookiesFromBrowser: null,
   rateLimit: "",
   retries: 10,
   concurrentFragments: 1,

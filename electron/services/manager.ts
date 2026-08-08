@@ -179,10 +179,6 @@ export class Manager {
     this.network = sanitizeNetworkOptions(opts, this.network);
   }
 
-  setCookiesFromBrowser(browser: string | null): void {
-    this.ytdlp.setCookiesFromBrowser(browser);
-  }
-
   setMaxConcurrent(n: number): void {
     if (!Number.isFinite(n) || n < 1) return;
     this.maxConcurrent = Math.floor(n);
@@ -811,11 +807,15 @@ export class Manager {
     this.setJobState(id, outcome.state, error);
   }
 
-  private buildArgs(
+  private async buildArgs(
     spec: JobSpec,
     network: NetworkOptions = this.networkForSpec(spec),
-  ): string[] {
-    return buildDownloadArgs(spec, network, this.ytdlp.cookiesArgs());
+  ): Promise<string[]> {
+    return buildDownloadArgs(
+      spec,
+      network,
+      await this.ytdlp.cookiesArgsForUrl(spec.url),
+    );
   }
 
   private async runAttempt(
@@ -835,7 +835,7 @@ export class Manager {
     rj.tracker = newStreamTracker();
     const result = await runYtdlpAttempt({
       binPath,
-      args: this.buildArgs(job.spec, network),
+      args: await this.buildArgs(job.spec, network),
       onSpawn: (proc) => {
         rj.proc = proc;
       },

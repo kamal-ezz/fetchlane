@@ -21,6 +21,13 @@ export interface ResolvedMediaSource {
   kind: "direct" | "hls" | "dash";
   formatId?: string;
   requestContext?: string;
+  filesize?: number;
+  resolution?: string;
+  vcodec?: string;
+  acodec?: string;
+  fps?: number;
+  tbr?: number;
+  abr?: number;
 }
 
 export interface ExtractionResult {

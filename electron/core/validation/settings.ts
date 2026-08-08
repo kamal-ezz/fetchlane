@@ -1,5 +1,4 @@
 import {
-  asBrowser,
   asPath,
   asPositiveInt,
   asRecord,
@@ -14,7 +13,6 @@ const SETTINGS_KEYS = new Set([
   "outputDir",
   "recentOutputDirs",
   "maxConcurrent",
-  "cookiesFromBrowser",
   "rateLimit",
   "retries",
   "concurrentFragments",
@@ -60,7 +58,6 @@ export function validateSettings(value: unknown): ValidatedSettings {
       "settings.maxConcurrent",
       16,
     ),
-    cookiesFromBrowser: asBrowser(record.cookiesFromBrowser),
     ...network,
     desktopNotifications: record.desktopNotifications,
     historyRetentionDays: record.historyRetentionDays,

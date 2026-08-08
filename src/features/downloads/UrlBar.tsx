@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import type { ExtractionResult } from "@/lib/types";
 import { downloadDraft, setDraftUrl } from "@/stores/download-draft";
 import { useStore } from "@/stores/store";
+import { Globe2 } from "lucide-react";
 export interface UrlBarProps {
   onProbe: (r: ExtractionResult) => void;
   onBatchImport?: () => void;
@@ -15,15 +16,21 @@ export interface UrlBarProps {
 export function UrlBar({ onProbe, onBatchImport }: UrlBarProps) {
   const { url } = useStore(downloadDraft);
   const [loading, setLoading] = useState(false);
+  const [openingBrowser, setOpeningBrowser] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const probe = useCallback(async () => {
+  const validatedUrl = useCallback((): string | null => {
     const nextUrl = downloadDraft.getSnapshot().url.trim();
-    if (!nextUrl) return;
+    if (!nextUrl) return null;
     const validation = httpUrlSchema.safeParse(nextUrl);
     if (!validation.success) {
       setError(validation.error.issues[0]?.message ?? "Enter a valid URL.");
-      return;
+      return null;
     }
+    return nextUrl;
+  }, []);
+  const probe = useCallback(async () => {
+    const nextUrl = validatedUrl();
+    if (!nextUrl) return;
     setLoading(true);
     setError(null);
     try {
@@ -34,7 +41,20 @@ export function UrlBar({ onProbe, onBatchImport }: UrlBarProps) {
     } finally {
       setLoading(false);
     }
-  }, [onProbe]);
+  }, [onProbe, validatedUrl]);
+  const openBrowser = useCallback(async () => {
+    const nextUrl = validatedUrl();
+    if (!nextUrl) return;
+    setOpeningBrowser(true);
+    setError(null);
+    try {
+      await api.openBuiltinBrowser(nextUrl);
+    } catch (browserError) {
+      setError(String(browserError));
+    } finally {
+      setOpeningBrowser(false);
+    }
+  }, [validatedUrl]);
   return (
     <div>
       <div className="flex items-stretch gap-2 max-sm:flex-wrap">
@@ -54,7 +74,7 @@ export function UrlBar({ onProbe, onBatchImport }: UrlBarProps) {
             onKeyDown={(event) => {
               if (event.key === "Enter") void probe();
             }}
-            disabled={loading}
+            disabled={loading || openingBrowser}
           />
         </div>
         {onBatchImport && (
@@ -64,16 +84,27 @@ export function UrlBar({ onProbe, onBatchImport }: UrlBarProps) {
             size="cta"
             className="max-sm:flex-1"
             onClick={onBatchImport}
-            disabled={loading}
+            disabled={loading || openingBrowser}
           >
             Batch import
           </Button>
         )}
         <Button
+          type="button"
+          variant="outline"
+          size="cta"
+          className="max-sm:flex-1"
+          onClick={() => void openBrowser()}
+          disabled={loading || openingBrowser || !url.trim()}
+        >
+          <Globe2 aria-hidden="true" className="size-4" />
+          {openingBrowser ? "Opening…" : "Browser"}
+        </Button>
+        <Button
           size="cta"
           className="max-sm:flex-1"
           onClick={() => void probe()}
-          disabled={loading || !url.trim()}
+          disabled={loading || openingBrowser || !url.trim()}
         >
           {loading ? "Probing…" : "Probe"}
         </Button>

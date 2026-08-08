@@ -1,6 +1,6 @@
-import { BrowserWindow, session } from "electron";
+import { BrowserWindow } from "electron";
 import { isHttpOrHttpsUrl } from "../../core/security";
-import { assertSafeProbeUrl, parseProbeUrl } from "../../core/url-security";
+import { parseProbeUrl } from "../../core/url-security";
 import {
   pickRequestContextHeaders,
   sealRequestContext,
@@ -15,11 +15,25 @@ import {
   buildFallbackResult,
   classifyGenericFailure,
   discoverSources,
+  mediaResponseSize,
   sourceFromUrl,
 } from "./generic";
+import {
+  enrichDirectSourceSizes,
+  enrichRenderedSources,
+  parseRenderedMedia,
+  renderedDuration,
+  type RenderedMediaMetadata,
+} from "../rendered-media";
+import { probeDirectDownloadSource } from "../../services/direct-download-http";
+import { openRequestContext } from "../../services/request-context";
+import { detectDocumentRestriction } from "../classify";
+import { getBuiltinBrowserSession } from "../../services/builtin-browser-session";
 
 const PROBE_TIMEOUT_MS = 9000;
 const SETTLE_DELAY_MS = 1200;
+const BLOCK_SETTLE_DELAY_MS = 2000;
+const MAX_BLOCK_SETTLES = 2;
 const MAX_RUNTIME_HTML_CHARS = 5 * 1024 * 1024;
 const MAX_TRACKED_REQUESTS = 512;
 
@@ -27,6 +41,7 @@ type RenderedPage = {
   html: string;
   url: string;
   title: string | null;
+  media: RenderedMediaMetadata[];
 };
 
 type SourceCollector = {
@@ -34,6 +49,7 @@ type SourceCollector = {
     url: string,
     contentType?: string,
     requestHeaders?: Readonly<Record<string, string>>,
+    filesize?: number | null,
   ): void;
   merge(sources: readonly ResolvedMediaSource[]): void;
   values(): ResolvedMediaSource[];
@@ -54,30 +70,65 @@ export class BrowserProbeBackend implements ExtractionBackendModule {
       throw new Error("Browser probing only supports HTTP and HTTPS URLs.");
     }
 
-    const isolatedSession = createIsolatedSession();
+    const isolatedSession = getBuiltinBrowserSession();
     const sources = createSourceCollector();
-    const disposeSessionGuards = guardSession(isolatedSession, sources);
     let win: BrowserWindow | null = null;
+    let disposeSessionGuards = () => {};
     let disposeWindowGuards = () => {};
 
     try {
       win = createProbeWindow(isolatedSession);
+      disposeSessionGuards = guardSession(
+        isolatedSession,
+        sources,
+        win.webContents.id,
+      );
       disposeWindowGuards = guardWebContents(win.webContents);
-      const page = await renderPage(win, url);
+      await loadWithTimeout(win, url);
+      await delay(SETTLE_DELAY_MS);
+      let page = await readRenderedPage(win, url);
+      for (let settle = 0; settle < MAX_BLOCK_SETTLES; settle++) {
+        sources.merge(discoverSources(page.html, page.url));
+        if (sources.values().length || !isBlockedPage(page.html)) break;
+        await delay(BLOCK_SETTLE_DELAY_MS);
+        page = await readRenderedPage(win, url);
+      }
       sources.merge(discoverSources(page.html, page.url));
-      return browserFallbackResult(url, page, sources.values());
+      const renderedSources = enrichRenderedSources(
+        sources.values(),
+        page.media,
+      );
+      const enrichedSources = await enrichDirectSourceSizes(
+        renderedSources,
+        probeSourceSize,
+      );
+      return browserFallbackResult(url, page, enrichedSources);
     } finally {
       disposeWindowGuards();
       if (win && !win.isDestroyed()) win.destroy();
       disposeSessionGuards();
-      await clearProbeSession(isolatedSession);
     }
   }
 }
 
-function createIsolatedSession(): Electron.Session {
-  const partition = `fetchlane-probe:${process.pid}:${Date.now()}:${Math.random().toString(16).slice(2)}`;
-  return session.fromPartition(partition, { cache: false });
+async function probeSourceSize(
+  source: ResolvedMediaSource,
+): Promise<number | null> {
+  try {
+    const requestContext = openRequestContext(
+      source.requestContext,
+      source.url,
+    );
+    const result = await probeDirectDownloadSource(
+      source.url,
+      AbortSignal.timeout(6_000),
+      requestContext,
+      undefined,
+    );
+    return result.totalBytes;
+  } catch {
+    return null;
+  }
 }
 
 function createSourceCollector(): SourceCollector {
@@ -88,18 +139,29 @@ function createSourceCollector(): SourceCollector {
     url: string,
     contentType = "",
     requestHeaders: Readonly<Record<string, string>> = {},
+    filesize: number | null = null,
   ) => {
     const source = sourceFromUrl(url, contentType, `browser-${nextFormatId}`);
     if (!source) return;
     const requestContext = sealRequestContext(source.url, requestHeaders);
     const existing = sources.get(source.url);
     if (existing) {
-      if (requestContext && !existing.requestContext) {
-        sources.set(source.url, { ...existing, requestContext });
+      const nextRequestContext = existing.requestContext ?? requestContext;
+      const nextFilesize = existing.filesize ?? filesize ?? undefined;
+      if (
+        nextRequestContext !== existing.requestContext ||
+        nextFilesize !== existing.filesize
+      ) {
+        sources.set(source.url, {
+          ...existing,
+          requestContext: nextRequestContext ?? undefined,
+          filesize: nextFilesize,
+        });
       }
       return;
     }
     if (requestContext) source.requestContext = requestContext;
+    if (filesize !== null) source.filesize = filesize;
     sources.set(source.url, source);
     nextFormatId++;
   };
@@ -122,43 +184,17 @@ function createSourceCollector(): SourceCollector {
 function guardSession(
   isolatedSession: Electron.Session,
   sources: SourceCollector,
+  webContentsId: number,
 ): () => void {
-  const checkedHosts = new Map<string, Promise<string>>();
   const requestHeaders = new Map<number, Record<string, string>>();
-  const onBeforeRequest = (
-    details: Electron.OnBeforeRequestListenerDetails,
-    callback: (response: Electron.CallbackResponse) => void,
-  ) => {
-    const isNavigation =
-      details.resourceType === "mainFrame" ||
-      details.resourceType === "subFrame";
-    if (!isHttpOrHttpsUrl(details.url)) {
-      callback({ cancel: isNavigation });
-      return;
-    }
-
-    let parsed: URL;
-    try {
-      parsed = parseProbeUrl(details.url);
-    } catch {
-      callback({ cancel: true });
-      return;
-    }
-    const hostname = parsed.hostname;
-    let check = checkedHosts.get(hostname);
-    if (!check) {
-      check = assertSafeProbeUrl(details.url);
-      checkedHosts.set(hostname, check);
-    }
-    void check.then(
-      () => callback({ cancel: false }),
-      () => callback({ cancel: true }),
-    );
-  };
   const onBeforeSendHeaders = (
     details: Electron.OnBeforeSendHeadersListenerDetails,
     callback: (response: Electron.BeforeSendResponse) => void,
   ) => {
+    if (details.webContentsId !== webContentsId) {
+      callback({ cancel: false, requestHeaders: details.requestHeaders });
+      return;
+    }
     requestHeaders.set(
       details.id,
       pickRequestContextHeaders(details.requestHeaders),
@@ -173,6 +209,10 @@ function guardSession(
     details: Electron.OnHeadersReceivedListenerDetails,
     callback: (response: Electron.HeadersReceivedResponse) => void,
   ) => {
+    if (details.webContentsId !== webContentsId) {
+      callback({ cancel: false, responseHeaders: details.responseHeaders });
+      return;
+    }
     const contentType =
       details.responseHeaders?.["content-type"]?.[0] ??
       details.responseHeaders?.["Content-Type"]?.[0] ??
@@ -181,31 +221,32 @@ function guardSession(
       details.url,
       contentType.toLowerCase(),
       requestHeaders.get(details.id),
+      mediaResponseSize(
+        responseHeader(details.responseHeaders, "content-range"),
+        responseHeader(details.responseHeaders, "content-length"),
+      ),
     );
     requestHeaders.delete(details.id);
     callback({ cancel: false, responseHeaders: details.responseHeaders });
   };
-  const onWillDownload = (event: Electron.Event) => event.preventDefault();
-
-  isolatedSession.setPermissionCheckHandler(() => false);
-  isolatedSession.setPermissionRequestHandler(
-    (_contents, _permission, callback) => callback(false),
-  );
-  isolatedSession.setDevicePermissionHandler(() => false);
-  isolatedSession.webRequest.onBeforeRequest(onBeforeRequest);
   isolatedSession.webRequest.onBeforeSendHeaders(onBeforeSendHeaders);
   isolatedSession.webRequest.onHeadersReceived(onHeaders);
-  isolatedSession.on("will-download", onWillDownload);
 
   return () => {
-    isolatedSession.webRequest.onBeforeRequest(null);
     isolatedSession.webRequest.onBeforeSendHeaders(null);
     isolatedSession.webRequest.onHeadersReceived(null);
-    isolatedSession.removeListener("will-download", onWillDownload);
-    isolatedSession.setPermissionCheckHandler(null);
-    isolatedSession.setPermissionRequestHandler(null);
-    isolatedSession.setDevicePermissionHandler(null);
   };
+}
+
+function responseHeader(
+  headers: Record<string, string[]> | undefined,
+  name: string,
+): string | undefined {
+  if (!headers) return undefined;
+  const match = Object.entries(headers).find(
+    ([headerName]) => headerName.toLowerCase() === name,
+  );
+  return match?.[1]?.[0];
 }
 
 function createProbeWindow(isolatedSession: Electron.Session): BrowserWindow {
@@ -257,27 +298,51 @@ function guardWebContents(contents: Electron.WebContents): () => void {
   };
 }
 
-async function renderPage(
+async function readRenderedPage(
   win: BrowserWindow,
   requestedUrl: string,
 ): Promise<RenderedPage> {
-  await loadWithTimeout(win, requestedUrl);
-  await delay(SETTLE_DELAY_MS);
   const contents = win.webContents;
-  const evaluatedHtml = await withTimeout(
+  const evaluatedPage: unknown = await withTimeout(
     contents.executeJavaScript(
-      `(document.documentElement?.outerHTML ?? '').slice(0, ${MAX_RUNTIME_HTML_CHARS})`,
+      `JSON.stringify({html:(document.documentElement?.outerHTML??'').slice(0,${MAX_RUNTIME_HTML_CHARS}),media:[...document.querySelectorAll('video,audio')].map(element=>({kind:element.tagName.toLowerCase(),urls:[element.currentSrc,element.src,...[...element.querySelectorAll('source')].map(source=>source.src)].filter(Boolean),width:element.videoWidth??null,height:element.videoHeight??null,duration:Number.isFinite(element.duration)?element.duration:null,mediaType:[...element.querySelectorAll('source')].map(source=>source.type).find(Boolean)??null}))})`,
       true,
     ),
     PROBE_TIMEOUT_MS,
     "Browser probe timed out while reading the rendered page.",
   );
+  const evaluated = parseRenderedPayload(evaluatedPage);
 
   return {
-    html: typeof evaluatedHtml === "string" ? evaluatedHtml : "",
+    html: evaluated.html,
     url: contents.getURL() || requestedUrl,
     title: contents.getTitle().trim() || null,
+    media: evaluated.media,
   };
+}
+
+function isBlockedPage(html: string): boolean {
+  return detectDocumentRestriction(html.toLowerCase()) === "blocked";
+}
+
+function parseRenderedPayload(value: unknown): {
+  html: string;
+  media: RenderedMediaMetadata[];
+} {
+  if (typeof value !== "string") return { html: "", media: [] };
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { html: "", media: [] };
+    }
+    const record = parsed as Record<string, unknown>;
+    return {
+      html: typeof record.html === "string" ? record.html : "",
+      media: parseRenderedMedia(record.media),
+    };
+  } catch {
+    return { html: "", media: [] };
+  }
 }
 
 function browserFallbackResult(
@@ -290,6 +355,7 @@ function browserFallbackResult(
   const result = buildFallbackResult(requestedUrl, page.url, sources[0], {
     title: page.title,
     thumbnail: null,
+    duration: renderedDuration(page.media),
     extraSources: sources.slice(1),
   });
   return {
@@ -308,19 +374,9 @@ function browserFallbackResult(
   };
 }
 
-async function clearProbeSession(
-  isolatedSession: Electron.Session,
-): Promise<void> {
-  await Promise.allSettled([
-    isolatedSession.clearStorageData(),
-    isolatedSession.clearCache(),
-    isolatedSession.closeAllConnections(),
-  ]);
-}
-
 async function loadWithTimeout(win: BrowserWindow, url: string): Promise<void> {
   await withTimeout(
-    win.loadURL(url, { userAgent: "Fetchlane/1.0 (+browser-probe)" }),
+    win.loadURL(url),
     PROBE_TIMEOUT_MS,
     "Browser probe timed out while loading the page.",
   );

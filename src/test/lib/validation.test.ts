@@ -56,12 +56,11 @@ describe("jobFormSchema", () => {
 });
 
 describe("settingsSchema", () => {
-  it("accepts only supported browser cookies and proxy protocols", () => {
+  it("accepts supported proxy protocols", () => {
     const result = settingsSchema.safeParse({
       outputDir: "/tmp/downloads",
       recentOutputDirs: ["/tmp/downloads"],
       maxConcurrent: 4,
-      cookiesFromBrowser: "firefox",
       rateLimit: "5M",
       retries: 10,
       concurrentFragments: 1,

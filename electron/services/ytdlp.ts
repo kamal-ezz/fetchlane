@@ -3,6 +3,10 @@ import {
   spawnAndCapture,
   type ProcessSpawner,
 } from "../core/process-utils";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { createHash } from "node:crypto";
 
 export interface YtdlpInfo {
   path: string;
@@ -43,26 +47,45 @@ export interface ProbeResult {
   originalUrl: string;
 }
 
+export interface ResolvedProbeFormat {
+  formatId: string;
+  url: string;
+  kind: "direct" | "hls";
+  httpHeaders: Record<string, string>;
+}
+
+export interface MediaProbeResult {
+  probe: ProbeResult;
+  resolvedFormats: ResolvedProbeFormat[];
+}
+
 const PROBE_TIMEOUT_MS = 60_000;
 const VERSION_TIMEOUT_MS = 10_000;
 const MAX_PROBE_OUTPUT_BYTES = 32 * 1024 * 1024;
 const MAX_VERSION_OUTPUT_BYTES = 64 * 1024;
 
+export interface YtdlpCookie {
+  name: string;
+  value: string;
+  domain?: string;
+  hostOnly?: boolean;
+  path?: string;
+  secure?: boolean;
+  expirationDate?: number;
+}
+
+export type YtdlpCookieProvider = (
+  url: string,
+) => Promise<readonly YtdlpCookie[]>;
+
 export class YtdlpBin {
-  private cookiesFromBrowser: string | null = null;
+  private cookieDirectory: string | null = null;
   private resolved: Promise<YtdlpInfo> | null = null;
 
-  constructor(private readonly spawn?: ProcessSpawner) {}
-
-  setCookiesFromBrowser(browser: string | null): void {
-    this.cookiesFromBrowser = browser;
-  }
-
-  cookiesArgs(): string[] {
-    return this.cookiesFromBrowser
-      ? ["--cookies-from-browser", this.cookiesFromBrowser]
-      : [];
-  }
+  constructor(
+    private readonly spawn?: ProcessSpawner,
+    private readonly cookieProvider?: YtdlpCookieProvider,
+  ) {}
 
   ensure(): Promise<YtdlpInfo> {
     if (!this.resolved) {
@@ -75,6 +98,10 @@ export class YtdlpBin {
   }
 
   async probeUrl(url: string): Promise<ProbeResult> {
+    return (await this.probeMedia(url)).probe;
+  }
+
+  async probeMedia(url: string): Promise<MediaProbeResult> {
     const info = await this.ensure();
     const stdout = await runCapture(
       info.path,
@@ -84,7 +111,7 @@ export class YtdlpBin {
         "--flat-playlist",
         "--no-warnings",
         "--no-playlist-reverse",
-        ...this.cookiesArgs(),
+        ...(await this.cookiesArgsForUrl(url)),
         url,
       ],
       {
@@ -93,8 +120,72 @@ export class YtdlpBin {
         spawn: this.spawn,
       },
     );
-    return parseProbe(JSON.parse(stdout) as Record<string, unknown>, url);
+    return parseMediaProbe(JSON.parse(stdout) as Record<string, unknown>, url);
   }
+
+  async cookiesArgsForUrl(url: string): Promise<string[]> {
+    if (!this.cookieProvider) return [];
+    const cookies = await this.cookieProvider(url);
+    if (!cookies.length) return [];
+    const cookieJar = this.cookieJarPath(url);
+    fs.writeFileSync(
+      cookieJar,
+      serializeCookies(cookies, new URL(url).hostname),
+      {
+        encoding: "utf8",
+        mode: 0o600,
+      },
+    );
+    return ["--cookies", cookieJar];
+  }
+
+  dispose(): void {
+    if (!this.cookieDirectory) return;
+    fs.rmSync(this.cookieDirectory, { recursive: true, force: true });
+    this.cookieDirectory = null;
+  }
+
+  private cookieJarPath(url: string): string {
+    if (!this.cookieDirectory) {
+      this.cookieDirectory = fs.mkdtempSync(
+        path.join(os.tmpdir(), "fetchlane-cookies-"),
+      );
+      fs.chmodSync(this.cookieDirectory, 0o700);
+    }
+    const origin = new URL(url).origin;
+    const name = createHash("sha256").update(origin).digest("hex");
+    return path.join(this.cookieDirectory, `${name}.txt`);
+  }
+}
+
+export function serializeCookies(
+  cookies: readonly YtdlpCookie[],
+  fallbackDomain: string,
+): string {
+  const lines = ["# Netscape HTTP Cookie File"];
+  for (const cookie of cookies) {
+    if (
+      !cookie.name ||
+      /[\t\r\n\0]/.test(cookie.name) ||
+      /[\t\r\n\0]/.test(cookie.value) ||
+      /[\t\r\n\0]/.test(cookie.domain ?? fallbackDomain) ||
+      /[\t\r\n\0]/.test(cookie.path ?? "/")
+    ) {
+      continue;
+    }
+    lines.push(
+      [
+        cookie.domain ?? fallbackDomain,
+        (cookie.hostOnly ?? !cookie.domain) ? "FALSE" : "TRUE",
+        cookie.path || "/",
+        cookie.secure ? "TRUE" : "FALSE",
+        cookie.expirationDate ? Math.floor(cookie.expirationDate) : 0,
+        cookie.name,
+        cookie.value,
+      ].join("\t"),
+    );
+  }
+  return `${lines.join("\n")}\n`;
 }
 
 function optionalString(value: unknown): string | null {
@@ -174,6 +265,84 @@ export function parseProbe(
     entries,
     originalUrl,
   };
+}
+
+export function parseMediaProbe(
+  value: Record<string, unknown>,
+  originalUrl: string,
+): MediaProbeResult {
+  return {
+    probe: parseProbe(value, originalUrl),
+    resolvedFormats: parseResolvedFormats(value),
+  };
+}
+
+function parseResolvedFormats(
+  value: Record<string, unknown>,
+): ResolvedProbeFormat[] {
+  if (value._type === "playlist") return [];
+  const rawFormats = Array.isArray(value.formats)
+    ? value.formats
+    : typeof value.url === "string"
+      ? [{ format_id: value.format_id ?? "0", ...value }]
+      : [];
+  const pageHeaders = stringHeaders(value.http_headers);
+  const formats: ResolvedProbeFormat[] = [];
+
+  for (const raw of rawFormats) {
+    if (!raw || typeof raw !== "object") continue;
+    const format = raw as Record<string, unknown>;
+    const formatId =
+      optionalString(format.format_id) ??
+      optionalNumber(format.format_id)?.toString() ??
+      null;
+    const url = optionalString(format.url);
+    if (!formatId || !url || !isTransferableFormat(format)) continue;
+    const kind = resolvedFormatKind(format, url);
+    if (!kind) continue;
+    formats.push({
+      formatId,
+      url,
+      kind,
+      httpHeaders: { ...pageHeaders, ...stringHeaders(format.http_headers) },
+    });
+  }
+  return formats;
+}
+
+function resolvedFormatKind(
+  format: Record<string, unknown>,
+  rawUrl: string,
+): ResolvedProbeFormat["kind"] | null {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  const protocol = optionalString(format.protocol)?.toLowerCase() ?? "";
+  if (protocol.includes("m3u8") || /\.m3u8$/i.test(url.pathname)) {
+    return "hls";
+  }
+  return ["http", "https", "http_dash_segments"].includes(protocol)
+    ? "direct"
+    : null;
+}
+
+function isTransferableFormat(format: Record<string, unknown>): boolean {
+  const videoCodec = optionalString(format.vcodec);
+  const audioCodec = optionalString(format.acodec);
+  return !videoCodec || videoCodec === "none" || audioCodec !== "none";
+}
+
+function stringHeaders(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const headers: Record<string, string> = {};
+  for (const [name, headerValue] of Object.entries(value)) {
+    if (typeof headerValue === "string") headers[name] = headerValue;
+  }
+  return headers;
 }
 
 async function resolveBinary(spawn?: ProcessSpawner): Promise<YtdlpInfo> {

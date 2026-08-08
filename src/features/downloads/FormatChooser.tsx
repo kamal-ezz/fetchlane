@@ -238,6 +238,7 @@ function FormatOption({
         )}
       </span>
       <span className="text-right text-compact tabular-nums whitespace-nowrap text-muted max-sm:[grid-area:size]">
+        {format.filesize === null && format.filesizeApprox !== null ? "~" : ""}
         {formatBytes(bestSize(format))}
       </span>
     </Label>

@@ -45,7 +45,6 @@ export {
 } from "../../electron/core/preset.types";
 
 export type {
-  CookieBrowser,
   HistoryRetentionDays,
   SponsorBlockAction,
   SponsorBlockCategory,
@@ -53,11 +52,9 @@ export type {
 } from "../../electron/core/preferences.types";
 
 export {
-  COOKIE_BROWSERS,
   HISTORY_RETENTION_DAYS,
   SPONSORBLOCK_ACTIONS,
   SPONSORBLOCK_CATEGORIES,
-  isCookieBrowser,
   isHistoryRetentionDays,
 } from "../../electron/core/preferences.types";
 

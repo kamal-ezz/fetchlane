@@ -12,7 +12,6 @@ export const settings = createStore<Settings>({
   outputDir: "",
   recentOutputDirs: [],
   maxConcurrent: 2,
-  cookiesFromBrowser: null,
   rateLimit: "",
   retries: 10,
   concurrentFragments: 1,
@@ -80,7 +79,6 @@ export async function initSettings(): Promise<void> {
       outputDir,
     ),
     maxConcurrent: stored?.maxConcurrent ?? 2,
-    cookiesFromBrowser: stored?.cookiesFromBrowser ?? null,
     rateLimit: stored?.rateLimit ?? "",
     retries: stored?.retries ?? 10,
     concurrentFragments: stored?.concurrentFragments ?? 1,
@@ -98,8 +96,6 @@ export async function initSettings(): Promise<void> {
   });
 
   await initPresets();
-  const browser = settings.getSnapshot().cookiesFromBrowser;
-  if (browser !== null) await api.ytdlpSetCookiesBrowser(browser);
 }
 
 async function loadSettings(): Promise<Settings | null> {
@@ -141,7 +137,6 @@ function normalizedSettings(incoming: Settings): Settings {
 }
 
 async function applySettings(next: Settings): Promise<void> {
-  await api.ytdlpSetCookiesBrowser(next.cookiesFromBrowser);
   await api.setMaxConcurrent(next.maxConcurrent);
   await api.setDesktopNotifications(next.desktopNotifications);
   await applyHistoryRetention(next.historyRetentionDays);

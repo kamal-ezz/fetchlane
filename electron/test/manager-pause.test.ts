@@ -40,9 +40,8 @@ const baseSpec = {
 
 function testYtdlp() {
   return {
-    cookiesArgs: () => [],
+    cookiesArgsForUrl: async () => [],
     ensure: async () => ({ path: "yt-dlp", version: "test" }),
-    setCookiesFromBrowser: () => {},
   } as never;
 }
 

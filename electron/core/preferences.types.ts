@@ -24,23 +24,10 @@ export interface SponsorBlockConfig {
   categories: SponsorBlockCategory[];
 }
 
-export const COOKIE_BROWSERS = [
-  "firefox",
-  "chrome",
-  "chromium",
-  "brave",
-  "edge",
-  "opera",
-  "vivaldi",
-] as const;
-
-export type CookieBrowser = (typeof COOKIE_BROWSERS)[number];
-
 export interface Preferences {
   outputDir: string;
   recentOutputDirs: string[];
   maxConcurrent: number;
-  cookiesFromBrowser: CookieBrowser | null;
   rateLimit: string;
   retries: number;
   concurrentFragments: number;
@@ -54,8 +41,4 @@ export function isHistoryRetentionDays(
   value: unknown,
 ): value is HistoryRetentionDays {
   return (HISTORY_RETENTION_DAYS as readonly unknown[]).includes(value);
-}
-
-export function isCookieBrowser(value: unknown): value is CookieBrowser {
-  return (COOKIE_BROWSERS as readonly unknown[]).includes(value);
 }
