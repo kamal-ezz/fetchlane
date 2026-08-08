@@ -20,7 +20,6 @@
 - do not run bun dev unless necessary
 - run linting, formating and typecheck after each feature/fix/refactor
 - do not run tests unless its asked
-- do not add comments unless asked
 - commit messages should one-liners, no description, no self-attribution and use convential message format in this codebase
 - always work on a new branch and leave main branch alone
 - after a bug fix, a useful written test is necessary
