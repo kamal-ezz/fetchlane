@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isVisibleOnAnyWorkArea } from "../../app/main-window";
+import { isVisibleOnAnyWorkArea } from "../../core/window-bounds";
 
 const primary = { x: 0, y: 0, width: 1920, height: 1080 };
 const secondary = { x: 1920, y: 0, width: 1920, height: 1080 };

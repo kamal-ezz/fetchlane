@@ -1,6 +1,7 @@
 import { invoke } from "./ipc";
 
 export const settingsBridge = {
+  clearBuiltinBrowserData: () => invoke("clear-builtin-browser-data"),
   getDownloadsDir: () => invoke("get-downloads-dir"),
   showOpenDialog: (options: unknown) => invoke("show-open-dialog", options),
   openPath: (path: string) => invoke("open-path", path),

@@ -4,7 +4,12 @@ import {
   duplicateCount,
   requestDuplicateConfirmation,
 } from "@/lib/duplicate-download";
-import type { Job, JobSpec, StorageCheck } from "@/lib/types";
+import {
+  supportsNativeDirectNetwork,
+  type Job,
+  type JobSpec,
+  type StorageCheck,
+} from "@/lib/types";
 import { jobSpecSchema } from "@/lib/validation";
 import { addQueuedJob, jobs } from "@/stores/jobs";
 import { settings } from "@/stores/settings";
@@ -70,6 +75,16 @@ export async function enqueueJob(
     },
     collection: spec.collection ?? null,
   };
+  const network = resolvedSpec.networkOptions;
+  if (
+    resolvedSpec.downloadEngine !== undefined &&
+    resolvedSpec.downloadEngine !== "ytdlp" &&
+    network &&
+    !supportsNativeDirectNetwork(network.rateLimit ?? "", network.proxy ?? "")
+  ) {
+    resolvedSpec.downloadEngine = "ytdlp";
+    resolvedSpec.requestContext = undefined;
+  }
   const duplicates = duplicateCount(jobs.getSnapshot().values(), resolvedSpec);
   if (duplicates > 0) {
     const confirmed = await requestDuplicateConfirmation(

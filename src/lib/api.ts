@@ -1,4 +1,5 @@
 import type {
+  DownloadEngine,
   Job,
   JobSpec,
   ExtractionResult,
@@ -21,7 +22,8 @@ declare global {
       cancel: (id: string) => Promise<unknown>;
       remove: (id: string) => Promise<unknown>;
       listJobs: () => Promise<unknown>;
-      ytdlpSetCookiesBrowser: (browser: string | null) => Promise<unknown>;
+      openBuiltinBrowser: (url: string) => Promise<unknown>;
+      clearBuiltinBrowserData: () => Promise<unknown>;
       storageCheck: (
         directory: string,
         requiredBytes: number | null,
@@ -86,8 +88,10 @@ export const api = {
   cancel: (id: string) => bridge.cancel(id) as Promise<void>,
   remove: (id: string) => bridge.remove(id) as Promise<void>,
   listJobs: () => bridge.listJobs() as Promise<Job[]>,
-  ytdlpSetCookiesBrowser: (browser: string | null) =>
-    bridge.ytdlpSetCookiesBrowser(browser) as Promise<void>,
+  openBuiltinBrowser: (url: string) =>
+    bridge.openBuiltinBrowser(url) as Promise<void>,
+  clearBuiltinBrowserData: () =>
+    bridge.clearBuiltinBrowserData() as Promise<void>,
   storageCheck: (directory: string, requiredBytes: number | null = null) =>
     bridge.storageCheck(directory, requiredBytes) as Promise<StorageCheck>,
   clipboardWriteText: (value: string) =>
@@ -131,6 +135,8 @@ export interface StateEvt {
   outputFile: string | null;
   queuePosition: number | null;
   finishedAt: number | null;
+  downloadEngine?: DownloadEngine;
+  requestContext: string | null;
 }
 export interface LogEvt {
   id: string;

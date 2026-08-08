@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asBrowser, asId, asUrl } from "../../core/validation/primitives";
+import { asId, asUrl } from "../../core/validation/primitives";
 
 describe("URL validation", () => {
   it("allows only credential-free HTTP and HTTPS URLs", () => {
@@ -22,13 +22,5 @@ describe("identifier validation", () => {
     expect(() => asId("------------------------------------")).toThrow(
       "not a valid job id",
     );
-  });
-});
-
-describe("browser validation", () => {
-  it("accepts only supported cookie browsers", () => {
-    expect(asBrowser("firefox")).toBe("firefox");
-    expect(asBrowser("")).toBeNull();
-    expect(() => asBrowser("netscape")).toThrow("Unsupported browser");
   });
 });

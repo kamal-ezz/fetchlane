@@ -17,9 +17,19 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { COOKIE_BROWSERS, isCookieBrowser, type Preset } from "@/lib/types";
+import type { Preset } from "@/lib/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { X } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Trash2, X } from "lucide-react";
 import PresetsSection from "@/features/settings/PresetsSection";
 import SettingsField from "@/features/settings/SettingsField";
 import SponsorBlockSettings from "@/features/settings/SponsorBlockSettings";
@@ -89,6 +99,10 @@ export default function SettingsModal({ onClose }: Props) {
   );
   const [outputDirError, setOutputDirError] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [browserDataStatus, setBrowserDataStatus] = useState<string | null>(
+    null,
+  );
+  const [clearingBrowserData, setClearingBrowserData] = useState(false);
   const [numericDrafts, setNumericDrafts] = useState<
     Partial<Record<NumericSetting, string>>
   >({});
@@ -121,6 +135,19 @@ export default function SettingsModal({ onClose }: Props) {
     if (!result.canceled && result.filePaths.length > 0) {
       setOutputDirError(null);
       setLocal((prev) => ({ ...prev, outputDir: result.filePaths[0] }));
+    }
+  }
+
+  async function clearBrowserData() {
+    setClearingBrowserData(true);
+    setBrowserDataStatus(null);
+    try {
+      await api.clearBuiltinBrowserData();
+      setBrowserDataStatus("Browser data cleared.");
+    } catch (error) {
+      setBrowserDataStatus(errorMessage(error));
+    } finally {
+      setClearingBrowserData(false);
     }
   }
 
@@ -462,39 +489,71 @@ export default function SettingsModal({ onClose }: Props) {
                 <section className="grid gap-4">
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <h4 className="text-lead font-bold">Browser cookies</h4>
+                      <h4 className="text-lead font-bold">Built-in browser</h4>
                       <p className="m-0 leading-[1.45] text-muted">
-                        Use an existing signed-in browser session only when a
-                        site requires it.
+                        Sign in or complete site checks in Fetchlane’s browser.
+                        Its session is reused automatically for probes and
+                        downloads.
                       </p>
                     </div>
                   </div>
 
-                  <SettingsField className="max-w-[360px]">
-                    <span className="font-semibold">Cookies from browser</span>
-                    <Select
-                      value={local.cookiesFromBrowser ?? ""}
-                      onValueChange={(value) =>
-                        setLocal((prev) => ({
-                          ...prev,
-                          cookiesFromBrowser: isCookieBrowser(value)
-                            ? value
-                            : null,
-                        }))
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="">None</SelectItem>
-                        {COOKIE_BROWSERS.map((browser) => (
-                          <SelectItem key={browser} value={browser}>
-                            {browser[0].toUpperCase() + browser.slice(1)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                  <SettingsField>
+                    <span className="font-semibold">Browser data</span>
+                    <p className="m-0 max-w-2xl leading-[1.45] text-muted">
+                      Clear saved logins, cookies, cache, and site storage from
+                      the built-in browser.
+                    </p>
+                    <div className="flex items-center gap-3">
+                      <AlertDialog>
+                        <AlertDialogTrigger
+                          render={
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={clearingBrowserData}
+                            />
+                          }
+                        >
+                          <Trash2 aria-hidden="true" className="size-4" />
+                          {clearingBrowserData ? "Clearing…" : "Clear data"}
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>
+                              Clear built-in browser data?
+                            </AlertDialogTitle>
+                            <AlertDialogDescription className="text-muted">
+                              Fetchlane will close its browser and remove saved
+                              logins, cookies, cache, and site storage. You’ll
+                              need to sign in again on protected sites.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogClose
+                              render={
+                                <Button type="button" variant="outline" />
+                              }
+                            >
+                              Cancel
+                            </AlertDialogClose>
+                            <AlertDialogClose
+                              render={
+                                <Button type="button" variant="destructive" />
+                              }
+                              onClick={() => void clearBrowserData()}
+                            >
+                              Clear browser data
+                            </AlertDialogClose>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                      {browserDataStatus && (
+                        <span className="text-compact text-muted" role="status">
+                          {browserDataStatus}
+                        </span>
+                      )}
+                    </div>
                   </SettingsField>
                 </section>
               </TabsContent>

@@ -70,7 +70,7 @@ export function classifyDownloadFailure(
     return "This video is private, unavailable, or deleted. Verify the URL and access permissions.";
   }
   if (restrictionKind === "auth") {
-    return "This download needs login cookies. Sign in and configure browser cookies, then try again.";
+    return "This download needs a signed-in session. Open the URL in Fetchlane’s browser, sign in, then try again.";
   }
   if (restrictionKind === "blocked") {
     return "The site is rate-limiting or blocking automated access. Try again later or use login cookies.";

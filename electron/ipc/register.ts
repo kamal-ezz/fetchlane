@@ -11,7 +11,6 @@ import { validateJobSpec } from "../core/validation/job-spec";
 import { validateNetworkOptions } from "../core/validation/network";
 import { validatePresets } from "../core/validation/presets";
 import {
-  asBrowser,
   asId,
   asPath,
   asPositiveInt,
@@ -26,7 +25,6 @@ import type { ExtractionPipeline } from "../extract/pipeline";
 import type { JobsDb } from "../services/db";
 import type { Manager } from "../services/manager";
 import { checkOutputStorage } from "../services/storage";
-import type { YtdlpBin } from "../services/ytdlp";
 
 interface TrustedIpcMain {
   handle(
@@ -38,9 +36,10 @@ interface TrustedIpcMain {
 interface Dependencies {
   pipeline: ExtractionPipeline;
   manager: Manager;
-  ytdlp: YtdlpBin;
   db: JobsDb | null;
   getWindow: () => BrowserWindow | null;
+  openBuiltinBrowser: (url: string) => Promise<void>;
+  clearBuiltinBrowserData: () => Promise<void>;
   setDesktopNotifications: (enabled: boolean) => void;
 }
 
@@ -48,8 +47,14 @@ export function registerIpcHandlers(
   ipcMain: TrustedIpcMain,
   dependencies: Dependencies,
 ): void {
-  const { pipeline, manager, ytdlp, db } = dependencies;
+  const { pipeline, manager, db } = dependencies;
   ipcMain.handle("probe-url", (_, url) => pipeline.probe(asUrl(url)));
+  ipcMain.handle("open-builtin-browser", (_, url) =>
+    dependencies.openBuiltinBrowser(asUrl(url)),
+  );
+  ipcMain.handle("clear-builtin-browser-data", () =>
+    dependencies.clearBuiltinBrowserData(),
+  );
   ipcMain.handle("enqueue", async (_, spec) => {
     const validated = validateJobSpec(spec);
     const url = await assertSafeProbeUrl(validated.url);
@@ -91,11 +96,6 @@ export function registerIpcHandlers(
       throw new Error("desktopNotifications must be a boolean");
     }
     dependencies.setDesktopNotifications(enabled);
-  });
-  ipcMain.handle("ytdlp-set-cookies-browser", (_, browser) => {
-    const safeBrowser = asBrowser(browser);
-    ytdlp.setCookiesFromBrowser(safeBrowser);
-    manager.setCookiesFromBrowser(safeBrowser);
   });
   ipcMain.handle("set-max-concurrent", (_, value) => {
     manager.setMaxConcurrent(asPositiveInt(value, "maxConcurrent", 16));
@@ -161,7 +161,7 @@ function retentionDays(value: unknown): number {
   );
 }
 
-function sanitizeOpenDialogOptions(value: unknown) {
+export function sanitizeOpenDialogOptions(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Dialog options must be an object");
   }
@@ -177,13 +177,18 @@ function sanitizeOpenDialogOptions(value: unknown) {
       throw new Error(`Dialog option is not supported: ${key}`);
   }
   const properties = options.properties;
+  const supportedProperties = new Set(["openDirectory", "createDirectory"]);
   if (
     properties !== undefined &&
     (!Array.isArray(properties) ||
-      properties.some((property) => property !== "openDirectory"))
+      properties.some((property) => !supportedProperties.has(property)))
   ) {
     throw new Error("Only directory selection is supported");
   }
+  const dialogProperties: Electron.OpenDialogOptions["properties"] =
+    properties?.includes("createDirectory")
+      ? ["openDirectory", "createDirectory"]
+      : ["openDirectory"];
   return {
     title:
       typeof options.title === "string"
@@ -197,6 +202,6 @@ function sanitizeOpenDialogOptions(value: unknown) {
       typeof options.buttonLabel === "string"
         ? options.buttonLabel.slice(0, 64)
         : undefined,
-    properties: ["openDirectory" as const],
+    properties: dialogProperties,
   };
 }

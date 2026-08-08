@@ -29,12 +29,16 @@ import { JobsDb } from "./services/db";
 import { checkFfmpegDependency } from "./core/dependencies";
 import { createProbePipeline } from "./extract/create-pipeline";
 import type { ExtractionPipeline } from "./extract/pipeline";
-import { asBrowser } from "./core/validation/primitives";
 import { isHistoryRetentionDays } from "./core/preferences.types";
 import { registerIpcHandlers } from "./ipc/register";
 import { MainWindowController } from "./app/main-window";
 import { createTrayController, type TrayController } from "./app/tray";
 import { createJobNotifier, type JobNotifier } from "./app/notifications";
+import {
+  clearBuiltinBrowserData,
+  getBuiltinBrowserSession,
+} from "./services/builtin-browser-session";
+import { BuiltinBrowserController } from "./app/builtin-browser";
 
 const isDev = process.env.NODE_ENV === "development";
 const DEV_ORIGIN = "http://localhost:1420";
@@ -51,7 +55,6 @@ const DEFAULT_MAX_CONCURRENT = 2;
 interface PersistedSettings {
   outputDir?: string;
   maxConcurrent?: number;
-  cookiesFromBrowser?: string | null;
   rateLimit?: string;
   retries?: number;
   concurrentFragments?: number;
@@ -79,6 +82,7 @@ const mainWindow = new MainWindowController({
   },
   shouldHideOnClose: () => !quitAllowed,
 });
+const builtinBrowser = new BuiltinBrowserController(APP_ICON_PATH);
 
 const ipcMain = {
   handle(
@@ -188,9 +192,13 @@ async function startApplication(): Promise<void> {
   registerIpcHandlers(ipcMain, {
     pipeline: extractionPipeline,
     manager,
-    ytdlp,
     db,
     getWindow: () => mainWindow.current,
+    openBuiltinBrowser: (url) => builtinBrowser.open(url),
+    clearBuiltinBrowserData: async () => {
+      builtinBrowser.close();
+      await clearBuiltinBrowserData();
+    },
     setDesktopNotifications: (enabled) => notifier?.setEnabled(enabled),
   });
 
@@ -207,7 +215,9 @@ function desktopNotificationsFromSettings(): boolean {
 
 async function initializeRuntime(): Promise<boolean> {
   const appDataDir = app.getPath("userData");
-  ytdlp = new YtdlpBin();
+  ytdlp = new YtdlpBin(undefined, (url) =>
+    getBuiltinBrowserSession().cookies.get({ url }),
+  );
   if (!(await verifyRequiredDependencies())) {
     app.quit();
     return false;
@@ -227,14 +237,6 @@ async function initializeRuntime(): Promise<boolean> {
     persisted.maxConcurrent <= MAX_CONCURRENT_LIMIT
       ? Math.floor(persisted.maxConcurrent)
       : DEFAULT_MAX_CONCURRENT;
-  if (persisted?.cookiesFromBrowser) {
-    try {
-      ytdlp.setCookiesFromBrowser(asBrowser(persisted.cookiesFromBrowser));
-    } catch (error) {
-      console.error("Ignoring invalid persisted cookiesFromBrowser:", error);
-    }
-  }
-
   manager = new Manager(ytdlp, initialMax, emitManagerEvent, db);
   manager.setNetworkOptions({
     rateLimit: persisted?.rateLimit ?? DEFAULT_NETWORK_OPTIONS.rateLimit,
@@ -276,8 +278,10 @@ app.on("before-quit", (event) => {
 });
 
 app.on("will-quit", () => {
+  builtinBrowser.close();
   tray?.destroy();
   tray = null;
   db?.close();
   db = null;
+  ytdlp?.dispose();
 });

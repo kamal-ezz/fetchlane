@@ -70,7 +70,16 @@ async function initialize(): Promise<void> {
     );
     unlisten.push(
       events.onState(
-        ({ id, state, error, outputFile, queuePosition, finishedAt }) => {
+        ({
+          id,
+          state,
+          error,
+          outputFile,
+          queuePosition,
+          finishedAt,
+          downloadEngine,
+          requestContext,
+        }) => {
           afterSnapshot(() =>
             patchJob(id, (job) => ({
               ...job,
@@ -79,6 +88,14 @@ async function initialize(): Promise<void> {
               outputFile: outputFile || job.outputFile,
               queuePosition,
               finishedAt,
+              spec:
+                downloadEngine === undefined
+                  ? { ...job.spec, requestContext: requestContext ?? undefined }
+                  : {
+                      ...job.spec,
+                      downloadEngine,
+                      requestContext: requestContext ?? undefined,
+                    },
             })),
           );
         },

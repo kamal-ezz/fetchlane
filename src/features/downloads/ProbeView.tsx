@@ -197,6 +197,21 @@ function ProbeSession({ probe, onClear }: Props) {
       probe.sources.find((source) => source.formatId === formatId)?.url ?? null
     );
   }
+  function downloadEngineForFormat(formatId?: string) {
+    const source = formatId
+      ? probe.sources.find((candidate) => candidate.formatId === formatId)
+      : probe.sources[0];
+    if (source?.kind === "direct") return "direct" as const;
+    return source?.kind === "hls" ? ("hls" as const) : ("ytdlp" as const);
+  }
+  function requestContextForFormat(formatId?: string) {
+    const source = formatId
+      ? probe.sources.find((candidate) => candidate.formatId === formatId)
+      : probe.sources[0];
+    return source?.kind === "direct" || source?.kind === "hls"
+      ? source.requestContext
+      : undefined;
+  }
   function preferredDownloadUrl(): string {
     const fallbackUrl = probeData?.originalUrl ?? probe.requestedUrl;
     return probe.backend === "ytdlp"
@@ -235,6 +250,8 @@ function ProbeSession({ probe, onClear }: Props) {
         title: probeData.title,
         playlistItems: null,
         collection: null,
+        downloadEngine: downloadEngineForFormat(),
+        requestContext: requestContextForFormat(),
       };
       await enqueueJob(spec);
     });
@@ -246,9 +263,7 @@ function ProbeSession({ probe, onClear }: Props) {
         (format) => format.formatId === activeFormat,
       );
       const selectedUrl =
-        probe.backend === "ytdlp"
-          ? preferredDownloadUrl()
-          : (resolvedUrlForFormat(activeFormat) ?? preferredDownloadUrl());
+        resolvedUrlForFormat(activeFormat) ?? preferredDownloadUrl();
       const requiredBytes = bestSize(
         selected ?? {
           filesize: null,
@@ -259,9 +274,10 @@ function ProbeSession({ probe, onClear }: Props) {
       const formatString = needsAudio
         ? `${activeFormat}+bestaudio/${activeFormat}`
         : activeFormat;
+      const downloadEngine = downloadEngineForFormat(activeFormat);
       const spec: JobSpec = {
         url: selectedUrl,
-        format: probe.backend === "ytdlp" ? formatString : null,
+        format: downloadEngine === "ytdlp" ? formatString : null,
         outputTemplate: "%(title)s [%(id)s].%(ext)s",
         outputDir,
         presetId: null,
@@ -269,6 +285,8 @@ function ProbeSession({ probe, onClear }: Props) {
         title: probeData.title,
         playlistItems: null,
         collection: null,
+        downloadEngine,
+        requestContext: requestContextForFormat(activeFormat),
       };
       await enqueueJob(spec, requiredBytes);
     });

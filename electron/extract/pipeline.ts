@@ -8,11 +8,16 @@ import {
 import { assertSafeProbeUrl } from "../core/url-security";
 
 type UrlGuard = (url: string) => Promise<string>;
+type Wait = (ms: number) => Promise<void>;
+
+const MAX_BROWSER_BLOCK_RETRIES = 2;
+const BROWSER_RETRY_BASE_DELAY_MS = 500;
 
 export class ExtractionPipeline {
   constructor(
     private readonly backends: readonly ExtractionBackendModule[],
     private readonly guardUrl: UrlGuard = assertSafeProbeUrl,
+    private readonly wait: Wait = delay,
   ) {}
 
   async probe(url: string): Promise<ExtractionResult> {
@@ -36,30 +41,48 @@ export class ExtractionPipeline {
     for (const backend of this.backends) {
       if (skipBackends.has(backend.id)) continue;
       if (!(await backend.canHandle(parsed))) continue;
-      try {
-        const result = await backend.probe(safeUrl, {
-          depth,
-          probeNested: (nestedUrl, options = {}) =>
-            this.probeWithContext(
-              nestedUrl,
-              depth + 1,
-              new Set([...skipBackends, ...(options.skipBackends ?? [])]),
-            ),
-        });
-        if (result) {
-          if (backendErrors.length) {
-            result.warnings = [...backendErrors, ...result.warnings];
+      let retries = 0;
+      for (;;) {
+        try {
+          const result = await backend.probe(safeUrl, {
+            depth,
+            probeNested: (nestedUrl, options = {}) =>
+              this.probeWithContext(
+                nestedUrl,
+                depth + 1,
+                new Set([...skipBackends, ...(options.skipBackends ?? [])]),
+              ),
+          });
+          if (result) {
+            const retryWarning =
+              retries > 0
+                ? [
+                    `Browser probing recovered after ${retries === 1 ? "one retry" : `${retries} retries`}.`,
+                  ]
+                : [];
+            result.warnings = [
+              ...backendErrors,
+              ...retryWarning,
+              ...result.warnings,
+            ];
+            return result;
           }
-          return result;
-        }
-      } catch (error) {
-        if (error instanceof ExtractionFailure) {
-          classifiedFailures.push(error);
-          backendErrors.push(`${backend.id} probe failed: ${error.message}`);
-        } else {
-          backendErrors.push(
-            `${backend.id} probe failed: ${error instanceof Error ? error.message : String(error)}`,
-          );
+          break;
+        } catch (error) {
+          if (isRetryableBrowserBlock(backend.id, error, retries)) {
+            await this.wait(BROWSER_RETRY_BASE_DELAY_MS * 2 ** retries);
+            retries++;
+            continue;
+          }
+          if (error instanceof ExtractionFailure) {
+            classifiedFailures.push(error);
+            backendErrors.push(`${backend.id} probe failed: ${error.message}`);
+          } else {
+            backendErrors.push(
+              `${backend.id} probe failed: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
+          break;
         }
       }
     }
@@ -79,4 +102,21 @@ export class ExtractionPipeline {
     }
     throw new Error("No extraction backend could handle this URL.");
   }
+}
+
+function isRetryableBrowserBlock(
+  backend: ExtractionBackend,
+  error: unknown,
+  retries: number,
+): boolean {
+  return (
+    backend === "browser" &&
+    retries < MAX_BROWSER_BLOCK_RETRIES &&
+    error instanceof ExtractionFailure &&
+    error.capability.kind === "blocked"
+  );
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }

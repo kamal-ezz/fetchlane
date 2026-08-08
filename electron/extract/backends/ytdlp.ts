@@ -1,4 +1,5 @@
-import type { ProbeResult, YtdlpBin } from "../../services/ytdlp";
+import type { YtdlpBin } from "../../services/ytdlp";
+import { sealRequestContext } from "../../services/request-context";
 import type {
   ExtractionBackendModule,
   ExtractionContext,
@@ -18,9 +19,9 @@ export class YtdlpProbeBackend implements ExtractionBackendModule {
   }
 
   async probe(url: string, _ctx: ExtractionContext): Promise<ExtractionResult> {
-    let probe: ProbeResult;
+    let mediaProbe: Awaited<ReturnType<YtdlpBin["probeMedia"]>>;
     try {
-      probe = await this.ytdlp.probeUrl(url);
+      mediaProbe = await this.ytdlp.probeMedia(url);
     } catch (error) {
       throw classifyYtdlpError(error);
     }
@@ -32,8 +33,19 @@ export class YtdlpProbeBackend implements ExtractionBackendModule {
         reason: null,
         backend: this.id,
       },
-      probe,
-      sources: [],
+      probe: mediaProbe.probe,
+      sources: mediaProbe.resolvedFormats.map((format) => {
+        const requestContext = sealRequestContext(
+          format.url,
+          format.httpHeaders,
+        );
+        return {
+          url: format.url,
+          kind: format.kind,
+          formatId: format.formatId,
+          ...(requestContext ? { requestContext } : {}),
+        };
+      }),
       warnings: [],
     };
   }
@@ -65,7 +77,7 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
     return failure(
       "auth",
       "This page needs an authenticated session before it can be downloaded.",
-      "Choose a browser under Settings → Cookies from browser, then try again.",
+      "Open the URL in Fetchlane’s browser, sign in, then try again.",
     );
   }
   if (
@@ -83,7 +95,7 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
     return failure(
       "blocked",
       "The site is blocking or rate-limiting automated access right now.",
-      "Wait a moment, configure browser cookies if needed, and try again.",
+      "Wait a moment or open the URL in Fetchlane’s browser, then try again.",
     );
   }
   if (
@@ -122,6 +134,6 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
   return failure(
     "unsupported",
     "Fetchlane could not find downloadable media on this page.",
-    "The page may be unsupported, unavailable, or require browser cookies.",
+    "The page may be unsupported, unavailable, or require a signed-in browser session.",
   );
 }

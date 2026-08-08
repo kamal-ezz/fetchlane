@@ -29,9 +29,8 @@ const baseSpec = {
 
 function testYtdlp(): YtdlpBin {
   return {
-    cookiesArgs: () => [],
+    cookiesArgsForUrl: async () => [],
     ensure: async () => ({ path: "yt-dlp", version: "test" }),
-    setCookiesFromBrowser: () => {},
   } as unknown as YtdlpBin;
 }
 
@@ -243,7 +242,7 @@ describe("classifyDownloadFailure", () => {
       "login or cookies are required",
       "Sign in to confirm your age. Use --cookies-from-browser for authentication.",
       [],
-      "This download needs login cookies. Sign in and configure browser cookies, then try again.",
+      "This download needs a signed-in session. Open the URL in Fetchlane’s browser, sign in, then try again.",
     ],
     [
       "private, unavailable, or deleted videos",
@@ -410,12 +409,11 @@ describe("Manager shutdown helpers", () => {
   it("starts persisted queued jobs after startup configuration is applied", () => {
     let ensureCalls = 0;
     const ytdlp = {
-      cookiesArgs: () => [],
+      cookiesArgsForUrl: async () => [],
       ensure: () => {
         ensureCalls++;
         return new Promise(() => {});
       },
-      setCookiesFromBrowser: () => {},
     } as unknown as YtdlpBin;
     const db = fakeDb({
       loadAll: () => [jobFixture({ state: "queued", queuePosition: 0 })],
@@ -451,9 +449,8 @@ describe("Manager shutdown helpers", () => {
       },
     );
     const ytdlp = {
-      cookiesArgs: () => [],
+      cookiesArgsForUrl: async () => [],
       ensure: () => ensureReady,
-      setCookiesFromBrowser: () => {},
     } as unknown as YtdlpBin;
     const manager = new Manager(ytdlp, 1, () => {});
     manager.enqueue({ ...baseSpec, extraArgs: [] });
@@ -526,9 +523,8 @@ describe("Manager shutdown helpers", () => {
       },
     );
     const ytdlp = {
-      cookiesArgs: () => [],
+      cookiesArgsForUrl: async () => [],
       ensure: () => ensureReady,
-      setCookiesFromBrowser: () => {},
     } as unknown as YtdlpBin;
     const manager = new Manager(ytdlp, 1, () => {});
     manager.enqueue({ ...baseSpec, extraArgs: [] });
@@ -660,7 +656,7 @@ describe("Manager queue and history APIs", () => {
     expect(dbCalls.clear).toBe(1);
   });
 
-  it("merges per-job network options over the global snapshot", () => {
+  it("merges per-job network options over the global snapshot", async () => {
     const manager = new Manager(testYtdlp(), 0, () => {});
     manager.setNetworkOptions({
       rateLimit: "1M",
@@ -672,10 +668,10 @@ describe("Manager queue and history APIs", () => {
       manager as unknown as {
         buildArgs: (
           spec: typeof baseSpec & { networkOptions?: object },
-        ) => string[];
+        ) => Promise<string[]>;
       }
     ).buildArgs.bind(manager);
-    const args = buildArgs({
+    const args = await buildArgs({
       ...baseSpec,
       extraArgs: [],
       networkOptions: { retries: 7, proxy: "http://job-proxy" },

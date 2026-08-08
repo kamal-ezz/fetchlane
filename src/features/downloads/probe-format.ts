@@ -23,7 +23,7 @@ function codecShort(
   codec: string | null,
   values: readonly [string, string][],
 ): string | null {
-  if (!codec || codec === "none") return null;
+  if (!codec || codec === "none" || codec === "unknown") return null;
   const normalized = codec.split(".")[0].toLowerCase();
   return (
     values.find(([prefix]) => normalized.startsWith(prefix))?.[1] ??

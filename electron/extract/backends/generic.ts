@@ -37,6 +37,11 @@ export class GenericProbeBackend implements ExtractionBackendModule {
 
     const directSource = sourceFromUrl(finalUrl, contentType, "source-1");
     if (directSource) {
+      const filesize = mediaResponseSize(
+        response.headers.get("content-range"),
+        response.headers.get("content-length"),
+      );
+      if (filesize !== null) directSource.filesize = filesize;
       return buildFallbackResult(url, finalUrl, directSource, {
         title: null,
         thumbnail: null,
@@ -74,6 +79,7 @@ export function buildFallbackResult(
   options: {
     title: string | null;
     thumbnail: string | null;
+    duration?: number | null;
     extraSources?: ResolvedMediaSource[];
   },
 ): ExtractionResult {
@@ -85,7 +91,7 @@ export function buildFallbackResult(
     kind: "video",
     title: options.title,
     uploader: null,
-    duration: null,
+    duration: options.duration ?? null,
     thumbnail: options.thumbnail,
     formats,
     entries: [],
@@ -215,18 +221,20 @@ function sourceToFormat(
   return {
     formatId: source.formatId ?? `source-${index}`,
     ext,
-    resolution: isAudio
-      ? null
-      : source.kind === "direct"
-        ? "Direct"
-        : source.kind.toUpperCase(),
-    fps: null,
-    vcodec: isAudio ? "none" : null,
-    acodec: isAudio ? "unknown" : null,
-    filesize: null,
+    resolution:
+      source.resolution ??
+      (isAudio
+        ? null
+        : source.kind === "direct"
+          ? "Direct"
+          : source.kind.toUpperCase()),
+    fps: source.fps ?? null,
+    vcodec: source.vcodec ?? (isAudio ? "none" : null),
+    acodec: source.acodec ?? (isAudio ? "unknown" : null),
+    filesize: source.filesize ?? null,
     filesizeApprox: null,
-    tbr: null,
-    abr: null,
+    tbr: source.tbr ?? null,
+    abr: source.abr ?? null,
     note:
       source.kind === "hls"
         ? "HLS manifest"
@@ -234,6 +242,23 @@ function sourceToFormat(
           ? "DASH manifest"
           : "Direct media file",
   };
+}
+
+export function mediaResponseSize(
+  contentRange: string | null | undefined,
+  contentLength: string | null | undefined,
+): number | null {
+  const rangeTotal = /\bbytes\s+\d+-\d+\/(\d+|\*)/i.exec(
+    contentRange ?? "",
+  )?.[1];
+  if (rangeTotal && rangeTotal !== "*") return validByteCount(rangeTotal);
+  return validByteCount(contentLength);
+}
+
+function validByteCount(value: string | null | undefined): number | null {
+  if (!value || !/^\d+$/.test(value)) return null;
+  const bytes = Number(value);
+  return Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : null;
 }
 
 function inferExt(

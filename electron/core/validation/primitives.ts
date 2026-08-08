@@ -1,15 +1,9 @@
 import * as path from "node:path";
-import { isCookieBrowser, type CookieBrowser } from "../preferences.types";
 
 export function asString(value: unknown, name: string): string {
   if (typeof value !== "string") throw new Error(`${name} must be a string`);
   if (value.includes("\0")) throw new Error(`${name} cannot contain NUL bytes`);
   return value;
-}
-
-function asOptionalString(value: unknown, name: string): string | null {
-  if (value === null || value === undefined || value === "") return null;
-  return asString(value, name);
 }
 
 export function asLimitedString(
@@ -43,14 +37,6 @@ export function asId(value: unknown): string {
     throw new Error("id is not a valid job id");
   }
   return id;
-}
-
-export function asBrowser(value: unknown): CookieBrowser | null {
-  const browser = asOptionalString(value, "browser");
-  if (browser !== null && !isCookieBrowser(browser)) {
-    throw new Error(`Unsupported browser: ${browser}`);
-  }
-  return browser;
 }
 
 export function asPositiveInt(
