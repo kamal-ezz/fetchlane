@@ -1,0 +1,239 @@
+import Database from "better-sqlite3";
+import * as path from "path";
+import * as fs from "fs";
+import type { Job, JobState } from "./manager.types";
+import { restorePersistedSpec } from "./job-restore";
+export { isTerminal } from "./manager.types";
+
+interface Row {
+  id: string;
+  spec: string;
+  state: string;
+  error: string | null;
+  output_file: string | null;
+  downloaded_bytes: number | null;
+  total_bytes: number | null;
+  total_bytes_estimate: number | null;
+  queue_position: number | null;
+  created_at: number;
+  finished_at: number | null;
+  log: string | null;
+}
+
+export class JobsDb {
+  private db: Database.Database;
+
+  constructor(userDataDir: string) {
+    fs.mkdirSync(userDataDir, { recursive: true });
+    const file = path.join(userDataDir, "jobs.db");
+    this.db = new Database(file);
+    this.db.pragma("journal_mode = WAL");
+    this.migrate();
+  }
+
+  private migrate(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS jobs (
+        id          TEXT PRIMARY KEY,
+        spec        TEXT NOT NULL,
+        state       TEXT NOT NULL,
+        error       TEXT,
+        output_file TEXT,
+        total_bytes INTEGER,
+        created_at  INTEGER NOT NULL,
+        finished_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS jobs_created_at_idx ON jobs (created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS kv (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+
+      DROP TABLE IF EXISTS recent_urls;
+    `);
+    if (!this.hasColumn("jobs", "log")) {
+      this.db.exec("ALTER TABLE jobs ADD COLUMN log TEXT");
+    }
+    if (!this.hasColumn("jobs", "downloaded_bytes")) {
+      this.db.exec("ALTER TABLE jobs ADD COLUMN downloaded_bytes INTEGER");
+    }
+    if (!this.hasColumn("jobs", "total_bytes_estimate")) {
+      this.db.exec("ALTER TABLE jobs ADD COLUMN total_bytes_estimate INTEGER");
+    }
+    if (!this.hasColumn("jobs", "queue_position")) {
+      this.db.exec("ALTER TABLE jobs ADD COLUMN queue_position INTEGER");
+    }
+  }
+
+  private hasColumn(table: string, col: string): boolean {
+    const rows = this.db.prepare(`PRAGMA table_info(${table})`).all() as {
+      name: string;
+    }[];
+    return rows.some((r) => r.name === col);
+  }
+
+  kvGet<T = unknown>(key: string): T | null {
+    const row = this.db
+      .prepare("SELECT value FROM kv WHERE key = ?")
+      .get(key) as { value: string } | undefined;
+    if (!row) return null;
+    try {
+      return JSON.parse(row.value) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  kvSet(key: string, value: unknown): void {
+    this.db
+      .prepare(
+        "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      )
+      .run(key, JSON.stringify(value));
+  }
+
+  kvSetMany(entries: ReadonlyArray<readonly [string, unknown]>): void {
+    const statement = this.db.prepare(
+      "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    );
+    this.db.transaction((values: ReadonlyArray<readonly [string, unknown]>) => {
+      for (const [key, value] of values) {
+        statement.run(key, JSON.stringify(value));
+      }
+    })(entries);
+  }
+
+  upsertMany(jobs: Job[]): void {
+    const transaction = this.db.transaction((batch: Job[]) => {
+      for (const job of batch) this.upsert(job);
+    });
+    transaction(jobs);
+  }
+
+  upsert(job: Job): void {
+    const log =
+      job.state === "completed"
+        ? null
+        : job.logTail.length
+          ? job.logTail.slice(-100).join("\n")
+          : null;
+    this.db
+      .prepare(
+        `INSERT INTO jobs (
+           id, spec, state, error, output_file, downloaded_bytes,
+           total_bytes, total_bytes_estimate, queue_position,
+           created_at, finished_at, log
+         )
+         VALUES (
+           @id, @spec, @state, @error, @output_file, @downloaded_bytes,
+           @total_bytes, @total_bytes_estimate, @queue_position,
+           @created_at, @finished_at, @log
+         )
+         ON CONFLICT(id) DO UPDATE SET
+           spec                 = excluded.spec,
+           state                = excluded.state,
+           error                = excluded.error,
+           output_file          = excluded.output_file,
+           downloaded_bytes     = excluded.downloaded_bytes,
+           total_bytes          = excluded.total_bytes,
+           total_bytes_estimate = excluded.total_bytes_estimate,
+           queue_position       = excluded.queue_position,
+           finished_at          = excluded.finished_at,
+           log                  = excluded.log`,
+      )
+      .run({
+        id: job.id,
+        spec: JSON.stringify(job.spec),
+        state: job.state,
+        error: job.error,
+        output_file: job.outputFile,
+        downloaded_bytes: job.progress.downloadedBytes,
+        total_bytes: job.progress.totalBytes,
+        total_bytes_estimate: job.progress.totalBytesEstimate,
+        queue_position: job.queuePosition,
+        created_at: job.createdAt,
+        finished_at: job.finishedAt,
+        log,
+      });
+  }
+
+  delete(id: string): void {
+    this.db.prepare("DELETE FROM jobs WHERE id = ?").run(id);
+  }
+
+  deleteTerminalJobs(): number {
+    return this.db
+      .prepare(
+        `DELETE FROM jobs
+         WHERE state IN ('completed', 'failed', 'cancelled')`,
+      )
+      .run().changes;
+  }
+
+  deleteTerminalJobsBefore(cutoffMs: number): number {
+    return this.db
+      .prepare(
+        `DELETE FROM jobs
+         WHERE state IN ('completed', 'failed', 'cancelled')
+           AND finished_at < ?`,
+      )
+      .run(cutoffMs).changes;
+  }
+
+  setQueueOrder(orderedIds: string[]): void {
+    const update = this.db.prepare(
+      "UPDATE jobs SET queue_position = ? WHERE id = ? AND state = 'queued'",
+    );
+    this.db.transaction(() => {
+      for (const [position, id] of orderedIds.entries()) {
+        update.run(position, id);
+      }
+    })();
+  }
+
+  loadAll(): Job[] {
+    const rows = this.db
+      .prepare("SELECT * FROM jobs ORDER BY created_at ASC")
+      .all() as Row[];
+    return rows.map((r) => {
+      const restored = restorePersistedSpec(r.spec);
+      const state = restored.state ?? (r.state as JobState);
+      const completed = state === "completed";
+      const total = r.total_bytes ?? r.total_bytes_estimate;
+      const downloaded = completed
+        ? (r.downloaded_bytes ?? r.total_bytes ?? r.total_bytes_estimate)
+        : r.downloaded_bytes;
+      return {
+        id: r.id,
+        spec: restored.spec,
+        state,
+        progress: {
+          downloadedBytes: downloaded,
+          totalBytes: r.total_bytes,
+          totalBytesEstimate: r.total_bytes_estimate,
+          speedBps: null,
+          etaSeconds: null,
+          percent:
+            downloaded !== null && total !== null && total > 0
+              ? Math.min(100, (downloaded / total) * 100)
+              : completed
+                ? 100
+                : null,
+        },
+        error: restored.error ?? r.error,
+        logTail: r.log ? r.log.split("\n") : [],
+        outputFile: r.output_file,
+        queuePosition: restored.error ? null : r.queue_position,
+        createdAt: r.created_at,
+        finishedAt: restored.error
+          ? (r.finished_at ?? r.created_at)
+          : r.finished_at,
+      } satisfies Job;
+    });
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}

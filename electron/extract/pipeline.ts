@@ -1,12 +1,19 @@
 import {
   ExtractionFailure,
+  pickBestFailure,
   type ExtractionBackend,
   type ExtractionResult,
   type ExtractionBackendModule,
 } from "./types";
+import { assertSafeProbeUrl } from "../core/url-security";
+
+type UrlGuard = (url: string) => Promise<string>;
 
 export class ExtractionPipeline {
-  constructor(private readonly backends: ExtractionBackendModule[]) {}
+  constructor(
+    private readonly backends: readonly ExtractionBackendModule[],
+    private readonly guardUrl: UrlGuard = assertSafeProbeUrl,
+  ) {}
 
   async probe(url: string): Promise<ExtractionResult> {
     return this.probeWithContext(url, 0, new Set<ExtractionBackend>());
@@ -18,17 +25,19 @@ export class ExtractionPipeline {
     skipBackends: ReadonlySet<ExtractionBackend>,
   ): Promise<ExtractionResult> {
     if (depth > 3) {
-      throw new Error("Extraction nesting went too deep while following embeds.");
+      throw new Error(
+        "Extraction nesting went too deep while following embeds.",
+      );
     }
-    const parsed = new URL(url);
+    const safeUrl = await this.guardUrl(url);
+    const parsed = new URL(safeUrl);
     const backendErrors: string[] = [];
     const classifiedFailures: ExtractionFailure[] = [];
     for (const backend of this.backends) {
       if (skipBackends.has(backend.id)) continue;
       if (!(await backend.canHandle(parsed))) continue;
       try {
-        const result = await backend.probe(url, {
-          cookiesArgs: () => [],
+        const result = await backend.probe(safeUrl, {
           depth,
           probeNested: (nestedUrl, options = {}) =>
             this.probeWithContext(
@@ -55,13 +64,9 @@ export class ExtractionPipeline {
       }
     }
     if (classifiedFailures.length) {
-      const best =
-        classifiedFailures.find((failure) => failure.capability.kind === "drm") ??
-        classifiedFailures.find((failure) => failure.capability.kind === "auth") ??
-        classifiedFailures.find((failure) => failure.capability.kind === "blocked") ??
-        classifiedFailures[0];
+      const best = pickBestFailure(classifiedFailures);
       return {
-        requestedUrl: url,
+        requestedUrl: safeUrl,
         backend: best.capability.backend ?? "generic",
         capability: best.capability,
         probe: null,

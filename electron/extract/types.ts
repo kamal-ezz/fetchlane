@@ -1,6 +1,6 @@
-import type { ProbeResult } from "../ytdlp";
+import type { ProbeResult } from "../services/ytdlp";
 
-export type ExtractionBackend = "ytdlp" | "generic" | "ajax" | "browser" | "adapter";
+export type ExtractionBackend = "ytdlp" | "generic" | "ajax" | "browser";
 
 export type CapabilityKind =
   | "supported"
@@ -33,20 +33,16 @@ export interface ExtractionResult {
 }
 
 export interface ExtractionContext {
-  cookiesArgs(): string[];
   depth: number;
-  probeNested(url: string, options?: { skipBackends?: ExtractionBackend[] }): Promise<ExtractionResult>;
+  probeNested(
+    url: string,
+    options?: { skipBackends?: ExtractionBackend[] },
+  ): Promise<ExtractionResult>;
 }
 
 export interface ExtractionBackendModule {
   id: ExtractionBackend;
   canHandle(url: URL): Promise<boolean> | boolean;
-  probe(url: string, ctx: ExtractionContext): Promise<ExtractionResult | null>;
-}
-
-export interface SiteAdapter {
-  id: string;
-  match(url: URL): Promise<boolean> | boolean;
   probe(url: string, ctx: ExtractionContext): Promise<ExtractionResult | null>;
 }
 
@@ -58,4 +54,15 @@ export class ExtractionFailure extends Error {
   ) {
     super(message);
   }
+}
+
+export function pickBestFailure(
+  failures: readonly ExtractionFailure[],
+): ExtractionFailure {
+  return (
+    failures.find((failure) => failure.capability.kind === "drm") ??
+    failures.find((failure) => failure.capability.kind === "auth") ??
+    failures.find((failure) => failure.capability.kind === "blocked") ??
+    failures[0]
+  );
 }

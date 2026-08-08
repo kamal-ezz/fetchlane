@@ -1,0 +1,53 @@
+- when asked about a feature discuss its scope first, and present the implementation plan, yagni priciples are appreciated
+- when asked for a review, check this :
+  - redundant/unused code
+  - potential bugs
+  - potential security vulnerabilities
+  - zero/low value tests
+  - duplication
+  - potential performance issues
+  - untypes vars or anys
+  - stale comments/todos
+  - functions/components/files with multiple responsabilities
+  - god files
+  - bad code spliting
+  - helpers that should have been inlined
+  - components that should have been shadcn's
+  - icons thats should have been lucid's
+  - UI/UX issues
+  - overly defensive code
+  - flaky tests
+- do not run bun dev unless necessary
+- run linting, formating and typecheck after each feature/fix/refactor
+- do not run tests unless its asked
+- do not add comments unless asked
+- commit messages should one-liners, no description, no self-attribution and use convential message format in this codebase
+- always work on a new branch and leave main branch alone
+- after a bug fix, a useful written test is necessary
+- lookup the latest/updated docs when using a library
+- avoid mixing resposabilities
+- avoid over-splitting
+- avoid documentaion unless asked
+- only add high value tests, and only detemenistic ones
+- use parametrized tests when needed
+- respect code conventions unless its proven they are wrong/bad
+- avoid redundant helpers
+- respect typescript idioms and no any's please
+- do not try to play around with the linter, rely on proper but simple fixes
+- do not overcomplicate a bug/problem solution
+- clear but concise naming for functions/vars/classes/files
+- avoid redundant smoke-tests unless asked or its necessary
+- avoid e2e tests unless asked
+- when asked to open a PR, title should match the commit message, and no description nor self attribution
+- avoid redundant/useless/illogical fallbacks
+- avoid overly defensive code
+- ensure algo complexity is under or equal nlog(n)
+- do not use radix
+- when asked about explainers, put them outside this repo
+- avoid patterns like [&_li] in tailwind classnames
+- try to avoid adding/updating to style.css if possible
+- avoid this pattern of creating a var for classnames
+- do not kill processes you didnt run unless asked to
+- avoid patterns like min-w-[132px] if possible
+- prefer flattened JSX over complicated branching
+- use import aliases

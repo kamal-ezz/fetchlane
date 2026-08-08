@@ -1,5 +1,6 @@
 import {
   ExtractionFailure,
+  pickBestFailure,
   type ExtractionBackendModule,
   type ExtractionContext,
   type ExtractionResult,
@@ -8,15 +9,20 @@ import {
   buildFallbackResult,
   classifyGenericFailure,
   discoverSources,
+  sanitizeCandidate,
 } from "./generic";
+import { probeFetch, readBodyCapped } from "../http";
 
 const SCRIPT_FETCH_LIMIT = 6;
-const AJAX_URL_RE = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*["']([^"']*Ajax[^"']*)["']/gi;
+const AJAX_URL_RE =
+  /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*["']([^"']*Ajax[^"']*)["']/gi;
 const INLINE_SCRIPT_RE = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
 const SCRIPT_SRC_RE = /<script\b[^>]*src=["']([^"']+)["'][^>]*><\/script>/gi;
 const AJAX_BLOCK_RE = /\$\.ajax\s*\(\s*\{([\s\S]{0,1500}?)\}\s*\)/gi;
-const SERVER_URL_RE = /url\s*:\s*(?:([A-Za-z_$][A-Za-z0-9_$]*)\s*\+\s*)?["']([^"'#?]*Server\.php(?:\?[^"']*)?)["']/i;
-const DATA_FIELD_RE = /([A-Za-z0-9_$-]+)\s*:\s*\$\((?:this|[^)]*)\)\.data\(\s*["']([^"']+)["']\s*\)/gi;
+const SERVER_URL_RE =
+  /url\s*:\s*(?:([A-Za-z_$][A-Za-z0-9_$]*)\s*\+\s*)?["']([^"'#?]*Server\.php(?:\?[^"']*)?)["']/i;
+const DATA_FIELD_RE =
+  /([A-Za-z0-9_$-]+)\s*:\s*\$\((?:this|[^)]*)\)\.data\(\s*["']([^"']+)["']\s*\)/gi;
 const IFRAME_SRC_RE = /<iframe\b[^>]*src=["']([^"']+)["'][^>]*>/gi;
 const EMBED_ITEM_CLASS_RE = /\bserver--item\b/i;
 
@@ -30,6 +36,18 @@ interface AjaxPattern {
   fieldMap: Record<string, string>;
 }
 
+interface AjaxProbePage {
+  html: string;
+  pageUrl: string;
+  items: ServerItem[];
+  pattern: AjaxPattern;
+}
+
+interface AjaxProbeState {
+  warnings: string[];
+  failures: ExtractionFailure[];
+}
+
 export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
   readonly id = "ajax" as const;
 
@@ -37,136 +55,190 @@ export class AjaxEmbedProbeBackend implements ExtractionBackendModule {
     return true;
   }
 
-  async probe(url: string, ctx: ExtractionContext): Promise<ExtractionResult | null> {
-    const response = await fetch(url, {
-      headers: { "User-Agent": "Fetchlane/1.0 (+ajax-probe)" },
-      redirect: "follow",
-    });
-    if (!response.ok) {
-      throw new Error(`AJAX probe failed with HTTP ${response.status}.`);
+  async probe(
+    url: string,
+    ctx: ExtractionContext,
+  ): Promise<ExtractionResult | null> {
+    const page = await loadAjaxProbePage(url);
+    if (!page) return null;
+    const state: AjaxProbeState = {
+      warnings: [
+        `Detected ${page.items.length} server option${page.items.length === 1 ? "" : "s"} and followed the page's AJAX player flow.`,
+      ],
+      failures: [],
+    };
+
+    for (const item of page.items) {
+      const result = await probeServerItem(url, page, item, ctx, state);
+      if (result) return result;
     }
 
-    const html = await response.text();
-    const pageUrl = response.url || url;
-    const items = extractServerItems(html);
-    if (!items.length) return null;
+    throwAjaxProbeFailure(state);
+  }
+}
 
-    const pattern = await discoverAjaxPattern(html, pageUrl);
-    if (!pattern) return null;
+async function loadAjaxProbePage(url: string): Promise<AjaxProbePage | null> {
+  const response = await probeFetch(url, {
+    headers: { "User-Agent": "Fetchlane/1.0 (+ajax-probe)" },
+  });
+  if (!response.ok) {
+    throw new Error(`AJAX probe failed with HTTP ${response.status}.`);
+  }
 
-    const warnings = [
-      `Detected ${items.length} server option${items.length === 1 ? "" : "s"} and followed the page's AJAX player flow.`,
-    ];
-    const failures: ExtractionFailure[] = [];
+  const html = await readBodyCapped(response);
+  const pageUrl = response.url || url;
+  const items = extractServerItems(html);
+  if (!items.length) return null;
 
-    for (const item of items) {
-      const requestBody = buildRequestBody(item, pattern.fieldMap);
-      if (!requestBody) continue;
-      const body = new URLSearchParams(requestBody);
-      const embedResponse = await fetch(pattern.endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-          "Origin": new URL(pageUrl).origin,
-          "Referer": pageUrl,
-          "User-Agent": "Fetchlane/1.0 (+ajax-probe)",
-          "X-Requested-With": "XMLHttpRequest",
-        },
-        body,
-        redirect: "follow",
+  const pattern = await discoverAjaxPattern(html, pageUrl);
+  if (!pattern) return null;
+
+  return { html, pageUrl, items, pattern };
+}
+
+async function probeServerItem(
+  requestedUrl: string,
+  page: AjaxProbePage,
+  item: ServerItem,
+  ctx: ExtractionContext,
+  state: AjaxProbeState,
+): Promise<ExtractionResult | null> {
+  const requestBody = buildRequestBody(item, page.pattern.fieldMap);
+  if (!requestBody) return null;
+  const embedResponse = await probeFetch(page.pattern.endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+      Origin: new URL(page.pageUrl).origin,
+      Referer: page.pageUrl,
+      "User-Agent": "Fetchlane/1.0 (+ajax-probe)",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    body: new URLSearchParams(requestBody),
+  });
+  if (!embedResponse.ok) {
+    state.warnings.push(
+      `Player endpoint returned HTTP ${embedResponse.status} for ${serverLabel(item)}.`,
+    );
+    return null;
+  }
+
+  const embedHtml = await readBodyCapped(embedResponse);
+  const embedBaseUrl = embedResponse.url || page.pattern.endpoint;
+  const direct = resolveDirectSource(
+    requestedUrl,
+    page.pattern.endpoint,
+    item,
+    embedHtml,
+    embedBaseUrl,
+    state.warnings,
+  );
+  if (direct) return direct;
+  return probeEmbedFrames(
+    requestedUrl,
+    item,
+    embedHtml,
+    embedBaseUrl,
+    ctx,
+    state,
+  );
+}
+
+function resolveDirectSource(
+  requestedUrl: string,
+  endpoint: string,
+  item: ServerItem,
+  embedHtml: string,
+  embedBaseUrl: string,
+  warnings: string[],
+): ExtractionResult | null {
+  const sources = discoverSources(embedHtml, embedBaseUrl);
+  if (!sources.length) return null;
+  const direct = buildFallbackResult(requestedUrl, embedBaseUrl, sources[0], {
+    title: null,
+    thumbnail: null,
+    extraSources: sources.slice(1),
+  });
+  return {
+    ...direct,
+    backend: "ajax",
+    capability: {
+      kind: "fallback",
+      backend: "ajax",
+      reason:
+        "Fetchlane followed the page's AJAX player flow and found downloadable media.",
+    },
+    warnings: [
+      ...warnings,
+      `Resolved media sources from ${serverLabel(item)} via ${endpoint}.`,
+      ...direct.warnings,
+    ],
+  };
+}
+
+async function probeEmbedFrames(
+  requestedUrl: string,
+  item: ServerItem,
+  embedHtml: string,
+  embedBaseUrl: string,
+  ctx: ExtractionContext,
+  state: AjaxProbeState,
+): Promise<ExtractionResult | null> {
+  for (const iframeUrl of extractIframeUrls(embedHtml, embedBaseUrl)) {
+    try {
+      const nested = await ctx.probeNested(iframeUrl, {
+        skipBackends: ["ajax"],
       });
-      if (!embedResponse.ok) {
-        warnings.push(
-          `Player endpoint returned HTTP ${embedResponse.status} for ${serverLabel(item)}.`,
-        );
-        continue;
-      }
-      const embedHtml = await embedResponse.text();
-      const embedBaseUrl = embedResponse.url || pattern.endpoint;
-
-      const directSources = discoverSources(embedHtml, embedBaseUrl);
-      if (directSources.length) {
-        const direct = buildFallbackResult(url, embedBaseUrl, directSources[0], {
-          title: null,
-          thumbnail: null,
-          extraSources: directSources.slice(1),
-        });
-        return {
-          ...direct,
-          backend: "ajax",
-          capability: {
-            kind: "fallback",
-            backend: "ajax",
-            reason: "Fetchlane followed the page's AJAX player flow and found downloadable media.",
-          },
-          warnings: [
-            ...warnings,
-            `Resolved media sources from ${serverLabel(item)} via ${pattern.endpoint}.`,
-            ...direct.warnings,
-          ],
-        };
-      }
-
-      const iframeUrls = extractIframeUrls(embedHtml, embedBaseUrl);
-      for (const iframeUrl of iframeUrls) {
-        try {
-          const nested = await ctx.probeNested(iframeUrl, { skipBackends: ["ajax"] });
-          return {
-            ...nested,
-            requestedUrl: url,
-            warnings: [
-              ...warnings,
-              `Resolved ${serverLabel(item)} to embed ${iframeUrl}.`,
-              ...nested.warnings,
-            ],
-          };
-        } catch (error) {
-          if (error instanceof ExtractionFailure) {
-            failures.push(error);
-          }
-          warnings.push(
-            `Embed probe failed for ${serverLabel(item)}: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        }
-      }
-
-      try {
-        throw classifyGenericFailure(embedHtml);
-      } catch (error) {
-        if (error instanceof ExtractionFailure) {
-          failures.push(error);
-        }
-      }
-    }
-
-    if (failures.length) {
-      const best =
-        failures.find((failure) => failure.capability.kind === "drm") ??
-        failures.find((failure) => failure.capability.kind === "auth") ??
-        failures.find((failure) => failure.capability.kind === "blocked") ??
-        failures[0];
-      throw new ExtractionFailure(
-        best.message,
-        { ...best.capability, backend: "ajax" },
-        [...warnings, ...best.warnings],
+      return {
+        ...nested,
+        requestedUrl,
+        warnings: [
+          ...state.warnings,
+          `Resolved ${serverLabel(item)} to embed ${iframeUrl}.`,
+          ...nested.warnings,
+        ],
+      };
+    } catch (error) {
+      if (error instanceof ExtractionFailure) state.failures.push(error);
+      state.warnings.push(
+        `Embed probe failed for ${serverLabel(item)}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
 
+  try {
+    throw classifyGenericFailure(embedHtml);
+  } catch (error) {
+    if (error instanceof ExtractionFailure) state.failures.push(error);
+  }
+  return null;
+}
+
+function throwAjaxProbeFailure(state: AjaxProbeState): never {
+  if (state.failures.length) {
+    const best = pickBestFailure(state.failures);
     throw new ExtractionFailure(
-      "Fetchlane found AJAX-loaded player embeds, but none yielded a downloadable source.",
-      {
-        kind: "unsupported",
-        reason: "The page exposes server-player embeds, but none resolved to a usable media source.",
-        backend: "ajax",
-      },
-      warnings,
+      best.message,
+      { ...best.capability, backend: "ajax" },
+      [...state.warnings, ...best.warnings],
     );
   }
+
+  throw new ExtractionFailure(
+    "Fetchlane found AJAX-loaded player embeds, but none yielded a downloadable source.",
+    {
+      kind: "unsupported",
+      reason:
+        "The page exposes server-player embeds, but none resolved to a usable media source.",
+      backend: "ajax",
+    },
+    state.warnings,
+  );
 }
 
 export function extractServerItems(html: string): ServerItem[] {
   const items: ServerItem[] = [];
-  for (const match of html.matchAll(/<li\b([^>]+)>((?:[\s\S](?!<\/li>))*[\s\S]*?)<\/li>/gi)) {
+  for (const match of html.matchAll(/<li\b([^>]+)>([\s\S]*?)<\/li>/gi)) {
     const attrs = parseAttributes(match[1] ?? "");
     if (!EMBED_ITEM_CLASS_RE.test(attrs.class ?? "")) continue;
     items.push({
@@ -177,7 +249,10 @@ export function extractServerItems(html: string): ServerItem[] {
   return items;
 }
 
-export async function discoverAjaxPattern(html: string, pageUrl: string): Promise<AjaxPattern | null> {
+export async function discoverAjaxPattern(
+  html: string,
+  pageUrl: string,
+): Promise<AjaxPattern | null> {
   const ajaxBaseVars = new Map<string, string>();
   for (const match of html.matchAll(AJAX_URL_RE)) {
     ajaxBaseVars.set(match[1], match[2]);
@@ -193,7 +268,8 @@ export async function discoverAjaxPattern(html: string, pageUrl: string): Promis
     if (pattern) return pattern;
   }
 
-  const fallbackBase = ajaxBaseVars.get("MyAjaxURL") ?? [...ajaxBaseVars.values()][0];
+  const fallbackBase =
+    ajaxBaseVars.get("MyAjaxURL") ?? [...ajaxBaseVars.values()][0];
   if (fallbackBase) {
     return {
       endpoint: new URL("Single/Server.php", fallbackBase).toString(),
@@ -216,13 +292,20 @@ function findAjaxPatternInScript(
 
     const variableName = urlMatch[1] ?? null;
     const rawEndpoint = urlMatch[2];
-    const endpoint = resolveEndpoint(rawEndpoint, variableName, pageUrl, ajaxBaseVars);
+    const endpoint = resolveEndpoint(
+      rawEndpoint,
+      variableName,
+      pageUrl,
+      ajaxBaseVars,
+    );
     if (!endpoint) continue;
 
     const fieldMap = extractFieldMap(block);
     return {
       endpoint,
-      fieldMap: Object.keys(fieldMap).length ? fieldMap : { id: "id", i: "server" },
+      fieldMap: Object.keys(fieldMap).length
+        ? fieldMap
+        : { id: "id", i: "server" },
     };
   }
   return null;
@@ -258,20 +341,20 @@ function buildRequestBody(
 ): Record<string, string> | null {
   const body: Record<string, string> = {};
   for (const [field, dataKey] of Object.entries(fieldMap)) {
-    const value =
-      item.attrs[`data-${dataKey}`] ??
-      item.attrs[dataKey] ??
-      null;
+    const value = item.attrs[`data-${dataKey}`] ?? item.attrs[dataKey] ?? null;
     if (!value) return null;
     body[field] = value;
   }
   return body;
 }
 
-async function fetchRelevantScripts(html: string, pageUrl: string): Promise<string[]> {
+async function fetchRelevantScripts(
+  html: string,
+  pageUrl: string,
+): Promise<string[]> {
   const pageOrigin = new URL(pageUrl).origin;
   const scriptUrls = [...html.matchAll(SCRIPT_SRC_RE)]
-    .map((match) => sanitizeUrl(match[1], pageUrl))
+    .map((match) => sanitizeCandidate(match[1], pageUrl))
     .filter((value): value is string => !!value)
     .filter((value) => {
       try {
@@ -282,18 +365,19 @@ async function fetchRelevantScripts(html: string, pageUrl: string): Promise<stri
     })
     .slice(0, SCRIPT_FETCH_LIMIT);
 
-  const responses = await Promise.all(scriptUrls.map(async (scriptUrl) => {
-    try {
-      const response = await fetch(scriptUrl, {
-        headers: { "User-Agent": "Fetchlane/1.0 (+ajax-probe)" },
-        redirect: "follow",
-      });
-      if (!response.ok) return null;
-      return await response.text();
-    } catch {
-      return null;
-    }
-  }));
+  const responses = await Promise.all(
+    scriptUrls.map(async (scriptUrl) => {
+      try {
+        const response = await probeFetch(scriptUrl, {
+          headers: { "User-Agent": "Fetchlane/1.0 (+ajax-probe)" },
+        });
+        if (!response.ok) return null;
+        return await readBodyCapped(response);
+      } catch {
+        return null;
+      }
+    }),
+  );
 
   return responses.filter((value): value is string => !!value);
 }
@@ -307,24 +391,17 @@ function extractInlineScripts(html: string): string[] {
 function extractIframeUrls(html: string, baseUrl: string): string[] {
   const urls = new Set<string>();
   for (const match of html.matchAll(IFRAME_SRC_RE)) {
-    const resolved = sanitizeUrl(match[1], baseUrl);
+    const resolved = sanitizeCandidate(match[1], baseUrl);
     if (resolved) urls.add(resolved);
   }
   return [...urls];
 }
 
-function sanitizeUrl(raw: string | undefined, baseUrl: string): string | null {
-  if (!raw || raw.startsWith("data:") || raw.startsWith("blob:")) return null;
-  try {
-    return new URL(raw, baseUrl).toString();
-  } catch {
-    return null;
-  }
-}
-
 function parseAttributes(raw: string): Record<string, string> {
   const attrs: Record<string, string> = {};
-  for (const match of raw.matchAll(/([:@A-Za-z0-9_-]+)\s*=\s*["']([^"']*)["']/g)) {
+  for (const match of raw.matchAll(
+    /([:@A-Za-z0-9_-]+)\s*=\s*["']([^"']*)["']/g,
+  )) {
     attrs[match[1]] = match[2];
   }
   return attrs;

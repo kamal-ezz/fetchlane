@@ -4,60 +4,80 @@
   "description": "Desktop download manager for yt-dlp",
   "author": "Kamal Ezzarmou",
   "type": "module",
+  "packageManager": "bun@1.3.10",
   "main": "electron-dist/main.js",
   "scripts": {
     "dev:renderer": "vite dev",
-    "dev:electron:build": "tsc -p electron/tsconfig.json && node scripts/write-cjs-pkg.mjs",
+    "dev:electron:build": "bun scripts/clean-electron-dist.mjs && tsc -p electron/tsconfig.json && tsc -p electron/tsconfig.preload.json && bun run build:preload && bun scripts/write-cjs-pkg.mjs",
     "dev:electron:tsc": "tsc -w --preserveWatchOutput -p electron/tsconfig.json",
+    "dev:electron:preload": "esbuild electron/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=electron-dist/preload.js --watch --log-level=warning",
     "dev:electron:run": "cross-env NODE_ENV=development electronmon .",
-    "dev:electron": "pnpm dev:electron:build && concurrently --kill-others --names tsc,electron --prefix-colors blue,green \"pnpm dev:electron:tsc\" \"pnpm dev:electron:run\"",
-    "dev": "concurrently --kill-others \"pnpm dev:renderer\" \"wait-on --timeout 30000 --delay 500 http://localhost:1420 && pnpm dev:electron\"",
+    "dev:electron": "bun run dev:electron:build && concurrently --kill-others --names tsc,preload,electron --prefix-colors blue,magenta,green \"bun run dev:electron:tsc\" \"bun run dev:electron:preload\" \"bun run dev:electron:run\"",
+    "dev": "concurrently --kill-others \"bun run dev:renderer\" \"wait-on --timeout 30000 --delay 500 http://localhost:1420 && bun run dev:electron\"",
     "build:renderer": "vite build",
-    "build:electron": "tsc -p electron/tsconfig.json && node scripts/write-cjs-pkg.mjs",
-    "build": "npm run build:renderer && npm run build:electron",
-    "postinstall": "electron-builder install-app-deps",
-    "dist": "npm run build && electron-builder",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "build:preload": "esbuild electron/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=electron-dist/preload.js",
+    "build:electron": "bun scripts/clean-electron-dist.mjs && tsc -p electron/tsconfig.json && tsc -p electron/tsconfig.preload.json && bun run build:preload && bun scripts/write-cjs-pkg.mjs",
+    "build": "bun run build:renderer && bun run build:electron",
+    "postinstall": "node node_modules/electron-builder/out/cli/cli.js install-app-deps",
+    "dist": "bun run build && electron-builder",
+    "check:renderer": "tsc --noEmit",
+    "check:electron": "tsc -p electron/tsconfig.json --noEmit && tsc -p electron/tsconfig.preload.json --noEmit",
+    "check": "bun run lint && bun run check:renderer && bun run check:electron",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
     "test": "vitest run",
-    "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
+    "check:watch": "tsc --noEmit --watch --preserveWatchOutput"
   },
   "license": "MIT",
   "devDependencies": {
-    "@sveltejs/adapter-static": "^3.0.6",
-    "@sveltejs/kit": "^2.9.0",
-    "@sveltejs/vite-plugin-svelte": "^5.0.0",
+    "@biomejs/biome": "^2.5.6",
+    "@tailwindcss/vite": "^4.3.3",
+    "@testing-library/react": "^16.3.2",
+    "@testing-library/user-event": "^14.6.1",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^25.8.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.0.0",
     "cross-env": "^7.0.3",
     "electron": "^36.0.0",
     "electron-builder": "^25.0.0",
     "electronmon": "^2.0.4",
-    "svelte": "^5.0.0",
-    "svelte-check": "^4.0.0",
-    "typescript": "~5.6.2",
+    "esbuild": "^0.25.12",
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "~7.0.2",
     "vite": "^6.0.3",
     "vitest": "^4.1.6",
     "wait-on": "^8.0.0"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild",
-      "electron",
-      "better-sqlite3"
-    ]
   },
   "electronmon": {
     "patterns": [
       "electron-dist/**/*.js",
       "!node_modules/**",
       "!build/**",
-      "!.svelte-kit/**",
       "!src/**"
     ],
     "logLevel": "quiet"
   },
+  "trustedDependencies": [
+    "better-sqlite3",
+    "electron",
+    "esbuild"
+  ],
   "dependencies": {
-    "better-sqlite3": "^12.9.0"
+    "@base-ui/react": "^1.6.0",
+    "@tanstack/react-table": "^8.21.3",
+    "better-sqlite3": "^12.9.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.28.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwind-merge": "^3.6.0",
+    "zod": "^4.4.3",
+    "zustand": "^5.0.14"
   }
 }
