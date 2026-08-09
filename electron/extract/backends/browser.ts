@@ -26,6 +26,7 @@ import {
   type RenderedMediaMetadata,
 } from "../rendered-media";
 import { probeDirectDownloadSource } from "../../services/direct-download-http";
+import { createSafeDispatcher } from "../../services/safe-network";
 import { openRequestContext } from "../../services/request-context";
 import { detectDocumentRestriction } from "../classify";
 import { getBuiltinBrowserSession } from "../../services/builtin-browser-session";
@@ -36,6 +37,7 @@ const BLOCK_SETTLE_DELAY_MS = 2000;
 const MAX_BLOCK_SETTLES = 2;
 const MAX_RUNTIME_HTML_CHARS = 5 * 1024 * 1024;
 const MAX_TRACKED_REQUESTS = 512;
+const sourceProbeDispatcher = createSafeDispatcher();
 
 type RenderedPage = {
   html: string;
@@ -123,7 +125,7 @@ async function probeSourceSize(
       source.url,
       AbortSignal.timeout(6_000),
       requestContext,
-      undefined,
+      sourceProbeDispatcher,
     );
     return result.totalBytes;
   } catch {

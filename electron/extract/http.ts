@@ -1,8 +1,12 @@
 import { assertSafeProbeUrl } from "../core/url-security";
+import { redirectedHeaders } from "../core/redirect-headers";
+import type { Dispatcher } from "undici";
+import { createSafeDispatcher } from "../services/safe-network";
 
 const PROBE_FETCH_TIMEOUT_MS = 10_000;
 const PROBE_MAX_BODY_BYTES = 5 * 1024 * 1024;
 const MAX_PROBE_REDIRECTS = 5;
+const probeDispatcher = createSafeDispatcher();
 
 export type ProbeRequestInit = Omit<RequestInit, "redirect" | "signal">;
 
@@ -18,11 +22,13 @@ export async function probeFetch(
     redirectCount <= MAX_PROBE_REDIRECTS;
     redirectCount++
   ) {
-    const response = await fetch(currentUrl, {
+    const fetchOptions: RequestInit & { dispatcher: Dispatcher } = {
       ...requestInit,
       redirect: "manual",
       signal: AbortSignal.timeout(PROBE_FETCH_TIMEOUT_MS),
-    });
+      dispatcher: probeDispatcher,
+    };
+    const response = await fetch(currentUrl, fetchOptions);
     if (![301, 302, 303, 307, 308].includes(response.status)) return response;
 
     const location = response.headers.get("location");
@@ -55,12 +61,7 @@ function redirectedRequest(
   previousUrl: string,
   nextUrl: string,
 ): ProbeRequestInit {
-  const headers = new Headers(init.headers);
-  if (new URL(previousUrl).origin !== new URL(nextUrl).origin) {
-    headers.delete("authorization");
-    headers.delete("cookie");
-    headers.delete("proxy-authorization");
-  }
+  const headers = redirectedHeaders(init.headers, previousUrl, nextUrl);
   const method = (init.method ?? "GET").toUpperCase();
   if (
     status === 303 ||

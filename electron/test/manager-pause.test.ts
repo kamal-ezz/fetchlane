@@ -41,6 +41,7 @@ const baseSpec = {
 function testYtdlp() {
   return {
     cookiesArgsForUrl: async () => [],
+    proxyUrl: (override: string) => override,
     ensure: async () => ({ path: "yt-dlp", version: "test" }),
   } as never;
 }

@@ -56,7 +56,7 @@ describe("GenericProbeBackend", () => {
           <html>
             <head>
               <title>Sample Clip</title>
-              <meta property="og:image" content="https://img.example.com/thumb.jpg" />
+              <meta property="og:image" content="/thumb.jpg" />
             </head>
             <body>
               <video src="/media/video.m3u8"></video>
@@ -75,7 +75,7 @@ describe("GenericProbeBackend", () => {
     const result = await backend.probe("https://example.com/watch/123", ctx);
 
     expect(result?.probe?.title).toBe("Sample Clip");
-    expect(result?.probe?.thumbnail).toBe("https://img.example.com/thumb.jpg");
+    expect(result?.probe?.thumbnail).toBe("https://example.com/thumb.jpg");
     expect(result?.sources.map((source) => source.kind)).toEqual([
       "hls",
       "direct",

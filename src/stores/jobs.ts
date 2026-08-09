@@ -1,4 +1,4 @@
-import { api, events } from "@/lib/api";
+import { api, events, type StateEvt } from "@/lib/api";
 import { historyJobs as selectHistoryJobs } from "@/app/job-workspace-model";
 import { isTerminal, type Job, type JobSpec } from "@/lib/types";
 import { createStore } from "@/stores/store";
@@ -36,6 +36,28 @@ function patchJob(id: string, patch: Partial<Job> | ((job: Job) => Job)): void {
     return next;
   });
   if (touchedHistory) refreshHistory();
+}
+
+export function applyJobState(job: Job, event: StateEvt): Job {
+  return {
+    ...job,
+    state: event.state,
+    error: event.error,
+    outputFile: event.outputFile,
+    queuePosition: event.queuePosition,
+    finishedAt: event.finishedAt,
+    spec:
+      event.downloadEngine === undefined
+        ? {
+            ...job.spec,
+            requestContext: event.requestContext ?? undefined,
+          }
+        : {
+            ...job.spec,
+            downloadEngine: event.downloadEngine,
+            requestContext: event.requestContext ?? undefined,
+          },
+  };
 }
 
 function applyQueuePositions(
@@ -81,22 +103,18 @@ async function initialize(): Promise<void> {
           requestContext,
         }) => {
           afterSnapshot(() =>
-            patchJob(id, (job) => ({
-              ...job,
-              state,
-              error,
-              outputFile: outputFile || job.outputFile,
-              queuePosition,
-              finishedAt,
-              spec:
-                downloadEngine === undefined
-                  ? { ...job.spec, requestContext: requestContext ?? undefined }
-                  : {
-                      ...job.spec,
-                      downloadEngine,
-                      requestContext: requestContext ?? undefined,
-                    },
-            })),
+            patchJob(id, (job) =>
+              applyJobState(job, {
+                id,
+                state,
+                error,
+                outputFile,
+                queuePosition,
+                finishedAt,
+                downloadEngine,
+                requestContext,
+              }),
+            ),
           );
         },
       ),

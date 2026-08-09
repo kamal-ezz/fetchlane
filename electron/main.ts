@@ -24,7 +24,7 @@ if (process.platform === "linux") {
 import * as path from "path";
 import { Manager } from "./services/manager";
 import { DEFAULT_NETWORK_OPTIONS } from "./services/manager.types";
-import { YtdlpBin } from "./services/ytdlp";
+import { purgeStaleCookieDirectories, YtdlpBin } from "./services/ytdlp";
 import { JobsDb } from "./services/db";
 import { checkFfmpegDependency } from "./core/dependencies";
 import { createProbePipeline } from "./extract/create-pipeline";
@@ -37,8 +37,10 @@ import { createJobNotifier, type JobNotifier } from "./app/notifications";
 import {
   clearBuiltinBrowserData,
   getBuiltinBrowserSession,
+  setBuiltinBrowserProxy,
 } from "./services/builtin-browser-session";
 import { BuiltinBrowserController } from "./app/builtin-browser";
+import { startSafeProxy, type SafeProxy } from "./services/safe-proxy";
 
 const isDev = process.env.NODE_ENV === "development";
 const DEV_ORIGIN = "http://localhost:1420";
@@ -69,6 +71,7 @@ let extractionPipeline: ExtractionPipeline;
 let db: JobsDb | null = null;
 let tray: TrayController | null = null;
 let notifier: JobNotifier | null = null;
+let safeProxy: SafeProxy | null = null;
 let quitAllowed = false;
 let quitCheckInProgress = false;
 
@@ -215,8 +218,13 @@ function desktopNotificationsFromSettings(): boolean {
 
 async function initializeRuntime(): Promise<boolean> {
   const appDataDir = app.getPath("userData");
-  ytdlp = new YtdlpBin(undefined, (url) =>
-    getBuiltinBrowserSession().cookies.get({ url }),
+  purgeStaleCookieDirectories();
+  safeProxy = await startSafeProxy();
+  await setBuiltinBrowserProxy(safeProxy.url);
+  ytdlp = new YtdlpBin(
+    undefined,
+    (url) => getBuiltinBrowserSession().cookies.get({ url }),
+    (upstreamProxy) => safeProxy!.urlFor(upstreamProxy),
   );
   if (!(await verifyRequiredDependencies())) {
     app.quit();
@@ -284,4 +292,6 @@ app.on("will-quit", () => {
   db?.close();
   db = null;
   ytdlp?.dispose();
+  void safeProxy?.close();
+  safeProxy = null;
 });

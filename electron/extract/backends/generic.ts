@@ -59,9 +59,12 @@ export class GenericProbeBackend implements ExtractionBackendModule {
       matchMeta(html, "twitter:title"),
       matchTagContent(html, "title"),
     );
-    const thumbnail = firstNonEmpty(
-      matchMeta(html, "og:image"),
-      matchMeta(html, "twitter:image"),
+    const thumbnail = resolveThumbnailUrl(
+      firstNonEmpty(
+        matchMeta(html, "og:image"),
+        matchMeta(html, "twitter:image"),
+      ),
+      finalUrl,
     );
 
     return buildFallbackResult(url, finalUrl, sources[0], {
@@ -70,6 +73,13 @@ export class GenericProbeBackend implements ExtractionBackendModule {
       extraSources: sources.slice(1),
     });
   }
+}
+
+export function resolveThumbnailUrl(
+  thumbnail: string | null,
+  baseUrl: string,
+): string | null {
+  return thumbnail ? sanitizeCandidate(thumbnail, baseUrl) : null;
 }
 
 export function buildFallbackResult(
@@ -279,7 +289,10 @@ export function sanitizeCandidate(
 ): string | null {
   if (!raw || raw.startsWith("data:") || raw.startsWith("blob:")) return null;
   try {
-    return new URL(raw, baseUrl).toString();
+    const candidate = new URL(raw, baseUrl);
+    return candidate.protocol === "http:" || candidate.protocol === "https:"
+      ? candidate.toString()
+      : null;
   } catch {
     return null;
   }

@@ -12,6 +12,7 @@ import {
   hasOwn,
   rejectUnknownFields,
 } from "./primitives";
+import { parseDirectProxyUrl } from "../direct-network";
 
 const NETWORK_OPTION_KEYS = new Set([
   "rateLimit",
@@ -49,11 +50,7 @@ export function validatePartialNetworkOptions(
     );
   }
   if (hasOwn(raw, "proxy")) {
-    result.proxy = asLimitedString(
-      raw.proxy,
-      "networkOptions.proxy",
-      8 * 1024,
-    ).trim();
+    result.proxy = validatedProxy(raw.proxy, "networkOptions.proxy");
   }
   return result;
 }
@@ -77,10 +74,16 @@ export function validateNetworkOptions(value: unknown): NetworkOptions {
       "concurrentFragments",
       MAX_CONCURRENT_FRAGMENTS,
     ),
-    proxy: asLimitedString(
-      raw.proxy ?? DEFAULT_NETWORK_OPTIONS.proxy,
-      "proxy",
-      8 * 1024,
-    ).trim(),
+    proxy: validatedProxy(raw.proxy ?? DEFAULT_NETWORK_OPTIONS.proxy, "proxy"),
   };
+}
+
+function validatedProxy(value: unknown, name: string): string {
+  const proxy = asLimitedString(value, name, 8 * 1024).trim();
+  try {
+    parseDirectProxyUrl(proxy);
+    return proxy;
+  } catch {
+    throw new Error(`${name} must be an HTTP or HTTPS proxy URL`);
+  }
 }

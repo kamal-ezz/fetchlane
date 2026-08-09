@@ -19,8 +19,9 @@ TypeScript.
 - Detect FFmpeg availability and provide platform-specific setup guidance.
 - Turn common download failures into actionable messages with copyable diagnostics.
 - Integrate with native notifications and tray controls.
-- Pass browser cookies, proxy settings, retry settings, rate limits, and
-  concurrent fragment options through to `yt-dlp`.
+- Use cookies from Fetchlane's built-in browser for sites that require login.
+- Pass proxy settings, retry settings, rate limits, and concurrent fragment
+  options through to `yt-dlp`.
 
 ## Architecture Notes
 
@@ -31,7 +32,6 @@ TypeScript.
 
 - Bun for development.
 - `yt-dlp` and `ffmpeg` on your PATH. Fetchlane shows a clear startup error if either is missing.
-- A local browser profile if you enable "cookies from browser".
 
 ## Develop
 
@@ -63,10 +63,12 @@ instructions.
 
 ## Data And Privacy
 
-The app stores settings and terminal job history under Electron's `userData`
-directory for the current platform. Browser cookies are not stored by this app;
-when enabled, the selected browser name is passed to `yt-dlp` via
-`--cookies-from-browser`.
+The app stores settings, terminal job history, and the built-in browser session
+under Electron's `userData` directory for the current platform. When a matching
+site needs authentication, Fetchlane writes the built-in browser's cookies to a
+restricted temporary cookie file for `yt-dlp`. Temporary cookie files are
+removed during normal shutdown, and stale files from an interrupted run are
+purged on the next launch. Saved browser data can be cleared in Settings.
 
 Fetchlane uses the system-installed `yt-dlp`; install and update it with your
 platform's package manager.

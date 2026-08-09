@@ -30,6 +30,7 @@ const baseSpec = {
 function testYtdlp(): YtdlpBin {
   return {
     cookiesArgsForUrl: async () => [],
+    proxyUrl: (override: string) => override,
     ensure: async () => ({ path: "yt-dlp", version: "test" }),
   } as unknown as YtdlpBin;
 }
@@ -410,6 +411,7 @@ describe("Manager shutdown helpers", () => {
     let ensureCalls = 0;
     const ytdlp = {
       cookiesArgsForUrl: async () => [],
+      proxyUrl: (override: string) => override,
       ensure: () => {
         ensureCalls++;
         return new Promise(() => {});
@@ -450,6 +452,7 @@ describe("Manager shutdown helpers", () => {
     );
     const ytdlp = {
       cookiesArgsForUrl: async () => [],
+      proxyUrl: (override: string) => override,
       ensure: () => ensureReady,
     } as unknown as YtdlpBin;
     const manager = new Manager(ytdlp, 1, () => {});
@@ -524,6 +527,7 @@ describe("Manager shutdown helpers", () => {
     );
     const ytdlp = {
       cookiesArgsForUrl: async () => [],
+      proxyUrl: (override: string) => override,
       ensure: () => ensureReady,
     } as unknown as YtdlpBin;
     const manager = new Manager(ytdlp, 1, () => {});

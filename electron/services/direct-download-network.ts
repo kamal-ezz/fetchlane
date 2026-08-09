@@ -1,15 +1,15 @@
-import { ProxyAgent, type Dispatcher } from "undici";
+import { Agent, type Dispatcher } from "undici";
 import {
   parseDirectProxyUrl,
   parseDirectRateLimit,
 } from "../core/direct-network";
-import { assertSafeProbeUrl } from "../core/url-security";
 import { DirectDownloadError } from "./direct-download-error";
+import { createSafeLookup } from "./safe-network";
 
 export { supportsNativeDirectNetwork } from "../core/direct-network";
 
 export interface DirectDownloadNetwork {
-  dispatcher: Dispatcher | undefined;
+  dispatcher: Dispatcher;
   throttle(byteLength: number, signal: AbortSignal): Promise<void>;
   close(): Promise<void>;
 }
@@ -20,21 +20,14 @@ export async function createDirectDownloadNetwork(
 ): Promise<DirectDownloadNetwork> {
   const bytesPerSecond = parseDirectRateLimit(rateLimit);
   const proxyUrl = parseDirectProxyUrl(proxy);
-  let dispatcher: ProxyAgent | undefined;
   if (proxyUrl) {
-    const publicProxyUrl = new URL(proxyUrl);
-    publicProxyUrl.username = "";
-    publicProxyUrl.password = "";
-    try {
-      await assertSafeProbeUrl(publicProxyUrl.toString());
-    } catch {
-      throw new DirectDownloadError(
-        "The proxy server must use a public HTTP or HTTPS address.",
-        false,
-      );
-    }
-    dispatcher = new ProxyAgent(proxyUrl.toString());
+    throw new DirectDownloadError(
+      "Custom proxies must use the guarded yt-dlp engine.",
+      false,
+    );
   }
+  const lookup = createSafeLookup();
+  const dispatcher: Dispatcher = new Agent({ connect: { lookup } });
   const limiter = bytesPerSecond
     ? new AggregateRateLimiter(bytesPerSecond)
     : null;
@@ -42,7 +35,7 @@ export async function createDirectDownloadNetwork(
     dispatcher,
     throttle: (byteLength, signal) =>
       limiter?.throttle(byteLength, signal) ?? Promise.resolve(),
-    close: () => dispatcher?.destroy() ?? Promise.resolve(),
+    close: () => dispatcher.destroy(),
   };
 }
 
