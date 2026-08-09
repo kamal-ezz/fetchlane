@@ -12,8 +12,7 @@ export function supportsNativeDirectNetwork(
 ): boolean {
   try {
     parseDirectRateLimit(rateLimit);
-    parseDirectProxyUrl(proxy);
-    return true;
+    return proxy.trim() === "";
   } catch {
     return false;
   }

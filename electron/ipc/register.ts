@@ -25,6 +25,7 @@ import type { ExtractionPipeline } from "../extract/pipeline";
 import type { JobsDb } from "../services/db";
 import type { Manager } from "../services/manager";
 import { checkOutputStorage } from "../services/storage";
+import { loadThumbnailDataUrl } from "../services/thumbnail";
 
 interface TrustedIpcMain {
   handle(
@@ -49,6 +50,9 @@ export function registerIpcHandlers(
 ): void {
   const { pipeline, manager, db } = dependencies;
   ipcMain.handle("probe-url", (_, url) => pipeline.probe(asUrl(url)));
+  ipcMain.handle("load-thumbnail", (_, url) =>
+    loadThumbnailDataUrl(asUrl(url)),
+  );
   ipcMain.handle("open-builtin-browser", (_, url) =>
     dependencies.openBuiltinBrowser(asUrl(url)),
   );
@@ -116,11 +120,15 @@ export function registerIpcHandlers(
   ipcMain.handle("show-in-folder", (_, value) => {
     shell.showItemInFolder(asPath(value, "path"));
   });
-  ipcMain.handle("settings-load", () => db?.kvGet("settings") ?? null);
+  ipcMain.handle("settings-load", () =>
+    restorePreference(db?.kvGet("settings"), validateSettings),
+  );
   ipcMain.handle("settings-save", (_, value) => {
     db?.kvSet("settings", validateSettings(value));
   });
-  ipcMain.handle("presets-load", () => db?.kvGet("presets") ?? null);
+  ipcMain.handle("presets-load", () =>
+    restorePreference(db?.kvGet("presets"), validatePresets),
+  );
   ipcMain.handle("presets-save", (_, value) => {
     db?.kvSet("presets", validatePresets(value));
   });
@@ -144,6 +152,18 @@ export function registerIpcHandlers(
     () => dependencies.getWindow()?.isMaximized() ?? false,
   );
   ipcMain.handle("window-platform", () => process.platform);
+}
+
+export function restorePreference<T>(
+  value: unknown,
+  validate: (value: unknown) => T,
+): T | null {
+  if (value === null || value === undefined) return null;
+  try {
+    return validate(value);
+  } catch {
+    return null;
+  }
 }
 
 function optionalRequiredBytes(value: unknown): number | null {

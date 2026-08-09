@@ -18,11 +18,16 @@ as untrusted input. The app:
   context isolation, Node integration disabled, and denied permissions;
 - blocks renderer navigation, popups, webviews, and IPC from untrusted frames;
 - serves packaged assets through a traversal-safe custom protocol;
+- blocks outbound download and thumbnail connections to loopback, link-local,
+  and private network addresses;
 - launches `yt-dlp` without a shell and rejects advanced options that can load
   code, configuration, plugins, or execute commands;
 - requires system-installed `yt-dlp` and FFmpeg; it does not download, bundle,
   or update either dependency;
 - does not attempt to bypass DRM.
 
-Browser-cookie access is opt-in. Fetchlane passes the selected browser name to
-`yt-dlp`; it does not copy browser cookies into its own settings database.
+Fetchlane keeps login data in its isolated built-in browser session. For a
+matching site, it writes cookies to a permission-restricted temporary Netscape
+cookie file that `yt-dlp` reads. These files are removed during normal shutdown,
+and stale files from an interrupted run are purged on the next launch. The
+persistent built-in browser session can be cleared from Settings.

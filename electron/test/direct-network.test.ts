@@ -29,6 +29,8 @@ describe("native download network options", () => {
   });
 
   it.each([
+    "http://proxy.example",
+    "https://user:secret@proxy.example:8443",
     "socks5://proxy.example",
     "http://proxy.example/path",
     "http://proxy.example?mode=fast",

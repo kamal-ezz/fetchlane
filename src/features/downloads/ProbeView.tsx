@@ -6,6 +6,7 @@ import { enqueueJob } from "@/stores/downloads";
 import { setDefaultOutputDir, settings } from "@/stores/settings";
 import { useStore } from "@/stores/store";
 import { api } from "@/lib/api";
+import { SafeRemoteImage } from "@/components/SafeRemoteImage";
 import DestinationPicker from "@/features/downloads/DestinationPicker";
 import PlaylistPanel from "@/features/downloads/PlaylistPanel";
 import { cn } from "@/lib/cn";
@@ -311,7 +312,7 @@ function ProbeSession({ probe, onClear }: Props) {
     <div className="mt-[1.35rem]">
       <header className="flex min-w-0 items-center gap-[0.9rem] max-panel:items-start">
         {probeData?.thumbnail && (
-          <img
+          <SafeRemoteImage
             className="h-12 w-[84px] shrink-0 rounded-md border border-border object-cover"
             src={probeData.thumbnail}
             alt=""

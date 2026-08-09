@@ -1,4 +1,5 @@
 import { assertSafeProbeUrl } from "../core/url-security";
+import { redirectedHeaders } from "../core/redirect-headers";
 import { fetch as undiciFetch, type Dispatcher, type Response } from "undici";
 import { DirectDownloadError } from "./direct-download-error";
 import { filenameFromResponse } from "./direct-download-file";
@@ -22,7 +23,7 @@ export async function probeDirectDownloadSource(
   url: string,
   signal: AbortSignal,
   requestContext: DirectRequestContext | null,
-  dispatcher: Dispatcher | undefined,
+  dispatcher: Dispatcher,
 ): Promise<SourceProbe> {
   const headers = directDownloadHeaders(url, requestContext);
   headers.set("Range", "bytes=0-0");
@@ -56,7 +57,7 @@ export async function fetchDirectDownload(
   url: string,
   initialHeaders: Headers,
   signal: AbortSignal,
-  dispatcher: Dispatcher | undefined,
+  dispatcher: Dispatcher,
 ): Promise<Response> {
   let currentUrl = await assertSafeProbeUrl(url);
   let headers = new Headers(initialHeaders);
@@ -81,12 +82,7 @@ export async function fetchDirectDownload(
     const nextUrl = await assertSafeProbeUrl(
       new URL(location, currentUrl).toString(),
     );
-    if (new URL(currentUrl).origin !== new URL(nextUrl).origin) {
-      headers = new Headers(headers);
-      headers.delete("authorization");
-      headers.delete("cookie");
-      headers.delete("proxy-authorization");
-    }
+    headers = redirectedHeaders(headers, currentUrl, nextUrl);
     await response.body?.cancel();
     currentUrl = nextUrl;
   }

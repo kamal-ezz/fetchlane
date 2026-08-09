@@ -12,6 +12,7 @@ declare global {
   interface Window {
     electronAPI: {
       probeUrl: (url: string) => Promise<unknown>;
+      loadThumbnail: (url: string) => Promise<unknown>;
       enqueue: (spec: JobSpec) => Promise<unknown>;
       pause: (id: string) => Promise<unknown>;
       pauseAll: () => Promise<unknown>;
@@ -76,6 +77,7 @@ const bridge: Window["electronAPI"] =
 
 export const api = {
   probeUrl: (url: string) => bridge.probeUrl(url) as Promise<ExtractionResult>,
+  loadThumbnail: (url: string) => bridge.loadThumbnail(url) as Promise<string>,
   enqueue: (spec: JobSpec) => bridge.enqueue(spec) as Promise<string>,
   pause: (id: string) => bridge.pause(id) as Promise<void>,
   pauseAll: () => bridge.pauseAll() as Promise<void>,

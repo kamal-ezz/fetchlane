@@ -63,6 +63,7 @@ const PROBE_TIMEOUT_MS = 60_000;
 const VERSION_TIMEOUT_MS = 10_000;
 const MAX_PROBE_OUTPUT_BYTES = 32 * 1024 * 1024;
 const MAX_VERSION_OUTPUT_BYTES = 64 * 1024;
+const COOKIE_DIRECTORY_PREFIX = "fetchlane-cookies-";
 
 export interface YtdlpCookie {
   name: string;
@@ -85,6 +86,7 @@ export class YtdlpBin {
   constructor(
     private readonly spawn?: ProcessSpawner,
     private readonly cookieProvider?: YtdlpCookieProvider,
+    private readonly safeProxyUrlFor?: (upstreamProxy: string) => string,
   ) {}
 
   ensure(): Promise<YtdlpInfo> {
@@ -111,6 +113,7 @@ export class YtdlpBin {
         "--flat-playlist",
         "--no-warnings",
         "--no-playlist-reverse",
+        ...this.proxyArgs(),
         ...(await this.cookiesArgsForUrl(url)),
         url,
       ],
@@ -139,6 +142,15 @@ export class YtdlpBin {
     return ["--cookies", cookieJar];
   }
 
+  proxyUrl(override: string): string {
+    return this.safeProxyUrlFor?.(override.trim()) ?? override.trim();
+  }
+
+  private proxyArgs(): string[] {
+    const proxy = this.proxyUrl("");
+    return proxy ? ["--proxy", proxy] : [];
+  }
+
   dispose(): void {
     if (!this.cookieDirectory) return;
     fs.rmSync(this.cookieDirectory, { recursive: true, force: true });
@@ -148,13 +160,40 @@ export class YtdlpBin {
   private cookieJarPath(url: string): string {
     if (!this.cookieDirectory) {
       this.cookieDirectory = fs.mkdtempSync(
-        path.join(os.tmpdir(), "fetchlane-cookies-"),
+        path.join(os.tmpdir(), COOKIE_DIRECTORY_PREFIX),
       );
       fs.chmodSync(this.cookieDirectory, 0o700);
     }
     const origin = new URL(url).origin;
     const name = createHash("sha256").update(origin).digest("hex");
     return path.join(this.cookieDirectory, `${name}.txt`);
+  }
+}
+
+export function purgeStaleCookieDirectories(
+  temporaryDirectory: string = os.tmpdir(),
+): void {
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(temporaryDirectory, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (
+      !entry.isDirectory() ||
+      !entry.name.startsWith(COOKIE_DIRECTORY_PREFIX)
+    ) {
+      continue;
+    }
+    try {
+      fs.rmSync(path.join(temporaryDirectory, entry.name), {
+        recursive: true,
+        force: true,
+      });
+    } catch {
+      // A stale cookie directory that cannot be removed remains owner-only.
+    }
   }
 }
 

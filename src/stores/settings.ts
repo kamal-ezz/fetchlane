@@ -106,7 +106,9 @@ async function loadSettings(): Promise<Settings | null> {
   try {
     stored = JSON.parse(legacy) as Settings;
     await api.settingsSave(stored);
-  } catch {}
+  } catch {
+    stored = null;
+  }
   localStorage.removeItem(LEGACY_STORAGE_KEY);
   return stored;
 }

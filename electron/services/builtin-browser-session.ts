@@ -22,6 +22,15 @@ export async function clearBuiltinBrowserData(): Promise<void> {
   ]);
 }
 
+export async function setBuiltinBrowserProxy(proxyUrl: string): Promise<void> {
+  const targetSession = getBuiltinBrowserSession();
+  await targetSession.setProxy({
+    proxyRules: proxyUrl,
+    proxyBypassRules: "<-loopback>",
+  });
+  await targetSession.closeAllConnections();
+}
+
 function secureSession(targetSession: Electron.Session): void {
   const checkedHosts = new Map<string, Promise<string>>();
   targetSession.setPermissionCheckHandler(() => false);

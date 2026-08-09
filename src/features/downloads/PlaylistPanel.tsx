@@ -5,6 +5,7 @@ import { presets } from "@/stores/presets";
 import { useStore } from "@/stores/store";
 import DestinationPicker from "@/features/downloads/DestinationPicker";
 import { cn } from "@/lib/cn";
+import { SafeRemoteImage } from "@/components/SafeRemoteImage";
 import {
   Select,
   SelectContent,
@@ -359,7 +360,7 @@ export default function PlaylistPanel({
                 <span>{index + 1}</span>
               </Label>
               {entry.thumbnail && (
-                <img
+                <SafeRemoteImage
                   className="playlist-thumb h-12 w-[84px] rounded-md border border-border object-cover [grid-area:thumb] max-sm:hidden"
                   src={entry.thumbnail}
                   alt=""

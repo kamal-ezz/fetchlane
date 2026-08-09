@@ -7,7 +7,10 @@ import type {
   DirectDownloadCheckpoint,
   DirectDownloadPart,
 } from "./direct-download.types";
+import { validateDirectDownloadCheckpointPaths } from "./direct-download-file";
+import { areValidDownloadParts } from "./direct-download-multipart";
 import type { HlsDownloadCheckpoint } from "./hls-download.types";
+import { validateHlsDownloadCheckpointPaths } from "./hls-download-file";
 export { isTerminal } from "./manager.types";
 
 interface Row {
@@ -226,17 +229,7 @@ export class JobsDb {
       )
       .get(jobId) as DirectDownloadRow | undefined;
     if (!row) return null;
-    return {
-      jobId,
-      url: row.url,
-      tempPath: row.temp_path,
-      outputPath: row.output_path,
-      etag: row.etag,
-      lastModified: row.last_modified,
-      totalBytes: row.total_bytes,
-      parts: JSON.parse(row.parts) as DirectDownloadPart[],
-      phase: row.phase === "published" ? "published" : "downloading",
-    };
+    return restoreDirectDownloadCheckpoint(jobId, row);
   }
 
   saveDirectDownload(
@@ -290,19 +283,7 @@ export class JobsDb {
       )
       .get(jobId) as HlsDownloadRow | undefined;
     if (!row) return null;
-    return {
-      jobId,
-      sourceUrl: row.source_url,
-      mediaUrl: row.media_url,
-      outputPath: row.output_path,
-      workDir: row.work_dir,
-      fingerprint: row.fingerprint,
-      completed: JSON.parse(row.completed) as string[],
-      phase:
-        row.phase === "assembled" || row.phase === "remuxed"
-          ? row.phase
-          : "downloading",
-    };
+    return restoreHlsDownloadCheckpoint(jobId, row);
   }
 
   saveHlsDownload(jobId: string, checkpoint: HlsDownloadCheckpoint): void {
@@ -424,4 +405,126 @@ export class JobsDb {
   close(): void {
     this.db.close();
   }
+}
+
+export function restoreDirectDownloadCheckpoint(
+  jobId: string,
+  row: DirectDownloadRow,
+): DirectDownloadCheckpoint | null {
+  try {
+    const parts = JSON.parse(row.parts) as unknown;
+    if (
+      !isHttpUrl(row.url) ||
+      typeof row.temp_path !== "string" ||
+      typeof row.output_path !== "string" ||
+      !isOptionalString(row.etag) ||
+      !isOptionalString(row.last_modified) ||
+      !isOptionalByteCount(row.total_bytes) ||
+      !isDirectDownloadParts(parts) ||
+      (parts.length > 0 &&
+        (row.total_bytes === null ||
+          !areValidDownloadParts(parts, row.total_bytes))) ||
+      (row.phase !== "downloading" && row.phase !== "published")
+    ) {
+      return null;
+    }
+    const checkpoint: DirectDownloadCheckpoint = {
+      jobId,
+      url: row.url,
+      tempPath: row.temp_path,
+      outputPath: row.output_path,
+      etag: row.etag,
+      lastModified: row.last_modified,
+      totalBytes: row.total_bytes,
+      parts,
+      phase: row.phase,
+    };
+    validateDirectDownloadCheckpointPaths(checkpoint);
+    return checkpoint;
+  } catch {
+    return null;
+  }
+}
+
+export function restoreHlsDownloadCheckpoint(
+  jobId: string,
+  row: HlsDownloadRow,
+): HlsDownloadCheckpoint | null {
+  try {
+    const completed = JSON.parse(row.completed) as unknown;
+    if (
+      !isHttpUrl(row.source_url) ||
+      !isHttpUrl(row.media_url) ||
+      typeof row.output_path !== "string" ||
+      typeof row.work_dir !== "string" ||
+      !/^[0-9a-f]{64}$/.test(row.fingerprint) ||
+      !isStringArray(completed) ||
+      completed.length > 100_000 ||
+      !isHlsPhase(row.phase)
+    ) {
+      return null;
+    }
+    const checkpoint: HlsDownloadCheckpoint = {
+      jobId,
+      sourceUrl: row.source_url,
+      mediaUrl: row.media_url,
+      outputPath: row.output_path,
+      workDir: row.work_dir,
+      fingerprint: row.fingerprint,
+      completed,
+      phase: row.phase,
+    };
+    validateHlsDownloadCheckpointPaths(checkpoint);
+    return checkpoint;
+  } catch {
+    return null;
+  }
+}
+
+function isHttpUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function isOptionalString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function isOptionalByteCount(value: unknown): value is number | null {
+  return (
+    value === null ||
+    (typeof value === "number" && Number.isSafeInteger(value) && value >= 0)
+  );
+}
+
+function isDirectDownloadParts(value: unknown): value is DirectDownloadPart[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (part) =>
+        part !== null &&
+        typeof part === "object" &&
+        typeof part.index === "number" &&
+        typeof part.start === "number" &&
+        typeof part.end === "number" &&
+        typeof part.downloaded === "number",
+    )
+  );
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((entry) => typeof entry === "string")
+  );
+}
+
+function isHlsPhase(value: unknown): value is HlsDownloadCheckpoint["phase"] {
+  return (
+    value === "downloading" || value === "assembled" || value === "remuxed"
+  );
 }

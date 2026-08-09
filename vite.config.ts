@@ -3,13 +3,26 @@ import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src/", import.meta.url)),
     },
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: "development-websocket-csp",
+      transformIndexHtml: (html) =>
+        command === "serve"
+          ? html.replace(
+              "connect-src 'self'",
+              "connect-src 'self' ws://localhost:1420 ws://127.0.0.1:1420",
+            )
+          : html,
+    },
+  ],
   build: {
     outDir: "build",
     emptyOutDir: true,
@@ -21,4 +34,4 @@ export default defineConfig({
     strictPort: true,
     open: false,
   },
-});
+}));

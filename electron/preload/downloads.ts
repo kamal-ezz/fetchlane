@@ -2,6 +2,7 @@ import { invoke } from "./ipc";
 
 export const downloadsBridge = {
   probeUrl: (url: string) => invoke("probe-url", url),
+  loadThumbnail: (url: string) => invoke("load-thumbnail", url),
   enqueue: (spec: unknown) => invoke("enqueue", spec),
   pause: (id: string) => invoke("pause", id),
   pauseAll: () => invoke("pause-all"),
