@@ -360,7 +360,7 @@ export class Manager {
       .map((job) => job.id);
     this.db?.deleteTerminalJobs();
     for (const id of terminalIds) this.jobs.delete(id);
-    void this.discardHlsCheckpoints(terminalIds);
+    void this.discardCheckpoints(terminalIds);
     return terminalIds.length;
   }
 
@@ -378,8 +378,34 @@ export class Manager {
       .map((job) => job.id);
     this.db?.deleteTerminalJobsBefore(cutoffMs);
     for (const id of terminalIds) this.jobs.delete(id);
-    void this.discardHlsCheckpoints(terminalIds);
+    void this.discardCheckpoints(terminalIds);
     return terminalIds.length;
+  }
+
+  // A failed job keeps its partial data so a retry can resume, but an attempt
+  // nobody came back to should not hold on to gigabytes indefinitely.
+  async pruneStaleDownloadData(cutoffMs: number): Promise<number> {
+    if (!Number.isFinite(cutoffMs)) {
+      throw new Error("cutoffMs must be a finite number");
+    }
+    const abandoned = [...this.jobs.values()].filter(
+      (job) =>
+        job.state === "failed" &&
+        job.finishedAt !== null &&
+        job.finishedAt < cutoffMs,
+    );
+    let discarded = 0;
+    for (const job of abandoned) {
+      // Discarding awaits, so a job retried mid-sweep must keep its data.
+      if (this.jobs.get(job.id)?.state !== "failed") continue;
+      if (job.spec.downloadEngine === "hls") {
+        await this.discardHlsCheckpoint(job.id);
+      } else if (job.spec.downloadEngine === "direct") {
+        await this.discardDirectCheckpoint(job.id);
+      }
+      discarded++;
+    }
+    return discarded;
   }
 
   private tick(): void {
@@ -521,7 +547,9 @@ export class Manager {
         waitForRetry: (delay) => this.waitForRetryDelay(runningJob, delay),
       });
       checkpoint = outcome.checkpoint;
-      if (outcome.state !== "paused") {
+      // Matches the HLS path: a failed job keeps its partial file so a retry
+      // resumes, and history removal is what reclaims it.
+      if (outcome.state === "completed" || outcome.state === "cancelled") {
         await this.clearDirectCheckpoint(id, checkpoint);
       }
       this.updates.setState(
@@ -807,8 +835,13 @@ export class Manager {
     }
   }
 
-  private async discardHlsCheckpoints(ids: readonly string[]): Promise<void> {
-    for (const id of ids) await this.discardHlsCheckpoint(id);
+  // Removed jobs are already gone from this.jobs, so the engine is no longer
+  // known here; discarding both is a no-op for whichever kind is absent.
+  private async discardCheckpoints(ids: readonly string[]): Promise<void> {
+    for (const id of ids) {
+      await this.discardHlsCheckpoint(id);
+      await this.discardDirectCheckpoint(id);
+    }
   }
 
   private async discardHlsCheckpoint(id: string): Promise<void> {

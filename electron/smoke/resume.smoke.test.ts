@@ -41,13 +41,20 @@ const RESUME_TIMEOUT_MS = 40_000;
 // segments below it are the ones a working resume must not fetch twice.
 const BREAK_AT_SEGMENT = 3;
 
+// A direct download only needs bytes, not decodable media, so the file it
+// resumes is synthetic and does not depend on FFmpeg.
+const DIRECT_FILE_BYTES = 2 * 1024 * 1024;
+const DIRECT_CUTOFF_BYTES = 700 * 1024;
+
 interface ResumeFixture {
   rootDir: string;
   outputDir: string;
   baseUrl: string;
   segmentCount: number;
+  directBytes: number;
   requestCounts: Map<string, number>;
   playlistTokens: Set<string>;
+  rangeStarts: number[];
   setHealthy(healthy: boolean): void;
   close(): Promise<void>;
 }
@@ -73,8 +80,8 @@ afterEach(async () => {
   activeManager = null;
 });
 
-describe("HLS resume smoke test", () => {
-  it("resumes a failed download instead of refetching completed segments", async () => {
+describe("resume smoke test", () => {
+  it("resumes a failed HLS download instead of refetching completed segments", async () => {
     const manager = new Manager(ytdlp, 1, () => {});
     activeManager = manager;
     manager.setNetworkOptions({
@@ -115,6 +122,45 @@ describe("HLS resume smoke test", () => {
       0,
     );
   });
+
+  it("resumes a failed direct download from the bytes already on disk", async () => {
+    const manager = new Manager(ytdlp, 1, () => {});
+    activeManager = manager;
+    manager.setNetworkOptions({
+      rateLimit: "",
+      retries: 0,
+      concurrentFragments: 1,
+      proxy: "",
+    });
+
+    fixture.setHealthy(false);
+    const id = manager.enqueue({
+      ...baseSpec(`${fixture.baseUrl}/file.bin`),
+      title: "smoke-direct-resume",
+      downloadEngine: "direct",
+    });
+    await waitForState(manager, id, "failed");
+
+    // Resume is only meaningful if the failed attempt left bytes behind.
+    const partial = await partialFileBytes(fixture.outputDir);
+    expect(partial).toBeGreaterThan(0);
+
+    fixture.rangeStarts.length = 0;
+    fixture.setHealthy(true);
+    manager.retry(id);
+    const completed = await waitForState(manager, id, "completed");
+
+    // Resuming means asking for the remainder, not the whole file again.
+    const resumedFrom = fixture.rangeStarts.filter((start) => start > 0);
+    expect(resumedFrom.length).toBeGreaterThan(0);
+    expect(Math.max(...resumedFrom)).toBeGreaterThanOrEqual(
+      DIRECT_CUTOFF_BYTES,
+    );
+
+    const output = await readFile(completed.outputFile as string);
+    expect(output.byteLength).toBe(fixture.directBytes);
+    expect(output.every((byte, index) => byte === index % 251)).toBe(true);
+  });
 });
 
 function baseSpec(url: string): JobSpec {
@@ -138,6 +184,15 @@ function segmentRequestCounts(): number[] {
 
 function segmentName(index: number): string {
   return `/segment-${String(index).padStart(3, "0")}.ts`;
+}
+
+async function partialFileBytes(outputDir: string): Promise<number> {
+  let bytes = 0;
+  for (const name of await readdir(outputDir)) {
+    if (!name.endsWith(".part")) continue;
+    bytes += (await stat(path.join(outputDir, name))).size;
+  }
+  return bytes;
 }
 
 async function waitForState(
@@ -187,6 +242,11 @@ async function createResumeFixture(): Promise<ResumeFixture> {
 
     const requestCounts = new Map<string, number>();
     const playlistTokens = new Set<string>();
+    const rangeStarts: number[] = [];
+    const directFile = Buffer.alloc(DIRECT_FILE_BYTES);
+    for (let offset = 0; offset < directFile.byteLength; offset++) {
+      directFile[offset] = offset % 251;
+    }
     let healthy = true;
     let nextToken = 0;
 
@@ -209,6 +269,17 @@ async function createResumeFixture(): Promise<ResumeFixture> {
             "content-length": Buffer.byteLength(body),
           })
           .end(body);
+        return;
+      }
+
+      if (pathname === "/file.bin") {
+        serveDirectFile(
+          request,
+          response,
+          directFile,
+          () => healthy,
+          (start) => rangeStarts.push(start),
+        );
         return;
       }
 
@@ -237,8 +308,10 @@ async function createResumeFixture(): Promise<ResumeFixture> {
       outputDir,
       baseUrl: `http://127.0.0.1:${address.port}`,
       segmentCount,
+      directBytes: DIRECT_FILE_BYTES,
       requestCounts,
       playlistTokens,
+      rangeStarts,
       setHealthy: (value) => {
         healthy = value;
       },
@@ -248,6 +321,44 @@ async function createResumeFixture(): Promise<ResumeFixture> {
     await rm(rootDir, { recursive: true, force: true });
     throw error;
   }
+}
+
+function serveDirectFile(
+  request: http.IncomingMessage,
+  response: http.ServerResponse,
+  file: Buffer,
+  isHealthy: () => boolean,
+  recordRangeStart: (start: number) => void,
+): void {
+  const match = /^bytes=(\d+)-/.exec(request.headers.range ?? "");
+  const start = match ? Number(match[1]) : 0;
+  if (match) recordRangeStart(start);
+  const body = file.subarray(start);
+
+  response.writeHead(match ? 206 : 200, {
+    "accept-ranges": "bytes",
+    "content-type": "application/octet-stream",
+    "content-length": body.byteLength,
+    etag: '"fetchlane-resume-v1"',
+    ...(match
+      ? {
+          "content-range": `bytes ${start}-${file.byteLength - 1}/${file.byteLength}`,
+        }
+      : {}),
+  });
+  if (request.method === "HEAD") {
+    response.end();
+    return;
+  }
+  if (isHealthy()) {
+    response.end(body);
+    return;
+  }
+  // Cut the connection mid-transfer so the job fails with real bytes on disk.
+  // The destroy has to wait for the flush, or the client receives nothing.
+  response.write(body.subarray(0, DIRECT_CUTOFF_BYTES), () => {
+    setTimeout(() => response.destroy(), 50);
+  });
 }
 
 function segmentIndex(pathname: string): number | null {
