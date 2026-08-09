@@ -1,6 +1,10 @@
 import { type Dispatcher, Response } from "undici";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DirectDownloadError } from "../services/direct-download-error";
+import { HostResolutionError } from "../core/url-security";
+import {
+  DirectDownloadError,
+  isRetryableDirectDownloadError,
+} from "../services/direct-download-error";
 import {
   fetchDirectDownload,
   hlsDownloadHeaders,
@@ -145,5 +149,29 @@ describe("HLS authorization errors", () => {
     await expect(
       hlsDownloadHttpError(new Response(null, { status: 404 })),
     ).resolves.toBeInstanceOf(DirectDownloadError);
+  });
+});
+
+describe("retry classification", () => {
+  it.each([
+    {
+      case: "a transient hostname resolution failure",
+      error: new HostResolutionError("The URL hostname could not be resolved."),
+      retryable: true,
+    },
+    {
+      case: "a blocked private address",
+      error: new Error(
+        "The URL resolves to a local or private network address.",
+      ),
+      retryable: false,
+    },
+    {
+      case: "a permanent download error",
+      error: new DirectDownloadError("Unsupported range.", false),
+      retryable: false,
+    },
+  ])("treats $case as retryable=$retryable", ({ error, retryable }) => {
+    expect(isRetryableDirectDownloadError(error)).toBe(retryable);
   });
 });

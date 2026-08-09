@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Manager } from "../services/manager";
+import { runHlsAttempts } from "../services/native-job-runner";
 import type { JobsDb } from "../services/db";
 import type { Job } from "../services/manager.types";
 import {
@@ -15,6 +16,11 @@ import {
   retryableFailureReason,
 } from "../services/download-failure";
 import type { YtdlpBin } from "../services/ytdlp";
+
+vi.mock("../services/native-job-runner", () => ({
+  runDirectAttempts: vi.fn(),
+  runHlsAttempts: vi.fn(),
+}));
 
 const baseSpec = {
   url: "https://example.com/video",
@@ -48,6 +54,12 @@ function fakeDb(overrides: Partial<JobsDb> = {}): JobsDb {
     kvSet: () => {},
     kvSetMany: () => {},
     close: () => {},
+    loadDirectDownload: () => null,
+    saveDirectDownload: () => {},
+    deleteDirectDownload: () => {},
+    loadHlsDownload: () => null,
+    saveHlsDownload: () => {},
+    deleteHlsDownload: () => {},
     ...overrides,
   } as JobsDb;
 }
@@ -83,6 +95,69 @@ function jobFixture(patch: Partial<Job> = {}): Job {
     ...patch,
   };
 }
+
+describe("HLS checkpoint lifecycle", () => {
+  function hlsCheckpoint(jobId: string) {
+    return {
+      jobId,
+      sourceUrl: "https://media.example.com/master.m3u8",
+      mediaUrl: "https://media.example.com/media.m3u8",
+      outputPath: "/tmp/video.mp4",
+      workDir: "/tmp/.video.mp4.hls",
+      fingerprint: "fingerprint",
+      completed: ["segment-00000000"],
+      phase: "downloading" as const,
+    };
+  }
+
+  async function runHlsJobWithOutcome(
+    state: "failed" | "completed" | "cancelled",
+  ) {
+    const deleted: string[] = [];
+    const db = fakeDb({
+      deleteHlsDownload: (id: string) => {
+        deleted.push(id);
+      },
+    });
+    const states: string[] = [];
+    const manager = new Manager(
+      testYtdlp(),
+      1,
+      (channel, data) => {
+        if (channel === "job://state") {
+          states.push((data as { state: string }).state);
+        }
+      },
+      db,
+    );
+    const id = manager.enqueue({ ...baseSpec, downloadEngine: "hls" });
+    vi.mocked(runHlsAttempts).mockResolvedValue({
+      state,
+      errorMessage:
+        state === "failed" ? "The URL hostname could not be resolved." : null,
+      fallbackReason: null,
+      checkpoint: hlsCheckpoint(id),
+    });
+    manager.start();
+    await vi.waitFor(() => expect(states).toContain(state));
+    return { deleted, id };
+  }
+
+  it("keeps a failed job's checkpoint so its finished segments survive a retry", async () => {
+    const { deleted } = await runHlsJobWithOutcome("failed");
+
+    expect(deleted).toEqual([]);
+  });
+
+  it.each(["completed", "cancelled"] as const)(
+    "reclaims the work directory once a job is %s",
+    async (state) => {
+      const { deleted, id } = await runHlsJobWithOutcome(state);
+
+      expect(deleted).toEqual([id]);
+    },
+  );
+});
 
 describe("parseProgressLine", () => {
   it("parses yt-dlp progress template output", () => {

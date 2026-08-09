@@ -117,6 +117,31 @@ describe("built-in browser session", () => {
     },
   );
 
+  it("does not resolve DNS per request", async () => {
+    const { getBuiltinBrowserRequestSession } = await import(
+      "../../../services/builtin-browser-session"
+    );
+    const authenticatedSession = getBuiltinBrowserRequestSession();
+    fetch.mockResolvedValueOnce(new Response(null, { status: 200 }));
+
+    // .invalid never resolves, so reaching fetch at all proves no lookup ran.
+    await authenticatedSession.fetch("https://media.invalid/video.m3u8", {});
+
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("still rejects a private-network target", async () => {
+    const { getBuiltinBrowserRequestSession } = await import(
+      "../../../services/builtin-browser-session"
+    );
+    const authenticatedSession = getBuiltinBrowserRequestSession();
+
+    await expect(
+      authenticatedSession.fetch("http://127.0.0.1/video.m3u8", {}),
+    ).rejects.toThrow(/local|private/i);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("hydrates the source page rather than the referer sent to Chromium", async () => {
     const { getBuiltinBrowserRequestSession } = await import(
       "../../../services/builtin-browser-session"

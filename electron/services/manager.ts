@@ -348,6 +348,7 @@ export class Manager {
       .map((job) => job.id);
     this.db?.deleteTerminalJobs();
     for (const id of terminalIds) this.jobs.delete(id);
+    void this.discardHlsCheckpoints(terminalIds);
     return terminalIds.length;
   }
 
@@ -365,6 +366,7 @@ export class Manager {
       .map((job) => job.id);
     this.db?.deleteTerminalJobsBefore(cutoffMs);
     for (const id of terminalIds) this.jobs.delete(id);
+    void this.discardHlsCheckpoints(terminalIds);
     return terminalIds.length;
   }
 
@@ -627,7 +629,9 @@ export class Manager {
     }
 
     this.running.delete(id);
-    if (outcome.state !== "paused")
+    // A failed job keeps its checkpoint so the finished segments survive a retry;
+    // history removal is what reclaims the work directory.
+    if (outcome.state === "completed" || outcome.state === "cancelled")
       await this.clearHlsCheckpoint(id, checkpoint);
     this.updates.setState(
       id,
@@ -789,6 +793,10 @@ export class Manager {
         `[fetchlane] Could not remove partial download: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+
+  private async discardHlsCheckpoints(ids: readonly string[]): Promise<void> {
+    for (const id of ids) await this.discardHlsCheckpoint(id);
   }
 
   private async discardHlsCheckpoint(id: string): Promise<void> {

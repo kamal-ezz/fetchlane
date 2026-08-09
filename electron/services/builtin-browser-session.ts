@@ -1,6 +1,6 @@
 import { session } from "electron";
 import { isHttpOrHttpsUrl } from "../core/security";
-import { assertSafeProbeUrl } from "../core/url-security";
+import { parseProbeUrl } from "../core/url-security";
 import type { HlsRequestSession } from "./hls-download.types";
 
 const PARTITION = "persist:fetchlane-browser";
@@ -29,7 +29,9 @@ export function getBuiltinBrowserRequestSession(
   return {
     userAgent: sourceSession.getUserAgent(),
     fetch: async (url, init) => {
-      const safeUrl = await assertSafeProbeUrl(url);
+      // fetchDirectDownload already resolved this URL, and the safe proxy blocks
+      // private addresses at connect time, so this only repeats the cheap checks.
+      const safeUrl = parseProbeUrl(url).toString();
       const headers = new Headers(init.headers);
       const fetchOnce = async () => {
         const requestHeaders = new Headers(headers);

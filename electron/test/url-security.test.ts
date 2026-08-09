@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   assertSafeProbeUrl,
+  HostResolutionError,
   isPublicIpAddress,
   parseProbeUrl,
 } from "../core/url-security";
@@ -39,6 +40,22 @@ describe("probe URL security", () => {
     await expect(
       assertSafeProbeUrl("https://example.com/video", resolveHost),
     ).rejects.toThrow(/resolves to a local or private/i);
+  });
+
+  it("marks an unresolvable hostname as a retryable resolution failure", async () => {
+    const resolveHost = vi.fn(() => Promise.reject(new Error("ESERVFAIL")));
+    await expect(
+      assertSafeProbeUrl("https://example.com/video", resolveHost),
+    ).rejects.toBeInstanceOf(HostResolutionError);
+  });
+
+  it("keeps a blocked private address out of the retryable class", async () => {
+    const resolveHost = vi.fn(async () => [
+      { address: "127.0.0.1", family: 4 },
+    ]);
+    await expect(
+      assertSafeProbeUrl("https://example.com/video", resolveHost),
+    ).rejects.not.toBeInstanceOf(HostResolutionError);
   });
 
   it("returns a normalized URL when every resolved address is public", async () => {
