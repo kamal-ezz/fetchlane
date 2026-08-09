@@ -1,5 +1,4 @@
 import type { ChildProcess } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdir, stat } from "node:fs/promises";
 import * as path from "node:path";
 import { createDownloadOutputPath } from "./direct-download-file";
@@ -30,7 +29,11 @@ import {
   type DirectDownloadNetwork,
 } from "./direct-download-network";
 import { HlsFallbackError, hlsDownloadHttpError } from "./hls-download-error";
-import { parseHlsPlaylist, type HlsMediaPlaylist } from "./hls-playlist";
+import {
+  hlsPlaylistFingerprint,
+  parseHlsPlaylist,
+  type HlsMediaPlaylist,
+} from "./hls-playlist";
 import {
   openRequestContext,
   type DirectRequestContext,
@@ -112,11 +115,7 @@ async function downloadHls(
     network,
     options.signal,
   );
-  const fingerprint = createHash("sha256")
-    .update(playlist.url)
-    .update("\0")
-    .update(playlist.text)
-    .digest("hex");
+  const fingerprint = hlsPlaylistFingerprint(playlist.media);
   let checkpoint = options.checkpoint;
   if (
     checkpoint &&

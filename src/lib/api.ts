@@ -19,6 +19,7 @@ declare global {
       reorderQueue: (ids: string[]) => Promise<unknown>;
       clearTerminalHistory: () => Promise<unknown>;
       setHistoryRetention: (days: number) => Promise<unknown>;
+      retry: (id: string) => Promise<unknown>;
       resume: (id: string) => Promise<unknown>;
       cancel: (id: string) => Promise<unknown>;
       remove: (id: string) => Promise<unknown>;
@@ -86,6 +87,7 @@ export const api = {
   clearTerminalHistory: () => bridge.clearTerminalHistory() as Promise<number>,
   setHistoryRetention: (days: 0 | 7 | 30 | 90 | 180 | 365) =>
     bridge.setHistoryRetention(days) as Promise<number>,
+  retry: (id: string) => bridge.retry(id) as Promise<void>,
   resume: (id: string) => bridge.resume(id) as Promise<void>,
   cancel: (id: string) => bridge.cancel(id) as Promise<void>,
   remove: (id: string) => bridge.remove(id) as Promise<void>,

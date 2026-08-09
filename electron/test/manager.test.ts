@@ -140,8 +140,29 @@ describe("HLS checkpoint lifecycle", () => {
     });
     manager.start();
     await vi.waitFor(() => expect(states).toContain(state));
-    return { deleted, id };
+    return { deleted, id, manager, states };
   }
+
+  it("retries a failed job under its original id so the checkpoint is found", async () => {
+    const { deleted, id, manager, states } =
+      await runHlsJobWithOutcome("failed");
+    states.length = 0;
+
+    manager.retry(id);
+
+    expect(manager.listJobs().map((job) => job.id)).toEqual([id]);
+    expect(states).toContain("queued");
+    expect(deleted).toEqual([]);
+  });
+
+  it("ignores a retry for a job that has not failed", async () => {
+    const { id, manager, states } = await runHlsJobWithOutcome("completed");
+    states.length = 0;
+
+    manager.retry(id);
+
+    expect(states).toEqual([]);
+  });
 
   it("keeps a failed job's checkpoint so its finished segments survive a retry", async () => {
     const { deleted } = await runHlsJobWithOutcome("failed");

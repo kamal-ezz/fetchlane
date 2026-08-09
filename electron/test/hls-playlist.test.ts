@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { parseHlsPlaylist } from "../services/hls-playlist";
+import {
+  hlsPlaylistFingerprint,
+  parseHlsPlaylist,
+} from "../services/hls-playlist";
 
 const playlistUrl = "https://media.example.com/path/master.m3u8";
+
+function mediaPlaylistFingerprint(text: string): string {
+  const parsed = parseHlsPlaylist(text, playlistUrl);
+  if (parsed.kind !== "media") throw new Error("expected a media playlist");
+  return hlsPlaylistFingerprint(parsed);
+}
 
 describe("HLS playlist parsing", () => {
   it("selects the highest-bandwidth inline-audio variant", () => {
@@ -108,6 +117,33 @@ segment.m4s
     ],
   ])("rejects %s for yt-dlp fallback", (_name, playlist) => {
     expect(() => parseHlsPlaylist(playlist, playlistUrl)).toThrow();
+  });
+
+  it("survives a restamped session token so a resumed download keeps its segments", () => {
+    const withToken = (token: string) =>
+      mediaPlaylistFingerprint(`#EXTM3U
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXT-X-TOKEN=${token}
+#EXTINF:4.0,
+segment0.ts
+#EXTINF:4.0,
+segment1.ts
+#EXT-X-ENDLIST`);
+
+    expect(withToken("aaaaaaaa")).toBe(withToken("bbbbbbbb"));
+  });
+
+  it("changes when the segments themselves change", () => {
+    const base = `#EXTM3U
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXTINF:4.0,
+segment0.ts
+#EXTINF:4.0,
+`;
+
+    expect(
+      mediaPlaylistFingerprint(`${base}segment1.ts\n#EXT-X-ENDLIST`),
+    ).not.toBe(mediaPlaylistFingerprint(`${base}other1.ts\n#EXT-X-ENDLIST`));
   });
 
   it("rejects variants whose audio is stored in a separate rendition", () => {

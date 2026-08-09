@@ -282,9 +282,21 @@ export class Manager {
     for (const id of ids) this.pause(id);
   }
 
+  // Retrying in place keeps the job ID, which is what lets a native download pick
+  // its checkpoint back up instead of restarting from the first segment.
+  retry(id: string): void {
+    const job = this.jobs.get(id);
+    if (job?.state !== "failed") return;
+    this.requeue(id, job);
+  }
+
   resume(id: string): void {
     const job = this.jobs.get(id);
     if (job?.state !== "paused") return;
+    this.requeue(id, job);
+  }
+
+  private requeue(id: string, job: Job): void {
     job.finishedAt = null;
     job.error = null;
     job.progress.speedBps = null;

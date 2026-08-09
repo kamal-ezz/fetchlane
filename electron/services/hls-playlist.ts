@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 const MAX_HLS_SEGMENTS = 100_000;
 
 export interface HlsByteRange {
@@ -360,6 +362,24 @@ function parseInteger(value: string, label: string): number {
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed)) throw new Error(`Invalid HLS ${label}.`);
   return parsed;
+}
+
+// Identifies the bytes a checkpoint holds, so a resumed download can tell a
+// genuinely changed playlist from one that only restamps a session token.
+export function hlsPlaylistFingerprint(playlist: HlsMediaPlaylist): string {
+  const digest = createHash("sha256").update(playlist.url);
+  for (const segment of playlist.segments) {
+    digest.update("\0").update(String(segment.sequence));
+    digest.update("\0").update(segment.url);
+    digest.update("\0").update(byteRangeKey(segment.byteRange));
+    digest.update("\0").update(segment.map ? segment.map.url : "");
+    digest.update("\0").update(byteRangeKey(segment.map?.byteRange ?? null));
+  }
+  return digest.digest("hex");
+}
+
+function byteRangeKey(byteRange: HlsByteRange | null): string {
+  return byteRange ? `${byteRange.start}-${byteRange.end}` : "";
 }
 
 function resolveUri(value: string, baseUrl: string): string {

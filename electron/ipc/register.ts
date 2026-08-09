@@ -79,6 +79,7 @@ export function registerIpcHandlers(
       ? manager.pruneTerminalHistory(Date.now() - days * 24 * 60 * 60 * 1000)
       : 0;
   });
+  ipcMain.handle("retry", (_, id) => manager.retry(asId(id)));
   ipcMain.handle("resume", (_, id) => manager.resume(asId(id)));
   ipcMain.handle("cancel", (_, id) => manager.cancel(asId(id)));
   ipcMain.handle("remove", (_, id) => manager.remove(asId(id)));
