@@ -28,6 +28,7 @@ import { purgeStaleCookieDirectories, YtdlpBin } from "./services/ytdlp";
 import { JobsDb } from "./services/db";
 import { checkFfmpegDependency } from "./core/dependencies";
 import { createProbePipeline } from "./extract/create-pipeline";
+import { hydrateBrowserSession } from "./extract/backends/browser";
 import type { ExtractionPipeline } from "./extract/pipeline";
 import { isHistoryRetentionDays } from "./core/preferences.types";
 import { registerIpcHandlers } from "./ipc/register";
@@ -36,6 +37,7 @@ import { createTrayController, type TrayController } from "./app/tray";
 import { createJobNotifier, type JobNotifier } from "./app/notifications";
 import {
   clearBuiltinBrowserData,
+  getBuiltinBrowserRequestSession,
   getBuiltinBrowserSession,
   setBuiltinBrowserProxy,
 } from "./services/builtin-browser-session";
@@ -221,10 +223,10 @@ async function initializeRuntime(): Promise<boolean> {
   purgeStaleCookieDirectories();
   safeProxy = await startSafeProxy();
   await setBuiltinBrowserProxy(safeProxy.url);
-  ytdlp = new YtdlpBin(
-    undefined,
-    (url) => getBuiltinBrowserSession().cookies.get({ url }),
-    (upstreamProxy) => safeProxy!.urlFor(upstreamProxy),
+  const browserSession = getBuiltinBrowserSession();
+  const cookiesForUrl = (url: string) => browserSession.cookies.get({ url });
+  ytdlp = new YtdlpBin(undefined, cookiesForUrl, (upstreamProxy) =>
+    safeProxy!.urlFor(upstreamProxy),
   );
   if (!(await verifyRequiredDependencies())) {
     app.quit();
@@ -245,7 +247,13 @@ async function initializeRuntime(): Promise<boolean> {
     persisted.maxConcurrent <= MAX_CONCURRENT_LIMIT
       ? Math.floor(persisted.maxConcurrent)
       : DEFAULT_MAX_CONCURRENT;
-  manager = new Manager(ytdlp, initialMax, emitManagerEvent, db);
+  manager = new Manager(
+    ytdlp,
+    initialMax,
+    emitManagerEvent,
+    db,
+    getBuiltinBrowserRequestSession(hydrateBrowserSession),
+  );
   manager.setNetworkOptions({
     rateLimit: persisted?.rateLimit ?? DEFAULT_NETWORK_OPTIONS.rateLimit,
     retries: persisted?.retries ?? DEFAULT_NETWORK_OPTIONS.retries,

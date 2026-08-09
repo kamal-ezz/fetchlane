@@ -3,12 +3,12 @@ import { open, rename, stat, unlink } from "node:fs/promises";
 import * as path from "node:path";
 import type { DirectDownloadNetwork } from "./direct-download-network";
 import {
-  directDownloadHeaders,
-  directDownloadHttpError,
   fetchDirectDownload,
+  hlsDownloadHeaders,
   validateExactRangeResponse,
 } from "./direct-download-http";
 import { DirectDownloadError } from "./direct-download-error";
+import { hlsDownloadHttpError } from "./hls-download-error";
 import type { DirectRequestContext } from "./request-context";
 import type {
   HlsByteRange,
@@ -17,7 +17,10 @@ import type {
   HlsMediaPlaylist,
   HlsSegment,
 } from "./hls-playlist";
-import type { HlsDownloadProgress } from "./hls-download.types";
+import type {
+  HlsDownloadProgress,
+  HlsRequestSession,
+} from "./hls-download.types";
 
 export interface HlsResource {
   id: string;
@@ -44,6 +47,7 @@ interface DownloadResourcesOptions {
   connections: number;
   network: DirectDownloadNetwork;
   requestContext: DirectRequestContext | null;
+  requestSession?: HlsRequestSession;
   signal: AbortSignal;
   onCompleted: (resourceId: string) => void;
   onProgress: (progress: HlsDownloadProgress) => void;
@@ -94,6 +98,7 @@ export async function downloadHlsResources(
         resource,
         options.network,
         options.requestContext,
+        options.requestSession,
         keyCache,
         signal,
         (bytes) => {
@@ -144,14 +149,26 @@ async function downloadResource(
   resource: HlsResource,
   network: DirectDownloadNetwork,
   requestContext: DirectRequestContext | null,
+  requestSession: HlsRequestSession | undefined,
   keyCache: Map<string, Promise<Buffer>>,
   signal: AbortSignal,
   onChunk: (byteLength: number) => void,
 ): Promise<number> {
   const key = resource.key
-    ? await keyFor(resource.key, network, requestContext, keyCache, signal)
+    ? await keyFor(
+        resource.key,
+        network,
+        requestContext,
+        requestSession,
+        keyCache,
+        signal,
+      )
     : null;
-  const headers = directDownloadHeaders(resource.url, requestContext);
+  const headers = await hlsDownloadHeaders(
+    resource.url,
+    requestContext,
+    requestSession,
+  );
   if (resource.byteRange) {
     headers.set(
       "Range",
@@ -163,7 +180,11 @@ async function downloadResource(
     headers,
     signal,
     network.dispatcher,
+    requestSession,
   );
+  if (response.status === 401 || response.status === 403) {
+    throw await hlsDownloadHttpError(response);
+  }
   if (resource.byteRange) {
     await validateExactRangeResponse(
       response,
@@ -171,7 +192,7 @@ async function downloadResource(
       resource.byteRange.end,
     );
   } else if (response.status !== 200) {
-    throw await directDownloadHttpError(response);
+    throw await hlsDownloadHttpError(response);
   }
 
   const decipher = key
@@ -226,12 +247,19 @@ function keyFor(
   key: HlsKey,
   network: DirectDownloadNetwork,
   requestContext: DirectRequestContext | null,
+  requestSession: HlsRequestSession | undefined,
   cache: Map<string, Promise<Buffer>>,
   signal: AbortSignal,
 ): Promise<Buffer> {
   let pending = cache.get(key.url);
   if (!pending) {
-    pending = fetchKey(key.url, network, requestContext, signal);
+    pending = fetchKey(
+      key.url,
+      network,
+      requestContext,
+      requestSession,
+      signal,
+    );
     cache.set(key.url, pending);
   }
   return pending;
@@ -241,15 +269,17 @@ async function fetchKey(
   url: string,
   network: DirectDownloadNetwork,
   requestContext: DirectRequestContext | null,
+  requestSession: HlsRequestSession | undefined,
   signal: AbortSignal,
 ): Promise<Buffer> {
   const response = await fetchDirectDownload(
     url,
-    directDownloadHeaders(url, requestContext),
+    await hlsDownloadHeaders(url, requestContext, requestSession),
     signal,
     network.dispatcher,
+    requestSession,
   );
-  if (response.status !== 200) throw await directDownloadHttpError(response);
+  if (response.status !== 200) throw await hlsDownloadHttpError(response);
   const chunks: Uint8Array[] = [];
   let bytes = 0;
   const reader = response.body?.getReader();

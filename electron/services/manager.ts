@@ -31,7 +31,10 @@ import { discardDirectDownload } from "./direct-download-file";
 import type { DirectDownloadCheckpoint } from "./direct-download.types";
 import { supportsNativeDirectNetwork } from "./direct-download-network";
 import { discardHlsDownload } from "./hls-download-file";
-import type { HlsDownloadCheckpoint } from "./hls-download.types";
+import type {
+  HlsDownloadCheckpoint,
+  HlsRequestSession,
+} from "./hls-download.types";
 import { ManagerEvents } from "./manager-events";
 import { parseDirectProxyUrl } from "../core/direct-network";
 import type { RunningJob } from "./manager-runtime.types";
@@ -127,6 +130,7 @@ export class Manager {
   private ytdlp: YtdlpBin;
   private db: JobsDb | null;
   private updates: ManagerEvents;
+  private hlsRequestSession?: HlsRequestSession;
   private network: NetworkOptions = { ...DEFAULT_NETWORK_OPTIONS };
 
   constructor(
@@ -134,10 +138,12 @@ export class Manager {
     maxConcurrent: number,
     emit: Emit,
     db: JobsDb | null = null,
+    hlsRequestSession?: HlsRequestSession,
   ) {
     this.ytdlp = ytdlp;
     this.maxConcurrent = maxConcurrent;
     this.db = db;
+    this.hlsRequestSession = hlsRequestSession;
     this.updates = new ManagerEvents(this.jobs, emit, db);
     if (db) {
       const restoredQueue: Job[] = [];
@@ -532,6 +538,7 @@ export class Manager {
       retryLimit,
       runningJob,
       checkpoint,
+      requestSession: this.hlsRequestSession,
       onProcess: (process) => {
         runningJob.proc = process;
         if (!process && runningJob.forceKillTimer) {
