@@ -1,5 +1,4 @@
 import type { ChildProcess } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdir, stat } from "node:fs/promises";
 import * as path from "node:path";
 import { createDownloadOutputPath } from "./direct-download-file";
@@ -19,18 +18,22 @@ import {
 import type {
   HlsDownloadCheckpoint,
   HlsDownloadProgress,
+  HlsRequestSession,
 } from "./hls-download.types";
 import {
-  directDownloadHeaders,
-  directDownloadHttpError,
   fetchDirectDownload,
+  hlsDownloadHeaders,
 } from "./direct-download-http";
 import {
   createDirectDownloadNetwork,
   type DirectDownloadNetwork,
 } from "./direct-download-network";
-import { HlsFallbackError } from "./hls-download-error";
-import { parseHlsPlaylist, type HlsMediaPlaylist } from "./hls-playlist";
+import { HlsFallbackError, hlsDownloadHttpError } from "./hls-download-error";
+import {
+  hlsPlaylistFingerprint,
+  parseHlsPlaylist,
+  type HlsMediaPlaylist,
+} from "./hls-playlist";
 import {
   openRequestContext,
   type DirectRequestContext,
@@ -50,6 +53,7 @@ export interface HlsDownloadOptions {
   rateLimit: string;
   proxy: string;
   requestContext?: string;
+  requestSession?: HlsRequestSession;
   checkpoint: HlsDownloadCheckpoint | null;
   signal: AbortSignal;
   onProcess: (process: ChildProcess | null) => void;
@@ -107,14 +111,11 @@ async function downloadHls(
   const playlist = await resolveMediaPlaylist(
     options.url,
     requestContext,
+    options.requestSession,
     network,
     options.signal,
   );
-  const fingerprint = createHash("sha256")
-    .update(playlist.url)
-    .update("\0")
-    .update(playlist.text)
-    .digest("hex");
+  const fingerprint = hlsPlaylistFingerprint(playlist.media);
   let checkpoint = options.checkpoint;
   if (
     checkpoint &&
@@ -183,6 +184,7 @@ async function downloadHls(
         connections: options.connections,
         network,
         requestContext,
+        requestSession: options.requestSession,
         signal: options.signal,
         onCompleted: () => {
           if (
@@ -238,10 +240,17 @@ async function downloadHls(
 async function resolveMediaPlaylist(
   url: string,
   requestContext: DirectRequestContext | null,
+  requestSession: HlsRequestSession | undefined,
   network: DirectDownloadNetwork,
   signal: AbortSignal,
 ): Promise<{ url: string; text: string; media: HlsMediaPlaylist }> {
-  const first = await fetchPlaylist(url, requestContext, network, signal);
+  const first = await fetchPlaylist(
+    url,
+    requestContext,
+    requestSession,
+    network,
+    signal,
+  );
   const parsed = parsePlaylist(first.text, first.url);
   if (parsed.kind === "media") {
     return { ...first, media: parsed };
@@ -249,6 +258,7 @@ async function resolveMediaPlaylist(
   const selected = await fetchPlaylist(
     parsed.selectedUrl,
     requestContext,
+    requestSession,
     network,
     signal,
   );
@@ -272,16 +282,18 @@ function parsePlaylist(text: string, url: string) {
 async function fetchPlaylist(
   url: string,
   requestContext: DirectRequestContext | null,
+  requestSession: HlsRequestSession | undefined,
   network: DirectDownloadNetwork,
   signal: AbortSignal,
 ): Promise<{ url: string; text: string }> {
   const response = await fetchDirectDownload(
     url,
-    directDownloadHeaders(url, requestContext),
+    await hlsDownloadHeaders(url, requestContext, requestSession),
     signal,
     network.dispatcher,
+    requestSession,
   );
-  if (response.status !== 200) throw await directDownloadHttpError(response);
+  if (response.status !== 200) throw await hlsDownloadHttpError(response);
   const reader = response.body?.getReader();
   const chunks: Uint8Array[] = [];
   let bytes = 0;

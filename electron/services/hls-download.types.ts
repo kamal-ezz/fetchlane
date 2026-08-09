@@ -17,3 +17,8 @@ export interface HlsDownloadProgress {
   percent: number;
   stage?: "processing" | null;
 }
+
+export interface HlsRequestSession {
+  userAgent: string;
+  fetch(url: string, init: RequestInit): Promise<Response>;
+}

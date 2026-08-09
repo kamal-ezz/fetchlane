@@ -1,6 +1,6 @@
 import { BrowserWindow } from "electron";
 import { isHttpOrHttpsUrl } from "../../core/security";
-import { parseProbeUrl } from "../../core/url-security";
+import { assertSafeProbeUrl, parseProbeUrl } from "../../core/url-security";
 import {
   pickRequestContextHeaders,
   sealRequestContext,
@@ -113,6 +113,23 @@ export class BrowserProbeBackend implements ExtractionBackendModule {
   }
 }
 
+export async function hydrateBrowserSession(
+  url: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const safeUrl = await assertSafeProbeUrl(url);
+  signal?.throwIfAborted();
+  const win = createProbeWindow(getBuiltinBrowserSession());
+  const disposeWindowGuards = guardWebContents(win.webContents);
+  try {
+    await withAbort(loadWithTimeout(win, safeUrl), signal);
+    await withAbort(delay(SETTLE_DELAY_MS), signal);
+  } finally {
+    disposeWindowGuards();
+    if (!win.isDestroyed()) win.destroy();
+  }
+}
+
 async function probeSourceSize(
   source: ResolvedMediaSource,
 ): Promise<number | null> {
@@ -212,6 +229,11 @@ function guardSession(
     callback: (response: Electron.HeadersReceivedResponse) => void,
   ) => {
     if (details.webContentsId !== webContentsId) {
+      callback({ cancel: false, responseHeaders: details.responseHeaders });
+      return;
+    }
+    if (details.statusCode < 200 || details.statusCode >= 300) {
+      requestHeaders.delete(details.id);
       callback({ cancel: false, responseHeaders: details.responseHeaders });
       return;
     }
@@ -398,6 +420,18 @@ async function withTimeout<T>(
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+function withAbort<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return operation;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    void operation.then(resolve, reject).finally(() => {
+      signal.removeEventListener("abort", onAbort);
+    });
+  });
 }
 
 function delay(ms: number): Promise<void> {

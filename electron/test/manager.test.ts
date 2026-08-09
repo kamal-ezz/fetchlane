@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Manager } from "../services/manager";
+import {
+  runDirectAttempts,
+  runHlsAttempts,
+} from "../services/native-job-runner";
 import type { JobsDb } from "../services/db";
+import type { DirectDownloadCheckpoint } from "../services/direct-download.types";
+import type { HlsDownloadCheckpoint } from "../services/hls-download.types";
 import type { Job } from "../services/manager.types";
 import {
   accumulateProgress,
@@ -15,6 +21,11 @@ import {
   retryableFailureReason,
 } from "../services/download-failure";
 import type { YtdlpBin } from "../services/ytdlp";
+
+vi.mock("../services/native-job-runner", () => ({
+  runDirectAttempts: vi.fn(),
+  runHlsAttempts: vi.fn(),
+}));
 
 const baseSpec = {
   url: "https://example.com/video",
@@ -48,6 +59,12 @@ function fakeDb(overrides: Partial<JobsDb> = {}): JobsDb {
     kvSet: () => {},
     kvSetMany: () => {},
     close: () => {},
+    loadDirectDownload: () => null,
+    saveDirectDownload: () => {},
+    deleteDirectDownload: () => {},
+    loadHlsDownload: () => null,
+    saveHlsDownload: () => {},
+    deleteHlsDownload: () => {},
     ...overrides,
   } as JobsDb;
 }
@@ -83,6 +100,193 @@ function jobFixture(patch: Partial<Job> = {}): Job {
     ...patch,
   };
 }
+
+describe("native checkpoint lifecycle", () => {
+  type Engine = "hls" | "direct";
+  type Outcome = "failed" | "completed" | "cancelled";
+
+  function hlsCheckpoint(jobId: string): HlsDownloadCheckpoint {
+    return {
+      jobId,
+      sourceUrl: "https://media.example.com/master.m3u8",
+      mediaUrl: "https://media.example.com/media.m3u8",
+      outputPath: "/tmp/video.mp4",
+      workDir: "/tmp/.video.mp4.hls",
+      fingerprint: "fingerprint",
+      completed: ["segment-00000000"],
+      phase: "downloading",
+    };
+  }
+
+  function directCheckpoint(jobId: string): DirectDownloadCheckpoint {
+    return {
+      jobId,
+      url: "https://media.example.com/video.mp4",
+      tempPath: `/tmp/.video.mp4.${jobId}.part`,
+      outputPath: "/tmp/video.mp4",
+      etag: null,
+      lastModified: null,
+      totalBytes: 100,
+      parts: [],
+      phase: "downloading",
+    };
+  }
+
+  async function runJobWithOutcome(engine: Engine, state: Outcome) {
+    const deleted: string[] = [];
+    const record = (id: string) => {
+      deleted.push(id);
+    };
+    const db = fakeDb(
+      engine === "hls"
+        ? { deleteHlsDownload: record }
+        : { deleteDirectDownload: record },
+    );
+    const states: string[] = [];
+    const manager = new Manager(
+      testYtdlp(),
+      1,
+      (channel, data) => {
+        if (channel === "job://state") {
+          states.push((data as { state: string }).state);
+        }
+      },
+      db,
+    );
+    const id = manager.enqueue({ ...baseSpec, downloadEngine: engine });
+    const errorMessage = state === "failed" ? "Temporary network issue." : null;
+    if (engine === "hls") {
+      vi.mocked(runHlsAttempts).mockResolvedValue({
+        state,
+        errorMessage,
+        fallbackReason: null,
+        checkpoint: hlsCheckpoint(id),
+      });
+    } else {
+      vi.mocked(runDirectAttempts).mockResolvedValue({
+        state,
+        errorMessage,
+        checkpoint: directCheckpoint(id),
+      });
+    }
+    manager.start();
+    await vi.waitFor(() => expect(states).toContain(state));
+    return { deleted, id, manager, states };
+  }
+
+  it.each(["hls", "direct"] as const)(
+    "keeps a failed %s job's partial data so a retry can resume",
+    async (engine) => {
+      const { deleted } = await runJobWithOutcome(engine, "failed");
+
+      expect(deleted).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["hls", "completed"],
+    ["hls", "cancelled"],
+    ["direct", "completed"],
+    ["direct", "cancelled"],
+  ] as const)(
+    "reclaims %s partial data once a job is %s",
+    async (engine, state) => {
+      const { deleted, id } = await runJobWithOutcome(engine, state);
+
+      expect(deleted).toEqual([id]);
+    },
+  );
+
+  it("retries a failed job under its original id so the checkpoint is found", async () => {
+    const { deleted, id, manager, states } = await runJobWithOutcome(
+      "hls",
+      "failed",
+    );
+    states.length = 0;
+
+    manager.retry(id);
+
+    expect(manager.listJobs().map((job) => job.id)).toEqual([id]);
+    expect(states).toContain("queued");
+    expect(deleted).toEqual([]);
+  });
+
+  it("ignores a retry for a job that has not failed", async () => {
+    const { id, manager, states } = await runJobWithOutcome("hls", "completed");
+    states.length = 0;
+
+    manager.retry(id);
+
+    expect(states).toEqual([]);
+  });
+
+  it("keeps the data of a job retried while an earlier job is discarded", async () => {
+    const deleted: string[] = [];
+    let manager!: InstanceType<typeof Manager>;
+    let retryTarget = "";
+    const db = fakeDb({
+      deleteHlsDownload: (id: string) => {
+        deleted.push(id);
+        // Land the retry mid-sweep, while the first job is being discarded.
+        if (retryTarget && id !== retryTarget) manager.retry(retryTarget);
+      },
+    });
+    const states: string[] = [];
+    manager = new Manager(
+      testYtdlp(),
+      1,
+      (channel, data) => {
+        if (channel === "job://state") {
+          states.push((data as { state: string }).state);
+        }
+      },
+      db,
+    );
+    // The retried run stays in flight, so the job cannot fail again and land
+    // back in the sweep's sights before the loop reaches it.
+    let releaseRetry!: () => void;
+    const retryRun = new Promise<never>(() => {});
+    const settled = new Promise<void>((resolve) => {
+      releaseRetry = resolve;
+    });
+    let attempts = 0;
+    vi.mocked(runHlsAttempts).mockImplementation(async (options) => {
+      if (++attempts > 2) await Promise.race([retryRun, settled]);
+      return {
+        state: "failed",
+        errorMessage: "Temporary network issue.",
+        fallbackReason: null,
+        checkpoint: hlsCheckpoint(options.jobId),
+      };
+    });
+    const first = manager.enqueue({ ...baseSpec, downloadEngine: "hls" });
+    retryTarget = manager.enqueue({ ...baseSpec, downloadEngine: "hls" });
+    manager.start();
+    await vi.waitFor(() =>
+      expect(states.filter((state) => state === "failed")).toHaveLength(2),
+    );
+
+    try {
+      expect(await manager.pruneStaleDownloadData(Date.now() + 1)).toBe(1);
+      expect(deleted).toEqual([first]);
+    } finally {
+      releaseRetry();
+    }
+  });
+
+  it("reclaims partial data only once a failed job is older than the cutoff", async () => {
+    const { deleted, id, manager } = await runJobWithOutcome("hls", "failed");
+    const finishedAt = manager.listJobs()[0].finishedAt as number;
+
+    await manager.pruneStaleDownloadData(finishedAt);
+    expect(deleted).toEqual([]);
+
+    await manager.pruneStaleDownloadData(finishedAt + 1);
+    expect(deleted).toEqual([id]);
+    // The history record itself is governed by history retention, not this.
+    expect(manager.listJobs().map((job) => job.id)).toEqual([id]);
+  });
+});
 
 describe("parseProgressLine", () => {
   it("parses yt-dlp progress template output", () => {

@@ -1,8 +1,10 @@
+import { randomBytes } from "node:crypto";
 import { safeStorage } from "electron";
 import { isValidRequestContextToken } from "../core/request-context-token";
 
 const TOKEN_PREFIX = "v1:";
 const MAX_HEADER_CHARS = 64 * 1024;
+const MAX_MEMORY_CONTEXTS = 512;
 const REPLAY_HEADERS = new Set([
   "authorization",
   "cookie",
@@ -17,6 +19,8 @@ interface StoredRequestContext {
   headers: Record<string, string>;
 }
 
+const memoryContexts = new Map<string, StoredRequestContext>();
+
 export interface DirectRequestContext {
   origin: string;
   headers: Headers;
@@ -28,19 +32,20 @@ export function sealRequestContext(
 ): string | null {
   const normalizedUrl = normalizeRequestUrl(url);
   const headers = pickRequestContextHeaders(requestHeaders);
-  if (!normalizedUrl || !Object.keys(headers).length || !hasSecureStorage()) {
+  if (!normalizedUrl || !Object.keys(headers).length) {
     return null;
   }
+  const payload: StoredRequestContext = {
+    version: 1,
+    url: normalizedUrl,
+    headers,
+  };
+  if (!hasSecureStorage()) return storeMemoryContext(payload);
   try {
-    const payload: StoredRequestContext = {
-      version: 1,
-      url: normalizedUrl,
-      headers,
-    };
     const encrypted = safeStorage.encryptString(JSON.stringify(payload));
     return `${TOKEN_PREFIX}${encrypted.toString("base64")}`;
   } catch {
-    return null;
+    return storeMemoryContext(payload);
   }
 }
 
@@ -49,7 +54,20 @@ export function openRequestContext(
   requestUrl: string,
 ): DirectRequestContext | null {
   if (!token) return null;
-  if (!isValidRequestContextToken(token) || !hasSecureStorage()) {
+  if (!isValidRequestContextToken(token)) {
+    throw new Error("The saved browser request context is not available.");
+  }
+  const memoryContext = memoryContexts.get(token);
+  if (memoryContext) {
+    try {
+      return openStoredContext(memoryContext, requestUrl);
+    } catch {
+      throw new Error(
+        "The saved browser request context is invalid or expired.",
+      );
+    }
+  }
+  if (!hasSecureStorage()) {
     throw new Error("The saved browser request context is not available.");
   }
   try {
@@ -57,16 +75,33 @@ export function openRequestContext(
     const payload = parseStoredContext(
       JSON.parse(safeStorage.decryptString(encrypted)) as unknown,
     );
-    if (payload.url !== normalizeRequestUrl(requestUrl)) {
-      throw new Error("URL mismatch");
-    }
-    return {
-      origin: new URL(payload.url).origin,
-      headers: new Headers(payload.headers),
-    };
+    return openStoredContext(payload, requestUrl);
   } catch {
     throw new Error("The saved browser request context is invalid or expired.");
   }
+}
+
+function storeMemoryContext(payload: StoredRequestContext): string {
+  const token = `${TOKEN_PREFIX}${randomBytes(32).toString("base64")}`;
+  memoryContexts.set(token, payload);
+  if (memoryContexts.size > MAX_MEMORY_CONTEXTS) {
+    const oldestToken = memoryContexts.keys().next().value;
+    if (oldestToken) memoryContexts.delete(oldestToken);
+  }
+  return token;
+}
+
+function openStoredContext(
+  payload: StoredRequestContext,
+  requestUrl: string,
+): DirectRequestContext {
+  if (payload.url !== normalizeRequestUrl(requestUrl)) {
+    throw new Error("URL mismatch");
+  }
+  return {
+    origin: new URL(payload.url).origin,
+    headers: new Headers(payload.headers),
+  };
 }
 
 function hasSecureStorage(): boolean {

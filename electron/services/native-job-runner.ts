@@ -9,6 +9,7 @@ import { isHlsFallbackError } from "./hls-download-error";
 import type {
   HlsDownloadCheckpoint,
   HlsDownloadProgress,
+  HlsRequestSession,
 } from "./hls-download.types";
 import type { RunningJob } from "./manager-runtime.types";
 import type { JobSpec, JobState, NetworkOptions } from "./manager.types";
@@ -42,6 +43,7 @@ export interface DirectAttemptOptions
 
 export interface HlsAttemptOptions
   extends NativeAttemptOptions<HlsDownloadCheckpoint> {
+  requestSession?: HlsRequestSession;
   onProcess(process: ChildProcess | null): void;
   onCheckpoint(checkpoint: HlsDownloadCheckpoint): void;
   onProgress(progress: HlsDownloadProgress): void;
@@ -156,6 +158,7 @@ export async function runHlsAttempts(
         rateLimit: options.network.rateLimit,
         proxy: options.network.proxy,
         requestContext: options.spec.requestContext,
+        requestSession: options.requestSession,
         checkpoint,
         signal: abortController.signal,
         onProcess: options.onProcess,

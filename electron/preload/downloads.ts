@@ -6,6 +6,7 @@ export const downloadsBridge = {
   enqueue: (spec: unknown) => invoke("enqueue", spec),
   pause: (id: string) => invoke("pause", id),
   pauseAll: () => invoke("pause-all"),
+  retry: (id: string) => invoke("retry", id),
   resume: (id: string) => invoke("resume", id),
   cancel: (id: string) => invoke("cancel", id),
   remove: (id: string) => invoke("remove", id),

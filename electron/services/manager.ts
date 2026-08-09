@@ -31,7 +31,10 @@ import { discardDirectDownload } from "./direct-download-file";
 import type { DirectDownloadCheckpoint } from "./direct-download.types";
 import { supportsNativeDirectNetwork } from "./direct-download-network";
 import { discardHlsDownload } from "./hls-download-file";
-import type { HlsDownloadCheckpoint } from "./hls-download.types";
+import type {
+  HlsDownloadCheckpoint,
+  HlsRequestSession,
+} from "./hls-download.types";
 import { ManagerEvents } from "./manager-events";
 import { parseDirectProxyUrl } from "../core/direct-network";
 import type { RunningJob } from "./manager-runtime.types";
@@ -127,6 +130,7 @@ export class Manager {
   private ytdlp: YtdlpBin;
   private db: JobsDb | null;
   private updates: ManagerEvents;
+  private hlsRequestSession?: HlsRequestSession;
   private network: NetworkOptions = { ...DEFAULT_NETWORK_OPTIONS };
 
   constructor(
@@ -134,10 +138,12 @@ export class Manager {
     maxConcurrent: number,
     emit: Emit,
     db: JobsDb | null = null,
+    hlsRequestSession?: HlsRequestSession,
   ) {
     this.ytdlp = ytdlp;
     this.maxConcurrent = maxConcurrent;
     this.db = db;
+    this.hlsRequestSession = hlsRequestSession;
     this.updates = new ManagerEvents(this.jobs, emit, db);
     if (db) {
       const restoredQueue: Job[] = [];
@@ -276,9 +282,21 @@ export class Manager {
     for (const id of ids) this.pause(id);
   }
 
+  // Retrying in place keeps the job ID, which is what lets a native download pick
+  // its checkpoint back up instead of restarting from the first segment.
+  retry(id: string): void {
+    const job = this.jobs.get(id);
+    if (job?.state !== "failed") return;
+    this.requeue(id, job);
+  }
+
   resume(id: string): void {
     const job = this.jobs.get(id);
     if (job?.state !== "paused") return;
+    this.requeue(id, job);
+  }
+
+  private requeue(id: string, job: Job): void {
     job.finishedAt = null;
     job.error = null;
     job.progress.speedBps = null;
@@ -342,6 +360,7 @@ export class Manager {
       .map((job) => job.id);
     this.db?.deleteTerminalJobs();
     for (const id of terminalIds) this.jobs.delete(id);
+    void this.discardCheckpoints(terminalIds);
     return terminalIds.length;
   }
 
@@ -359,7 +378,34 @@ export class Manager {
       .map((job) => job.id);
     this.db?.deleteTerminalJobsBefore(cutoffMs);
     for (const id of terminalIds) this.jobs.delete(id);
+    void this.discardCheckpoints(terminalIds);
     return terminalIds.length;
+  }
+
+  // A failed job keeps its partial data so a retry can resume, but an attempt
+  // nobody came back to should not hold on to gigabytes indefinitely.
+  async pruneStaleDownloadData(cutoffMs: number): Promise<number> {
+    if (!Number.isFinite(cutoffMs)) {
+      throw new Error("cutoffMs must be a finite number");
+    }
+    const abandoned = [...this.jobs.values()].filter(
+      (job) =>
+        job.state === "failed" &&
+        job.finishedAt !== null &&
+        job.finishedAt < cutoffMs,
+    );
+    let discarded = 0;
+    for (const job of abandoned) {
+      // Discarding awaits, so a job retried mid-sweep must keep its data.
+      if (this.jobs.get(job.id)?.state !== "failed") continue;
+      if (job.spec.downloadEngine === "hls") {
+        await this.discardHlsCheckpoint(job.id);
+      } else if (job.spec.downloadEngine === "direct") {
+        await this.discardDirectCheckpoint(job.id);
+      }
+      discarded++;
+    }
+    return discarded;
   }
 
   private tick(): void {
@@ -501,7 +547,9 @@ export class Manager {
         waitForRetry: (delay) => this.waitForRetryDelay(runningJob, delay),
       });
       checkpoint = outcome.checkpoint;
-      if (outcome.state !== "paused") {
+      // Matches the HLS path: a failed job keeps its partial file so a retry
+      // resumes, and history removal is what reclaims it.
+      if (outcome.state === "completed" || outcome.state === "cancelled") {
         await this.clearDirectCheckpoint(id, checkpoint);
       }
       this.updates.setState(
@@ -532,6 +580,7 @@ export class Manager {
       retryLimit,
       runningJob,
       checkpoint,
+      requestSession: this.hlsRequestSession,
       onProcess: (process) => {
         runningJob.proc = process;
         if (!process && runningJob.forceKillTimer) {
@@ -620,7 +669,9 @@ export class Manager {
     }
 
     this.running.delete(id);
-    if (outcome.state !== "paused")
+    // A failed job keeps its checkpoint so the finished segments survive a retry;
+    // history removal is what reclaims the work directory.
+    if (outcome.state === "completed" || outcome.state === "cancelled")
       await this.clearHlsCheckpoint(id, checkpoint);
     this.updates.setState(
       id,
@@ -781,6 +832,15 @@ export class Manager {
         id,
         `[fetchlane] Could not remove partial download: ${error instanceof Error ? error.message : String(error)}`,
       );
+    }
+  }
+
+  // Removed jobs are already gone from this.jobs, so the engine is no longer
+  // known here; discarding both is a no-op for whichever kind is absent.
+  private async discardCheckpoints(ids: readonly string[]): Promise<void> {
+    for (const id of ids) {
+      await this.discardHlsCheckpoint(id);
+      await this.discardDirectCheckpoint(id);
     }
   }
 

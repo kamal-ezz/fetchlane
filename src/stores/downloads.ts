@@ -103,6 +103,8 @@ export async function enqueueJob(
   return id;
 }
 
-export function retryJob(job: Job): Promise<string | null> {
-  return enqueueJob({ ...job.spec, extraArgs: [...job.spec.extraArgs] });
+// Retries the existing job so a native download resumes from its checkpoint.
+// Starting a fresh copy is what "download again" is for.
+export function retryJob(job: Job): Promise<void> {
+  return api.retry(job.id);
 }
