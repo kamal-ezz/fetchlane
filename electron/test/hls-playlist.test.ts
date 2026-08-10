@@ -77,20 +77,6 @@ media.mp4
 
   it.each([
     [
-      "live playlists",
-      `#EXTM3U
-#EXTINF:4,
-segment.ts`,
-    ],
-    [
-      "event playlists",
-      `#EXTM3U
-#EXT-X-PLAYLIST-TYPE:EVENT
-#EXTINF:4,
-segment.ts
-#EXT-X-ENDLIST`,
-    ],
-    [
       "low-latency parts",
       `#EXTM3U
 #EXT-X-PART:DURATION=0.5,URI="part.m4s"
@@ -117,6 +103,18 @@ segment.m4s
     ],
   ])("rejects %s for yt-dlp fallback", (_name, playlist) => {
     expect(() => parseHlsPlaylist(playlist, playlistUrl)).toThrow();
+  });
+
+  it("identifies active playlists for native FFmpeg capture", () => {
+    expect(
+      parseHlsPlaylist(
+        `#EXTM3U
+#EXT-X-PLAYLIST-TYPE:EVENT
+#EXTINF:4,
+segment.ts`,
+        playlistUrl,
+      ),
+    ).toMatchObject({ kind: "media", live: true });
   });
 
   it("survives a restamped session token so a resumed download keeps its segments", () => {

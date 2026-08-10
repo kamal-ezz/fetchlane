@@ -463,6 +463,14 @@ export class Manager {
     const useNative =
       nativeEngine !== null &&
       supportsNativeDirectNetwork(network.rateLimit, network.proxy);
+    if (nativeEngine && !useNative) {
+      this.updates.setState(
+        id,
+        "failed",
+        "Custom proxy settings are not supported by Fetchlane's native downloader.",
+      );
+      return null;
+    }
     let binPath: string | null = null;
     if (!useNative) {
       try {
@@ -492,12 +500,6 @@ export class Manager {
       retryLimit: automaticRetryAttempts(network.retries),
     };
     if (useNative) return { ...shared, engine: nativeEngine };
-    if (nativeEngine) {
-      this.updates.appendLog(
-        id,
-        "[fetchlane] This network configuration is not supported by the native engine, so Fetchlane is using yt-dlp.",
-      );
-    }
     return { ...shared, engine: "ytdlp", binPath: binPath! };
   }
 
@@ -620,51 +622,8 @@ export class Manager {
       await this.clearHlsCheckpoint(id, checkpoint);
       job.outputFile = null;
       this.db?.upsert(job);
-      if (runningJob.cancelRequested || runningJob.pauseRequested) {
-        this.running.delete(id);
-        this.updates.setState(
-          id,
-          runningJob.pauseRequested ? "paused" : "cancelled",
-          null,
-        );
-        return;
-      }
-      let binPath: string;
-      try {
-        binPath = (await this.ytdlp.ensure()).path;
-      } catch (error) {
-        this.running.delete(id);
-        this.updates.setState(id, "failed", `yt-dlp not available: ${error}`);
-        return;
-      }
-      if (runningJob.cancelRequested || runningJob.pauseRequested) {
-        this.running.delete(id);
-        this.updates.setState(
-          id,
-          runningJob.pauseRequested ? "paused" : "cancelled",
-          null,
-        );
-        return;
-      }
-      this.updates.appendLog(
-        id,
-        `[fetchlane] ${outcome.fallbackReason} Fetchlane is using yt-dlp instead.`,
-      );
-      job.spec = {
-        ...job.spec,
-        downloadEngine: "ytdlp",
-        requestContext: undefined,
-      };
-      this.db?.upsert(job);
-      this.updates.emitState(id, job.state, job.error);
-      const ytdlpOutcome = await this.runWithRetries(id, {
-        engine: "ytdlp",
-        binPath,
-        runningJob,
-        network,
-        retryLimit,
-      });
-      this.finalizeJobRun(id, ytdlpOutcome);
+      this.running.delete(id);
+      this.updates.setState(id, "failed", outcome.fallbackReason);
       return;
     }
 

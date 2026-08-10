@@ -14,8 +14,15 @@ export class YtdlpProbeBackend implements ExtractionBackendModule {
 
   constructor(private readonly ytdlp: YtdlpBin) {}
 
-  canHandle(_url: URL): boolean {
-    return true;
+  canHandle(url: URL): boolean {
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    return (
+      host === "youtu.be" ||
+      host === "youtube.com" ||
+      host.endsWith(".youtube.com") ||
+      host === "youtube-nocookie.com" ||
+      host.endsWith(".youtube-nocookie.com")
+    );
   }
 
   async probe(url: string, _ctx: ExtractionContext): Promise<ExtractionResult> {

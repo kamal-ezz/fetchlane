@@ -6,6 +6,8 @@ import { useStore } from "@/stores/store";
 import { presetExtraArgs } from "@/lib/preset-args";
 import { analyzeBatchUrls } from "@/lib/batch-import";
 import { errorMessage } from "@/lib/errors";
+import { api } from "@/lib/api";
+import { nativeDownloadSource } from "@/features/downloads/native-source";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import Spinner from "@/components/ui/Spinner";
 import DestinationPicker from "@/features/downloads/DestinationPicker";
@@ -71,15 +73,25 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
       const url = analysis.valid[index];
       setActiveIndex(index + 1);
       try {
+        const extraction = await api.probeUrl(url.value);
+        const source = nativeDownloadSource(extraction);
+        if (extraction.backend !== "ytdlp" && !source) {
+          throw new Error(
+            "This URL must be opened in the download view before it can be queued.",
+          );
+        }
+        const native = extraction.backend !== "ytdlp" && source;
         const id = await enqueueJob({
-          url: url.value,
-          format: selectedPreset.format,
+          url: native ? source.url : url.value,
+          format: native ? null : selectedPreset.format,
           outputTemplate: selectedPreset.outputTemplate,
           outputDir,
-          presetId: selectedPreset.id,
-          extraArgs: presetExtraArgs(selectedPreset),
-          title: url.summary,
+          presetId: native ? null : selectedPreset.id,
+          extraArgs: native ? [] : presetExtraArgs(selectedPreset),
+          title: extraction.probe?.title ?? url.summary,
           playlistItems: null,
+          downloadEngine: native ? source.kind : "ytdlp",
+          requestContext: native ? source.requestContext : undefined,
         });
         if (id) {
           successes += 1;

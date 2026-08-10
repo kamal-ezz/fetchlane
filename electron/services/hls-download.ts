@@ -78,7 +78,17 @@ export async function runHlsDownload(
     options.proxy,
   );
   try {
-    return await downloadHls(options, network);
+    try {
+      return await downloadHls(options, network);
+    } catch (error) {
+      if (!(error instanceof HlsFallbackError)) throw error;
+      const { downloadHlsWithFfmpeg } = await import("./hls-live-download.js");
+      return downloadHlsWithFfmpeg(
+        options,
+        options.url,
+        openRequestContext(options.requestContext, options.url),
+      );
+    }
   } finally {
     await network.close();
   }
@@ -115,6 +125,10 @@ async function downloadHls(
     network,
     options.signal,
   );
+  if (playlist.media.live) {
+    const { downloadHlsWithFfmpeg } = await import("./hls-live-download.js");
+    return downloadHlsWithFfmpeg(options, playlist.url, requestContext);
+  }
   const fingerprint = hlsPlaylistFingerprint(playlist.media);
   let checkpoint = options.checkpoint;
   if (
@@ -264,7 +278,9 @@ async function resolveMediaPlaylist(
   );
   const media = parsePlaylist(selected.text, selected.url);
   if (media.kind !== "media") {
-    throw new HlsFallbackError("Nested HLS master playlists require yt-dlp.");
+    throw new HlsFallbackError(
+      "Nested HLS master playlists require FFmpeg capture.",
+    );
   }
   return { ...selected, media };
 }

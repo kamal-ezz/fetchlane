@@ -15,6 +15,17 @@ export function capabilityDotColor(kind: string): string {
 }
 
 export function backendLabel(backend: ExtractionBackend): string {
+  if (backend === "bluesky") return "Bluesky";
+  if (backend === "dailymotion") return "Dailymotion";
+  if (backend === "facebook") return "Facebook";
+  if (backend === "instagram") return "Instagram";
+  if (backend === "kick") return "Kick";
+  if (backend === "linkedin") return "LinkedIn";
+  if (backend === "reddit") return "Reddit";
+  if (backend === "soundcloud") return "SoundCloud";
+  if (backend === "tumblr") return "Tumblr";
+  if (backend === "twitch") return "Twitch";
+  if (backend === "x") return "X";
   if (backend === "browser") return "browser assist";
   if (backend === "ajax") return "player handoff";
   if (backend === "generic") return "page source";

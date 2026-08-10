@@ -238,7 +238,10 @@ async function initializeRuntime(): Promise<boolean> {
     app.quit();
     return false;
   }
-  extractionPipeline = createProbePipeline({ ytdlp });
+  extractionPipeline = createProbePipeline({
+    ytdlp,
+    cookieProvider: cookiesForUrl,
+  });
   try {
     db = new JobsDb(appDataDir);
   } catch (error) {

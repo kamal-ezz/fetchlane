@@ -82,8 +82,9 @@ export async function enqueueJob(
     network &&
     !supportsNativeDirectNetwork(network.rateLimit ?? "", network.proxy ?? "")
   ) {
-    resolvedSpec.downloadEngine = "ytdlp";
-    resolvedSpec.requestContext = undefined;
+    throw new Error(
+      "Custom proxy settings are not supported by Fetchlane's native downloader.",
+    );
   }
   const duplicates = duplicateCount(jobs.getSnapshot().values(), resolvedSpec);
   if (duplicates > 0) {

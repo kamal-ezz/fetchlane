@@ -288,6 +288,45 @@ describe("native checkpoint lifecycle", () => {
   });
 });
 
+describe("native engine boundaries", () => {
+  it("does not fall back to yt-dlp when a native job has an unsupported proxy", async () => {
+    vi.mocked(runDirectAttempts).mockClear();
+    const ensure = vi.fn(async () => ({
+      path: "yt-dlp",
+      version: "test",
+      source: "system" as const,
+    }));
+    const states: Array<{ state: string; error: string | null }> = [];
+    const manager = new Manager(
+      { ...testYtdlp(), ensure } as YtdlpBin,
+      1,
+      (channel, data) => {
+        if (channel === "job://state") {
+          states.push(data as { state: string; error: string | null });
+        }
+      },
+    );
+    manager.enqueue({
+      ...baseSpec,
+      downloadEngine: "direct",
+      networkOptions: { proxy: "http://proxy.example.com" },
+    });
+
+    manager.start();
+
+    await vi.waitFor(() =>
+      expect(states).toContainEqual(
+        expect.objectContaining({
+          state: "failed",
+          error: expect.stringContaining("native downloader"),
+        }),
+      ),
+    );
+    expect(ensure).not.toHaveBeenCalled();
+    expect(runDirectAttempts).not.toHaveBeenCalled();
+  });
+});
+
 describe("parseProgressLine", () => {
   it("parses yt-dlp progress template output", () => {
     expect(parseProgressLine("PROGRESS|50|200|220|10|15")).toEqual({

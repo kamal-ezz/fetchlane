@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { classifyYtdlpError } from "../../../extract/backends/ytdlp";
+import {
+  classifyYtdlpError,
+  YtdlpProbeBackend,
+} from "../../../extract/backends/ytdlp";
 
 function classify(message: string) {
   const failure = classifyYtdlpError(new Error(`yt-dlp failed: ${message}`));
@@ -52,5 +55,26 @@ describe("classifyYtdlpError", () => {
     const result = classify("Unsupported URL: https://example.com/page");
     expect(result.capability.kind).toBe("unsupported");
     expect(result.message).toContain("not currently supported");
+  });
+});
+
+describe("YtdlpProbeBackend", () => {
+  const backend = new YtdlpProbeBackend({} as never);
+
+  it.each([
+    "https://www.youtube.com/watch?v=abc",
+    "https://youtu.be/abc",
+    "https://music.youtube.com/watch?v=abc",
+    "https://www.youtube-nocookie.com/embed/abc",
+  ])("handles YouTube URLs: %s", (url) => {
+    expect(backend.canHandle(new URL(url))).toBe(true);
+  });
+
+  it.each([
+    "https://x.com/alice/status/123",
+    "https://youtube.com.example.com/watch?v=abc",
+    "https://example.com/video",
+  ])("declines non-YouTube URLs: %s", (url) => {
+    expect(backend.canHandle(new URL(url))).toBe(false);
   });
 });

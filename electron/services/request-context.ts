@@ -105,7 +105,7 @@ function openStoredContext(
 }
 
 function hasSecureStorage(): boolean {
-  if (!safeStorage.isEncryptionAvailable()) return false;
+  if (!safeStorage?.isEncryptionAvailable?.()) return false;
   return (
     process.platform !== "linux" ||
     !["basic_text", "unknown"].includes(safeStorage.getSelectedStorageBackend())

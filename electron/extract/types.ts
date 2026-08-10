@@ -1,6 +1,21 @@
 import type { ProbeResult } from "../services/ytdlp";
 
-export type ExtractionBackend = "ytdlp" | "generic" | "ajax" | "browser";
+export type ExtractionBackend =
+  | "bluesky"
+  | "dailymotion"
+  | "facebook"
+  | "instagram"
+  | "kick"
+  | "linkedin"
+  | "reddit"
+  | "soundcloud"
+  | "tumblr"
+  | "twitch"
+  | "x"
+  | "ytdlp"
+  | "generic"
+  | "ajax"
+  | "browser";
 
 export type CapabilityKind =
   | "supported"

@@ -36,6 +36,7 @@ export interface HlsMasterPlaylist {
 export interface HlsMediaPlaylist {
   kind: "media";
   url: string;
+  live: boolean;
   segments: HlsSegment[];
 }
 
@@ -62,7 +63,7 @@ export function parseHlsPlaylist(
     )[0];
     if (selected.audioGroup && hasExternalAudio(lines, selected.audioGroup)) {
       throw new Error(
-        "HLS variants with separate audio playlists require yt-dlp.",
+        "HLS variants with separate audio playlists require FFmpeg capture.",
       );
     }
     return { kind: "master", selectedUrl: selected.url };
@@ -159,14 +160,11 @@ function parseMediaPlaylist(
   if (pendingDuration !== null || pendingRange !== null) {
     throw new Error("The HLS playlist ends before a segment URI.");
   }
-  if (!ended || playlistType === "EVENT") {
-    throw new Error("Live and event HLS playlists require yt-dlp.");
-  }
-  if (playlistType && playlistType !== "VOD") {
+  if (playlistType && playlistType !== "VOD" && playlistType !== "EVENT") {
     throw new Error("Unsupported HLS playlist type.");
   }
   if (!segments.length) throw new Error("The HLS playlist has no segments.");
-  return { kind: "media", url: playlistUrl, segments };
+  return { kind: "media", url: playlistUrl, live: !ended, segments };
 }
 
 function parseVariants(
@@ -226,10 +224,10 @@ function parseKey(value: string, playlistUrl: string): HlsKey | null {
   const method = attributes.METHOD;
   if (method === "NONE") return null;
   if (method !== "AES-128") {
-    throw new Error("This HLS encryption method requires yt-dlp.");
+    throw new Error("This HLS encryption method requires FFmpeg capture.");
   }
   if (attributes.KEYFORMAT && attributes.KEYFORMAT !== "identity") {
-    throw new Error("This HLS key format requires yt-dlp.");
+    throw new Error("This HLS key format requires FFmpeg capture.");
   }
   if (!attributes.URI) throw new Error("HLS AES-128 key URI is missing.");
   return {
@@ -341,7 +339,9 @@ function rejectUnsupportedTags(lines: readonly string[]): void {
     "#EXT-X-SKIP:",
   ];
   if (lines.some((line) => unsupported.some((tag) => line.startsWith(tag)))) {
-    throw new Error("This HLS playlist uses features that require yt-dlp.");
+    throw new Error(
+      "This HLS playlist uses features that require FFmpeg capture.",
+    );
   }
 }
 

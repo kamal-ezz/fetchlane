@@ -27,6 +27,7 @@ import FormatChooser, {
   type FormatFilter,
   type FormatSort,
 } from "@/features/downloads/FormatChooser";
+import { nativeDownloadSource } from "@/features/downloads/native-source";
 import {
   backendLabel,
   capabilityDotColor,
@@ -59,9 +60,9 @@ function ProbeSession({ probe, onClear }: Props) {
   const isCustomOutputDir = Boolean(
     outputDirOverride && outputDirOverride !== $settings.outputDir,
   );
-  const isNativeExtraction = probe.backend === "ytdlp";
+  const isYtdlpExtraction = probe.backend === "ytdlp";
   const hasResolvedSources = probe.sources.length > 0;
-  const canDownload = !!probeData && (isNativeExtraction || hasResolvedSources);
+  const canDownload = !!probeData && (isYtdlpExtraction || hasResolvedSources);
   const technicalWarnings = useMemo(
     () =>
       Array.from(new Set(probe.warnings.filter((warning) => warning.trim()))),
@@ -118,11 +119,11 @@ function ProbeSession({ probe, onClear }: Props) {
     const all = probeData?.formats ?? [];
     const eligible = all.filter((f) => {
       if (f.ext === "mhtml") return false;
-      return isNativeExtraction && all.length > 1
+      return isYtdlpExtraction && all.length > 1
         ? hasVideo(f) || hasAudio(f)
         : true;
     });
-    if (!isNativeExtraction) return eligible;
+    if (!isYtdlpExtraction) return eligible;
     const byKey = new Map<string, ProbeFormat>();
     for (const f of eligible) {
       const key = hasVideo(f)
@@ -132,7 +133,7 @@ function ProbeSession({ probe, onClear }: Props) {
       if (!current || preferFormat(f, current)) byKey.set(key, f);
     }
     return [...byKey.values()];
-  }, [probeData, isNativeExtraction]);
+  }, [probeData, isYtdlpExtraction]);
   const recommendedId = useMemo(() => {
     const video = visibleFormats.filter(hasVideo);
     if (!video.length) return visibleFormats[0]?.formatId ?? null;
@@ -235,7 +236,32 @@ function ProbeSession({ probe, onClear }: Props) {
   }
   function queueSpecs(specs: JobSpec[]) {
     return runQueueAction(async () => {
-      for (const spec of specs) await enqueueJob(spec);
+      const resolved: JobSpec[] = [];
+      for (let index = 0; index < specs.length; index += 4) {
+        const batch = await Promise.all(
+          specs.slice(index, index + 4).map(async (spec) => {
+            if (probe.backend === "ytdlp") return spec;
+            const entry = await api.probeUrl(spec.url);
+            const source = nativeDownloadSource(entry);
+            if (!source) {
+              throw new Error(
+                `${entry.probe?.title ?? spec.title ?? "Playlist item"} has no native download stream.`,
+              );
+            }
+            return {
+              ...spec,
+              url: source.url,
+              format: null,
+              presetId: null,
+              extraArgs: [],
+              downloadEngine: source.kind,
+              requestContext: source.requestContext,
+            } satisfies JobSpec;
+          }),
+        );
+        resolved.push(...batch);
+      }
+      for (const spec of resolved) await enqueueJob(spec);
     });
   }
   async function enqueueDefaultFormat() {
@@ -388,9 +414,7 @@ function ProbeSession({ probe, onClear }: Props) {
               }
             >
               <summary className="cursor-pointer list-none text-compact font-semibold text-muted hover:text-text">
-                {isNativeExtraction
-                  ? "Technical details"
-                  : "How this was found"}
+                {isYtdlpExtraction ? "Technical details" : "How this was found"}
               </summary>
               {canDownload && resolvedSourceSummary && (
                 <p className="mt-[0.55rem] mb-0 text-compact text-muted">
@@ -501,7 +525,7 @@ function ProbeSession({ probe, onClear }: Props) {
             filter={formatFilter}
             sort={sortCol}
             ascending={sortAsc}
-            nativeExtraction={isNativeExtraction}
+            nativeExtraction={isYtdlpExtraction}
             busy={queueing}
             onFilterChange={setFormatFilter}
             onSortChange={toggleSort}
