@@ -4,7 +4,7 @@ import * as https from "node:https";
 import * as net from "node:net";
 import type { AddressInfo, LookupFunction } from "node:net";
 import type { Duplex } from "node:stream";
-import { parseDirectProxyUrl } from "../core/direct-network";
+import { parseProxyUrl } from "../core/proxy-url";
 import { createSafeLookup } from "./safe-network";
 
 export interface SafeProxy {
@@ -59,7 +59,7 @@ export async function startSafeProxy(
   return {
     url,
     urlFor(upstreamProxy) {
-      const upstream = parseDirectProxyUrl(upstreamProxy);
+      const upstream = parseProxyUrl(upstreamProxy);
       if (!upstream) return url;
       const key = upstream.toString();
       let token = tokenByUpstream.get(key);

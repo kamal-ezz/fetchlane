@@ -4,12 +4,7 @@ import {
   duplicateCount,
   requestDuplicateConfirmation,
 } from "@/lib/duplicate-download";
-import {
-  supportsNativeDirectNetwork,
-  type Job,
-  type JobSpec,
-  type StorageCheck,
-} from "@/lib/types";
+import type { Job, JobSpec, StorageCheck } from "@/lib/types";
 import { jobSpecSchema } from "@/lib/validation";
 import { addQueuedJob, jobs } from "@/stores/jobs";
 import { settings } from "@/stores/settings";
@@ -75,16 +70,6 @@ export async function enqueueJob(
     },
     collection: spec.collection ?? null,
   };
-  const network = resolvedSpec.networkOptions;
-  if (
-    resolvedSpec.downloadEngine !== undefined &&
-    resolvedSpec.downloadEngine !== "ytdlp" &&
-    network &&
-    !supportsNativeDirectNetwork(network.rateLimit ?? "", network.proxy ?? "")
-  ) {
-    resolvedSpec.downloadEngine = "ytdlp";
-    resolvedSpec.requestContext = undefined;
-  }
   const duplicates = duplicateCount(jobs.getSnapshot().values(), resolvedSpec);
   if (duplicates > 0) {
     const confirmed = await requestDuplicateConfirmation(
@@ -103,7 +88,7 @@ export async function enqueueJob(
   return id;
 }
 
-// Retries the existing job so a native download resumes from its checkpoint.
+// Retries the existing job so yt-dlp continues from the partial file it wrote.
 // Starting a fresh copy is what "download again" is for.
 export function retryJob(job: Job): Promise<void> {
   return api.retry(job.id);

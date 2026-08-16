@@ -8,8 +8,7 @@ import type { ExtractionResult } from "@/lib/types";
 function probeResult(url: string): ExtractionResult {
   return {
     requestedUrl: url,
-    backend: "ytdlp",
-    capability: { kind: "supported", reason: null, backend: "ytdlp" },
+    capability: { kind: "supported", reason: null },
     probe: {
       kind: "video",
       title: "Persisted clip",
@@ -20,7 +19,6 @@ function probeResult(url: string): ExtractionResult {
       entries: [],
       originalUrl: url,
     },
-    sources: [],
     warnings: [],
   };
 }

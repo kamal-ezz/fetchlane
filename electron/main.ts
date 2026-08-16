@@ -27,9 +27,7 @@ import { DEFAULT_NETWORK_OPTIONS } from "./services/manager.types";
 import { purgeStaleCookieDirectories, YtdlpBin } from "./services/ytdlp";
 import { JobsDb } from "./services/db";
 import { checkFfmpegDependency } from "./core/dependencies";
-import { createProbePipeline } from "./extract/create-pipeline";
-import { hydrateBrowserSession } from "./extract/backends/browser";
-import type { ExtractionPipeline } from "./extract/pipeline";
+import { ExtractionPipeline } from "./extract/pipeline";
 import { isHistoryRetentionDays } from "./core/preferences.types";
 import { registerIpcHandlers } from "./ipc/register";
 import { MainWindowController } from "./app/main-window";
@@ -37,7 +35,6 @@ import { createTrayController, type TrayController } from "./app/tray";
 import { createJobNotifier, type JobNotifier } from "./app/notifications";
 import {
   clearBuiltinBrowserData,
-  getBuiltinBrowserRequestSession,
   getBuiltinBrowserSession,
   setBuiltinBrowserProxy,
 } from "./services/builtin-browser-session";
@@ -56,10 +53,6 @@ const TRAY_DOWNLOADING_ICON_PATH = path.join(
 const MAX_CONCURRENT_LIMIT = 16;
 const DEFAULT_MAX_CONCURRENT = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Resumable data for a failed download outlives its usefulness long before the
-// history record does, so it is reclaimed on its own schedule.
-const FAILED_DOWNLOAD_RETENTION_DAYS = 30;
-const STALE_DATA_SWEEP_MS = DAY_MS;
 
 interface PersistedSettings {
   outputDir?: string;
@@ -79,7 +72,6 @@ let db: JobsDb | null = null;
 let tray: TrayController | null = null;
 let notifier: JobNotifier | null = null;
 let safeProxy: SafeProxy | null = null;
-let staleDataTimer: ReturnType<typeof setInterval> | null = null;
 let quitAllowed = false;
 let quitCheckInProgress = false;
 
@@ -238,7 +230,7 @@ async function initializeRuntime(): Promise<boolean> {
     app.quit();
     return false;
   }
-  extractionPipeline = createProbePipeline({ ytdlp });
+  extractionPipeline = new ExtractionPipeline(ytdlp);
   try {
     db = new JobsDb(appDataDir);
   } catch (error) {
@@ -253,13 +245,7 @@ async function initializeRuntime(): Promise<boolean> {
     persisted.maxConcurrent <= MAX_CONCURRENT_LIMIT
       ? Math.floor(persisted.maxConcurrent)
       : DEFAULT_MAX_CONCURRENT;
-  manager = new Manager(
-    ytdlp,
-    initialMax,
-    emitManagerEvent,
-    db,
-    getBuiltinBrowserRequestSession(hydrateBrowserSession),
-  );
+  manager = new Manager(ytdlp, initialMax, emitManagerEvent, db);
   manager.setNetworkOptions({
     rateLimit: persisted?.rateLimit ?? DEFAULT_NETWORK_OPTIONS.rateLimit,
     retries: persisted?.retries ?? DEFAULT_NETWORK_OPTIONS.retries,
@@ -276,16 +262,6 @@ async function initializeRuntime(): Promise<boolean> {
       Date.now() - persisted.historyRetentionDays * DAY_MS,
     );
   }
-  const pruneStaleDownloadData = () =>
-    manager?.pruneStaleDownloadData(
-      Date.now() - FAILED_DOWNLOAD_RETENTION_DAYS * DAY_MS,
-    );
-  await pruneStaleDownloadData();
-  // A long-running window would otherwise never reclaim anything.
-  staleDataTimer = setInterval(() => {
-    void pruneStaleDownloadData();
-  }, STALE_DATA_SWEEP_MS);
-  staleDataTimer.unref();
   manager.start();
   return true;
 }
@@ -311,8 +287,6 @@ app.on("before-quit", (event) => {
 
 app.on("will-quit", () => {
   builtinBrowser.close();
-  if (staleDataTimer) clearInterval(staleDataTimer);
-  staleDataTimer = null;
   tray?.destroy();
   tray = null;
   db?.close();

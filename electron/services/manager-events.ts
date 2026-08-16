@@ -78,8 +78,6 @@ export class ManagerEvents {
       outputFile: job?.outputFile ?? null,
       queuePosition: job?.queuePosition ?? null,
       finishedAt: job?.finishedAt ?? null,
-      downloadEngine: job?.spec.downloadEngine,
-      requestContext: job?.spec.requestContext ?? null,
     });
   }
 

@@ -1,8 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { Progress } from "@/components/ui/progress";
-import { Badge } from "@/components/ui/badge";
 import { formatBytes, formatEta, formatSpeed } from "@/lib/format";
-import { supportsNativeDirectNetwork, type Job } from "@/lib/types";
+import type { Job } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import QueueItemActions from "@/features/queue/QueueItemActions";
 import QueueItemDetails from "@/features/queue/QueueItemDetails";
@@ -39,20 +38,6 @@ export function QueueItem({
   const recovered =
     job.state === "paused" &&
     job.error?.startsWith("Interrupted before completion");
-  const network = job.spec.networkOptions;
-  const nativeDownload =
-    job.spec.downloadEngine !== undefined &&
-    job.spec.downloadEngine !== "ytdlp" &&
-    (!network ||
-      supportsNativeDirectNetwork(
-        network.rateLimit ?? "",
-        network.proxy ?? "",
-      ));
-  const engineLabel = nativeDownload
-    ? job.spec.downloadEngine === "hls"
-      ? "Native HLS"
-      : "Native HTTP"
-    : "yt-dlp";
 
   return (
     <div className="flex flex-col gap-[0.55rem] border-b border-border py-[0.85rem]">
@@ -75,12 +60,6 @@ export function QueueItem({
             >
               ● {job.state}
             </span>
-            <Badge
-              variant="secondary"
-              title={`Download engine: ${engineLabel}`}
-            >
-              {engineLabel}
-            </Badge>
             {progress.stage === "audio" && (
               <span className="rounded-full bg-accent/12 px-[0.45rem] py-[0.05rem] text-mini font-semibold text-accent">
                 audio track

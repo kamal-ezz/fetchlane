@@ -1,10 +1,9 @@
 import { assertSafeProbeUrl } from "../core/url-security";
 import { redirectedHeaders } from "../core/redirect-headers";
 import type { Dispatcher } from "undici";
-import { createSafeDispatcher } from "../services/safe-network";
+import { createSafeDispatcher } from "./safe-network";
 
 const PROBE_FETCH_TIMEOUT_MS = 10_000;
-const PROBE_MAX_BODY_BYTES = 5 * 1024 * 1024;
 const MAX_PROBE_REDIRECTS = 5;
 const probeDispatcher = createSafeDispatcher();
 
@@ -72,39 +71,4 @@ function redirectedRequest(
     return { ...init, method: "GET", body: undefined, headers };
   }
   return { ...init, headers };
-}
-
-export async function readBodyCapped(
-  response: Response,
-  maxBytes: number = PROBE_MAX_BODY_BYTES,
-  timeoutMs: number = PROBE_FETCH_TIMEOUT_MS,
-): Promise<string> {
-  const body = response.body;
-  if (!body) return "";
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let text = "";
-  let total = 0;
-  const timer = setTimeout(() => {
-    void reader.cancel();
-  }, timeoutMs);
-
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        const keep = value.byteLength - (total - maxBytes);
-        text += decoder.decode(value.subarray(0, keep), { stream: true });
-        await reader.cancel();
-        break;
-      }
-      text += decoder.decode(value, { stream: true });
-    }
-  } finally {
-    clearTimeout(timer);
-    reader.releaseLock();
-  }
-  return text + decoder.decode();
 }

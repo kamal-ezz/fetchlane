@@ -37,7 +37,6 @@ function renderChooser(
     filter: "all" as const,
     sort: "default" as const,
     ascending: false,
-    nativeExtraction: true,
     busy: false,
     onFilterChange: vi.fn(),
     onSortChange: vi.fn(),

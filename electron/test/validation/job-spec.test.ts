@@ -94,24 +94,6 @@ describe("job spec validation", () => {
     expect(legacy).not.toHaveProperty("collection");
   });
 
-  it.each(["ytdlp", "direct", "hls"] as const)(
-    "accepts the %s download engine",
-    (downloadEngine) => {
-      expect(validateJobSpec({ ...spec, downloadEngine })).toMatchObject({
-        downloadEngine,
-      });
-    },
-  );
-
-  it("accepts only structurally valid sealed request contexts", () => {
-    expect(
-      validateJobSpec({ ...spec, requestContext: "v1:YWJjZA==" }),
-    ).toMatchObject({ requestContext: "v1:YWJjZA==" });
-    expect(() =>
-      validateJobSpec({ ...spec, requestContext: "plain-text-cookie" }),
-    ).toThrow("valid sealed context");
-  });
-
   it.each([
     { index: 0 },
     { index: 5 },

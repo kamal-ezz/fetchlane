@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  YtdlpBin,
-  parseMediaProbe,
-  parseProbe,
-  serializeCookies,
-} from "../services/ytdlp";
+import { YtdlpBin, parseProbe, serializeCookies } from "../services/ytdlp";
 
 describe("YtdlpBin proxy", () => {
   it("uses the guarded proxy unless the user configured one", () => {
@@ -86,58 +81,6 @@ describe("parseProbe", () => {
     expect(result.kind).toBe("playlist");
     expect(result.formats).toHaveLength(0);
     expect(result.entries).toHaveLength(1);
-  });
-});
-
-describe("parseMediaProbe", () => {
-  it("carries a combined HLS format into the native download handoff", () => {
-    const result = parseMediaProbe(
-      {
-        http_headers: { Referer: "https://example.com/watch" },
-        formats: [
-          {
-            format_id: "hls-720",
-            url: "https://cdn.example.com/media.m3u8?token=one",
-            protocol: "m3u8_native",
-            vcodec: "h264",
-            acodec: "aac",
-            http_headers: { "User-Agent": "Browser" },
-          },
-        ],
-      },
-      "https://example.com/watch",
-    );
-
-    expect(result.resolvedFormats).toEqual([
-      {
-        formatId: "hls-720",
-        url: "https://cdn.example.com/media.m3u8?token=one",
-        kind: "hls",
-        httpHeaders: {
-          Referer: "https://example.com/watch",
-          "User-Agent": "Browser",
-        },
-      },
-    ]);
-  });
-
-  it("keeps video-only formats on yt-dlp for audio merging", () => {
-    const result = parseMediaProbe(
-      {
-        formats: [
-          {
-            format_id: "video-only",
-            url: "https://cdn.example.com/video.mp4",
-            protocol: "https",
-            vcodec: "h264",
-            acodec: "none",
-          },
-        ],
-      },
-      "https://example.com/watch",
-    );
-
-    expect(result.resolvedFormats).toEqual([]);
   });
 });
 

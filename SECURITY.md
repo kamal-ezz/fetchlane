@@ -14,7 +14,7 @@ smallest safe diagnostic excerpt needed to explain the issue.
 Fetchlane treats URLs, page content, extraction metadata, and persisted job data
 as untrusted input. The app:
 
-- runs the renderer and browser-assisted probes with Electron sandboxing,
+- runs the renderer and the built-in browser with Electron sandboxing,
   context isolation, Node integration disabled, and denied permissions;
 - blocks renderer navigation, popups, webviews, and IPC from untrusted frames;
 - serves packaged assets through a traversal-safe custom protocol;

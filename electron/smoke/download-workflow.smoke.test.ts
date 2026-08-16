@@ -28,19 +28,8 @@ vi.mock("../services/safe-network", async (importOriginal) => ({
   createSafeDispatcher: () => new Agent({ connect: { lookup } }),
 }));
 
-vi.mock("../services/request-context", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../services/request-context")>()),
-  sealRequestContext: () => undefined,
-  openRequestContext: () => null,
-}));
-
-const [{ ExtractionPipeline }, { GenericProbeBackend }, { YtdlpProbeBackend }] =
-  await Promise.all([
-    import("../extract/pipeline"),
-    import("../extract/backends/generic"),
-    import("../extract/backends/ytdlp"),
-  ]);
-const [{ Manager }, { YtdlpBin }] = await Promise.all([
+const [{ ExtractionPipeline }, { Manager }, { YtdlpBin }] = await Promise.all([
+  import("../extract/pipeline"),
   import("../services/manager"),
   import("../services/ytdlp"),
 ]);
@@ -83,26 +72,17 @@ afterEach(async () => {
 });
 
 describe("download workflow smoke test", () => {
-  it("probes every engine, preserves queue order, resumes, and keeps duplicate outputs", async () => {
-    const [ytdlpProbe, directProbe, hlsProbe] = await Promise.all([
-      probeWithYtdlp(`${fixture.baseUrl}/ytdlp.html`),
-      probeWithGeneric(`${fixture.baseUrl}/media.mp4`),
-      probeWithGeneric(`${fixture.baseUrl}/playlist.m3u8`),
+  it("probes with yt-dlp, preserves queue order, resumes, and keeps duplicate outputs", async () => {
+    const [pageProbe, unsupportedProbe] = await Promise.all([
+      probe(`${fixture.baseUrl}/ytdlp.html`),
+      probe(`${fixture.baseUrl}/empty.html`),
     ]);
 
-    expect(ytdlpProbe.backend).toBe("ytdlp");
-    expect(ytdlpProbe.probe?.kind).toBe("video");
-    expect(ytdlpProbe.sources).toEqual(
-      expect.arrayContaining([expect.objectContaining({ kind: "direct" })]),
-    );
-    expect(directProbe).toMatchObject({
-      backend: "generic",
-      sources: [{ kind: "direct" }],
-    });
-    expect(hlsProbe).toMatchObject({
-      backend: "generic",
-      sources: [{ kind: "hls" }],
-    });
+    expect(pageProbe.capability.kind).toBe("supported");
+    expect(pageProbe.probe?.kind).toBe("video");
+    expect(pageProbe.probe?.formats.length).toBeGreaterThan(0);
+    expect(unsupportedProbe.capability.kind).toBe("unsupported");
+    expect(unsupportedProbe.probe).toBeNull();
 
     const runningOrder: string[] = [];
     const completionOrder: string[] = [];
@@ -120,44 +100,46 @@ describe("download workflow smoke test", () => {
       proxy: "",
     });
 
-    const firstDirect = manager.enqueue(
-      directSpec(directProbe, {
-        title: "smoke-direct",
-        networkOptions: { rateLimit: "1K" },
-      }),
-    );
-    const ytdlpJob = manager.enqueue({
+    // The throttled job stays running long enough to reorder the queue behind
+    // it and to pause and resume it mid-transfer.
+    const throttled = manager.enqueue({
       ...baseSpec(`${fixture.baseUrl}/ytdlp.html`),
-      outputTemplate: "smoke-ytdlp.%(ext)s",
+      title: "smoke-throttled",
+      outputTemplate: "smoke-throttled.%(ext)s",
+      networkOptions: { rateLimit: "2K" },
     });
-    const hlsJob = manager.enqueue({
-      ...baseSpec(firstSource(hlsProbe, "hls")),
-      title: "smoke-hls",
-      downloadEngine: "hls",
+    const second = manager.enqueue({
+      ...baseSpec(`${fixture.baseUrl}/ytdlp.html`),
+      outputTemplate: "smoke-second.%(ext)s",
     });
-    const secondDirect = manager.enqueue(
-      directSpec(directProbe, { title: "smoke-direct" }),
-    );
+    const third = manager.enqueue({
+      ...baseSpec(`${fixture.baseUrl}/ytdlp.html`),
+      outputTemplate: "smoke-third.%(ext)s",
+    });
+    const fourth = manager.enqueue({
+      ...baseSpec(`${fixture.baseUrl}/ytdlp.html`),
+      outputTemplate: "smoke-fourth.%(ext)s",
+    });
 
-    await waitForJob(manager, firstDirect, (job) =>
+    await waitForJob(manager, throttled, (job) =>
       Boolean(job.state === "running" && job.progress.downloadedBytes),
     );
-    expect(manager.reorderQueue([secondDirect, hlsJob, ytdlpJob])).toEqual([
-      secondDirect,
-      hlsJob,
-      ytdlpJob,
+    expect(manager.reorderQueue([fourth, third, second])).toEqual([
+      fourth,
+      third,
+      second,
     ]);
-    expect(manager.queuedIds()).toEqual([secondDirect, hlsJob, ytdlpJob]);
+    expect(manager.queuedIds()).toEqual([fourth, third, second]);
 
-    manager.pause(firstDirect);
-    await waitForJob(manager, firstDirect, (job) => job.state === "paused");
-    manager.resume(firstDirect);
+    manager.pause(throttled);
+    await waitForJob(manager, throttled, (job) => job.state === "paused");
+    manager.resume(throttled);
 
     const completed = await waitForJobs(manager, [
-      firstDirect,
-      secondDirect,
-      hlsJob,
-      ytdlpJob,
+      throttled,
+      fourth,
+      third,
+      second,
     ]);
     expect(completed.map((job) => job.state)).toEqual([
       "completed",
@@ -165,23 +147,8 @@ describe("download workflow smoke test", () => {
       "completed",
       "completed",
     ]);
-    expect(runningOrder).toEqual([
-      firstDirect,
-      secondDirect,
-      hlsJob,
-      ytdlpJob,
-      firstDirect,
-    ]);
-    expect(completionOrder).toEqual([
-      secondDirect,
-      hlsJob,
-      ytdlpJob,
-      firstDirect,
-    ]);
-    expect(completed[0].spec.downloadEngine).toBe("direct");
-    expect(completed[1].spec.downloadEngine).toBe("direct");
-    expect(completed[2].spec.downloadEngine).toBe("hls");
-    expect(completed[3].spec.downloadEngine).toBeUndefined();
+    expect(runningOrder).toEqual([throttled, fourth, third, second, throttled]);
+    expect(completionOrder).toEqual([fourth, third, second, throttled]);
 
     const outputPaths = completed.map((job) => requiredOutputPath(job));
     expect(new Set(outputPaths).size).toBe(outputPaths.length);
@@ -190,27 +157,11 @@ describe("download workflow smoke test", () => {
         expect((await stat(outputPath)).size).toBeGreaterThan(0);
       }),
     );
-    await expect(readFile(requiredOutputPath(completed[0]))).resolves.toEqual(
-      fixture.media,
-    );
-    await expect(readFile(requiredOutputPath(completed[1]))).resolves.toEqual(
-      fixture.media,
-    );
   });
 });
 
-async function probeWithYtdlp(url: string): Promise<ExtractionResult> {
-  return new ExtractionPipeline(
-    [new YtdlpProbeBackend(ytdlp)],
-    allowFixtureUrl,
-  ).probe(url);
-}
-
-async function probeWithGeneric(url: string): Promise<ExtractionResult> {
-  return new ExtractionPipeline(
-    [new GenericProbeBackend()],
-    allowFixtureUrl,
-  ).probe(url);
+async function probe(url: string): Promise<ExtractionResult> {
+  return new ExtractionPipeline(ytdlp, allowFixtureUrl).probe(url);
 }
 
 async function allowFixtureUrl(url: string): Promise<string> {
@@ -218,17 +169,6 @@ async function allowFixtureUrl(url: string): Promise<string> {
     throw new Error(`Smoke test rejected non-fixture URL: ${url}`);
   }
   return url;
-}
-
-function directSpec(
-  probe: ExtractionResult,
-  overrides: Partial<JobSpec>,
-): JobSpec {
-  return {
-    ...baseSpec(firstSource(probe, "direct")),
-    downloadEngine: "direct",
-    ...overrides,
-  };
 }
 
 function baseSpec(url: string): JobSpec {
@@ -242,12 +182,6 @@ function baseSpec(url: string): JobSpec {
     title: null,
     playlistItems: null,
   };
-}
-
-function firstSource(result: ExtractionResult, kind: "direct" | "hls"): string {
-  const source = result.sources.find((candidate) => candidate.kind === kind);
-  if (!source) throw new Error(`${result.backend} did not return ${kind}`);
-  return source.url;
 }
 
 async function waitForJob(
@@ -384,11 +318,13 @@ function serveFixture(
   files: ReadonlyMap<string, Buffer>,
 ): void {
   const pathname = new URL(request.url ?? "/", "http://fixture.test").pathname;
-  if (pathname === "/ytdlp.html") {
+  if (pathname === "/ytdlp.html" || pathname === "/empty.html") {
     const html = Buffer.from(
-      '<!doctype html><title>yt-dlp smoke</title><video src="/media.mp4"></video>',
+      pathname === "/ytdlp.html"
+        ? '<!doctype html><title>yt-dlp smoke</title><video src="/media.mp4"></video>'
+        : "<!doctype html><title>no media here</title><p>nothing to download</p>",
     );
-    sendBuffer(request, response, html, "text/html; charset=utf-8", false);
+    sendBuffer(request, response, html, "text/html; charset=utf-8");
     return;
   }
   const body = files.get(pathname);
@@ -401,7 +337,7 @@ function serveFixture(
     : pathname.endsWith(".ts")
       ? "video/mp2t"
       : "video/mp4";
-  sendBuffer(request, response, body, contentType, pathname === "/media.mp4");
+  sendBuffer(request, response, body, contentType);
 }
 
 function sendBuffer(
@@ -409,7 +345,6 @@ function sendBuffer(
   response: http.ServerResponse,
   body: Buffer,
   contentType: string,
-  throttle: boolean,
 ): void {
   const range = parseRange(request.headers.range, body.byteLength);
   const selected = range ? body.subarray(range.start, range.end + 1) : body;
@@ -429,11 +364,7 @@ function sendBuffer(
     response.end();
     return;
   }
-  if (!throttle || selected.byteLength === 1) {
-    response.end(selected);
-    return;
-  }
-  writeSlowly(response, selected);
+  response.end(selected);
 }
 
 function parseRange(
@@ -445,22 +376,6 @@ function parseRange(
   const start = Number(match[1]);
   const requestedEnd = match[2] ? Number(match[2]) : size - 1;
   return { start, end: Math.min(requestedEnd, size - 1) };
-}
-
-function writeSlowly(response: http.ServerResponse, body: Buffer): void {
-  let offset = 0;
-  const write = () => {
-    if (response.destroyed) return;
-    if (offset >= body.byteLength) {
-      response.end();
-      return;
-    }
-    const nextOffset = Math.min(offset + 128, body.byteLength);
-    response.write(body.subarray(offset, nextOffset));
-    offset = nextOffset;
-    setTimeout(write, 15);
-  };
-  write();
 }
 
 function listen(server: http.Server): Promise<void> {

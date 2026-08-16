@@ -52,12 +52,6 @@ describe("duplicate downloads", () => {
     ).toBe(false);
     expect(isDuplicateDownload(spec, { ...spec, format: "best" })).toBe(false);
     expect(isDuplicateDownload(spec, { ...spec, extraArgs: [] })).toBe(false);
-    expect(
-      isDuplicateDownload(
-        { ...spec, downloadEngine: "direct" },
-        { ...spec, downloadEngine: "hls" },
-      ),
-    ).toBe(false);
   });
 
   it("counts active and completed matches, but not failed or cancelled jobs", () => {

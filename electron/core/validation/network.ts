@@ -12,7 +12,7 @@ import {
   hasOwn,
   rejectUnknownFields,
 } from "./primitives";
-import { parseDirectProxyUrl } from "../direct-network";
+import { parseProxyUrl } from "../proxy-url";
 
 const NETWORK_OPTION_KEYS = new Set([
   "rateLimit",
@@ -81,7 +81,7 @@ export function validateNetworkOptions(value: unknown): NetworkOptions {
 function validatedProxy(value: unknown, name: string): string {
   const proxy = asLimitedString(value, name, 8 * 1024).trim();
   try {
-    parseDirectProxyUrl(proxy);
+    parseProxyUrl(proxy);
     return proxy;
   } catch {
     throw new Error(`${name} must be an HTTP or HTTPS proxy URL`);
