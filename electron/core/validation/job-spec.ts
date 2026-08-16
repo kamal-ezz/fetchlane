@@ -1,5 +1,4 @@
 import type { JobSpec } from "../../services/manager.types";
-import { isValidRequestContextToken } from "../request-context-token";
 import { validateExtraArgs } from "./extra-args";
 import { validatePartialNetworkOptions } from "./network";
 import { validateSponsorBlock } from "./sponsorblock";
@@ -26,8 +25,6 @@ const JOB_SPEC_KEYS = new Set([
   "networkOptions",
   "collection",
   "sponsorblock",
-  "downloadEngine",
-  "requestContext",
 ]);
 const COLLECTION_KEYS = new Set(["sourceUrl", "title", "index", "total"]);
 
@@ -59,22 +56,6 @@ export function validateJobSpec(value: unknown): JobSpec {
       raw.sponsorblock,
       "jobSpec.sponsorblock",
     );
-  }
-  if (raw.downloadEngine !== undefined) {
-    if (
-      raw.downloadEngine !== "ytdlp" &&
-      raw.downloadEngine !== "direct" &&
-      raw.downloadEngine !== "hls"
-    ) {
-      throw new Error("downloadEngine must be ytdlp, direct, or hls");
-    }
-    spec.downloadEngine = raw.downloadEngine;
-  }
-  if (raw.requestContext !== undefined) {
-    if (!isValidRequestContextToken(raw.requestContext)) {
-      throw new Error("requestContext must be a valid sealed context");
-    }
-    spec.requestContext = raw.requestContext;
   }
   return spec;
 }

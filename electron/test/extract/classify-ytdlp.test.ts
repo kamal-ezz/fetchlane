@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyYtdlpError } from "../../../extract/backends/ytdlp";
+import { classifyYtdlpError } from "../../extract/classify-ytdlp";
 
 function classify(message: string) {
   const failure = classifyYtdlpError(new Error(`yt-dlp failed: ${message}`));

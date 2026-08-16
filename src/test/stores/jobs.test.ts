@@ -40,7 +40,6 @@ describe("applyJobState", () => {
       outputFile: null,
       queuePosition: null,
       finishedAt: null,
-      requestContext: null,
     });
 
     expect(updated.outputFile).toBeNull();

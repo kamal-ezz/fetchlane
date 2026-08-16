@@ -57,6 +57,14 @@ function abandoned(): AttemptResult {
   return { exitCode: null, lastStderrLine: null, recentStderrLines: [] };
 }
 
+function failed(): AttemptResult {
+  return {
+    exitCode: 1,
+    lastStderrLine: "ERROR: Unsupported URL",
+    recentStderrLines: ["ERROR: Unsupported URL"],
+  };
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   spawned.length = 0;
@@ -126,5 +134,37 @@ describe("pausing a running download", () => {
 
     manager.cancel(id);
     expect(kill).toHaveBeenCalledWith(-pid, "SIGKILL");
+  });
+});
+
+// Retrying in place is what lets yt-dlp continue from the partial file it left
+// behind, so the job has to keep its id instead of being replaced by a copy.
+describe("retrying a failed download", () => {
+  it("requeues the original job id", async () => {
+    const manager = new Manager(testYtdlp(), 1, () => {});
+    const id = manager.enqueue({ ...baseSpec });
+    await drain();
+
+    spawned[0].resolve(failed());
+    await drain();
+    expect(manager.listJobs()[0]?.state).toBe("failed");
+
+    manager.retry(id);
+    await drain();
+
+    expect(manager.listJobs().map((job) => job.id)).toEqual([id]);
+    expect(manager.listJobs()[0]?.state).toBe("running");
+  });
+
+  it("ignores a retry for a job that has not failed", async () => {
+    const manager = new Manager(testYtdlp(), 1, () => {});
+    const id = manager.enqueue({ ...baseSpec });
+    await drain();
+
+    manager.retry(id);
+    await drain();
+
+    expect(spawned).toHaveLength(1);
+    expect(manager.listJobs()[0]?.state).toBe("running");
   });
 });

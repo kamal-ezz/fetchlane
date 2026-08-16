@@ -1,4 +1,4 @@
-import { probeFetch } from "../extract/http";
+import { probeFetch } from "./probe-http";
 
 const MAX_THUMBNAIL_BYTES = 1024 * 1024;
 const MAX_CONCURRENT_THUMBNAILS = 4;

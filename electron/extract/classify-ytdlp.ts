@@ -1,55 +1,5 @@
-import type { YtdlpBin } from "../../services/ytdlp";
-import { sealRequestContext } from "../../services/request-context";
-import type {
-  ExtractionBackendModule,
-  ExtractionContext,
-  ExtractionFailure,
-  ExtractionResult,
-} from "../types";
-import { ExtractionFailure as Failure } from "../types";
-import { detectRestrictionKind } from "../classify";
-
-export class YtdlpProbeBackend implements ExtractionBackendModule {
-  readonly id = "ytdlp" as const;
-
-  constructor(private readonly ytdlp: YtdlpBin) {}
-
-  canHandle(_url: URL): boolean {
-    return true;
-  }
-
-  async probe(url: string, _ctx: ExtractionContext): Promise<ExtractionResult> {
-    let mediaProbe: Awaited<ReturnType<YtdlpBin["probeMedia"]>>;
-    try {
-      mediaProbe = await this.ytdlp.probeMedia(url);
-    } catch (error) {
-      throw classifyYtdlpError(error);
-    }
-    return {
-      requestedUrl: url,
-      backend: this.id,
-      capability: {
-        kind: "supported",
-        reason: null,
-        backend: this.id,
-      },
-      probe: mediaProbe.probe,
-      sources: mediaProbe.resolvedFormats.map((format) => {
-        const requestContext = sealRequestContext(
-          format.url,
-          format.httpHeaders,
-        );
-        return {
-          url: format.url,
-          kind: format.kind,
-          formatId: format.formatId,
-          ...(requestContext ? { requestContext } : {}),
-        };
-      }),
-      warnings: [],
-    };
-  }
-}
+import { ExtractionFailure } from "./types";
+import { detectRestrictionKind } from "./classify";
 
 export function classifyYtdlpError(error: unknown): ExtractionFailure {
   const message = error instanceof Error ? error.message : String(error);
@@ -58,12 +8,7 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
     kind: "drm" | "auth" | "blocked" | "unsupported",
     friendlyMessage: string,
     reason: string,
-  ) =>
-    new Failure(friendlyMessage, {
-      kind,
-      reason,
-      backend: "ytdlp",
-    });
+  ) => new ExtractionFailure(friendlyMessage, { kind, reason });
 
   const restrictionKind = detectRestrictionKind(normalized);
   if (restrictionKind === "drm") {
@@ -128,7 +73,7 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
     return failure(
       "unsupported",
       "This site or URL is not currently supported.",
-      "No extraction backend found downloadable media at this URL.",
+      "yt-dlp has no extractor that can handle this URL.",
     );
   }
   return failure(

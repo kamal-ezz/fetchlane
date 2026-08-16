@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import {
   audioCodecLabel,
   bestSize,
-  displaySourceLabel,
   hasAudio,
   hasVideo,
   isCompatible,
@@ -28,7 +27,6 @@ import FormatChooser, {
   type FormatSort,
 } from "@/features/downloads/FormatChooser";
 import {
-  backendLabel,
   capabilityDotColor,
   ProbeSummary,
 } from "@/features/downloads/ProbeHeader";
@@ -59,9 +57,7 @@ function ProbeSession({ probe, onClear }: Props) {
   const isCustomOutputDir = Boolean(
     outputDirOverride && outputDirOverride !== $settings.outputDir,
   );
-  const isNativeExtraction = probe.backend === "ytdlp";
-  const hasResolvedSources = probe.sources.length > 0;
-  const canDownload = !!probeData && (isNativeExtraction || hasResolvedSources);
+  const canDownload = !!probeData;
   const technicalWarnings = useMemo(
     () =>
       Array.from(new Set(probe.warnings.filter((warning) => warning.trim()))),
@@ -82,47 +78,12 @@ function ProbeSession({ probe, onClear }: Props) {
     if (probe.capability.kind === "unsupported") return "Media unavailable";
     return "Download needs attention";
   }
-  const resolvedSourceSummary = useMemo(() => {
-    if (!probe.sources.length) return null;
-    const kinds = new Set(probe.sources.map((source) => source.kind));
-    if (kinds.has("hls")) {
-      return probe.sources.length > 1
-        ? "Adaptive HLS stream detected with multiple variants."
-        : "Adaptive HLS stream detected.";
-    }
-    if (kinds.has("dash")) {
-      return "Adaptive DASH stream detected.";
-    }
-    return probe.sources.length > 1
-      ? `Found ${probe.sources.length} direct stream options.`
-      : "Found a direct video stream.";
-  }, [probe.sources]);
-  const sourceChips = useMemo(() => {
-    if (probe.backend === "ytdlp") return [];
-    const chips: string[] = [];
-    const kinds = new Set(probe.sources.map((source) => source.kind));
-    if (kinds.has("hls")) chips.push("HLS");
-    else if (kinds.has("dash")) chips.push("DASH");
-    else if (probe.sources.length) chips.push("Direct");
-    if (probe.sources.length > 1) {
-      chips.push(`${probe.sources.length} variants`);
-    }
-    chips.push(
-      probe.backend === "browser"
-        ? "Browser-assisted"
-        : backendLabel(probe.backend),
-    );
-    return chips;
-  }, [probe.sources, probe.backend]);
   const visibleFormats = useMemo(() => {
     const all = probeData?.formats ?? [];
     const eligible = all.filter((f) => {
       if (f.ext === "mhtml") return false;
-      return isNativeExtraction && all.length > 1
-        ? hasVideo(f) || hasAudio(f)
-        : true;
+      return all.length > 1 ? hasVideo(f) || hasAudio(f) : true;
     });
-    if (!isNativeExtraction) return eligible;
     const byKey = new Map<string, ProbeFormat>();
     for (const f of eligible) {
       const key = hasVideo(f)
@@ -132,7 +93,7 @@ function ProbeSession({ probe, onClear }: Props) {
       if (!current || preferFormat(f, current)) byKey.set(key, f);
     }
     return [...byKey.values()];
-  }, [probeData, isNativeExtraction]);
+  }, [probeData]);
   const recommendedId = useMemo(() => {
     const video = visibleFormats.filter(hasVideo);
     if (!video.length) return visibleFormats[0]?.formatId ?? null;
@@ -193,31 +154,8 @@ function ProbeSession({ probe, onClear }: Props) {
     if (recommendedId && ids.has(recommendedId)) return recommendedId;
     return "";
   }, [sortedFormats, selectedFormat, recommendedId]);
-  function resolvedUrlForFormat(formatId: string): string | null {
-    return (
-      probe.sources.find((source) => source.formatId === formatId)?.url ?? null
-    );
-  }
-  function downloadEngineForFormat(formatId?: string) {
-    const source = formatId
-      ? probe.sources.find((candidate) => candidate.formatId === formatId)
-      : probe.sources[0];
-    if (source?.kind === "direct") return "direct" as const;
-    return source?.kind === "hls" ? ("hls" as const) : ("ytdlp" as const);
-  }
-  function requestContextForFormat(formatId?: string) {
-    const source = formatId
-      ? probe.sources.find((candidate) => candidate.formatId === formatId)
-      : probe.sources[0];
-    return source?.kind === "direct" || source?.kind === "hls"
-      ? source.requestContext
-      : undefined;
-  }
-  function preferredDownloadUrl(): string {
-    const fallbackUrl = probeData?.originalUrl ?? probe.requestedUrl;
-    return probe.backend === "ytdlp"
-      ? fallbackUrl
-      : (probe.sources[0]?.url ?? fallbackUrl);
+  function downloadUrl(): string {
+    return probeData?.originalUrl ?? probe.requestedUrl;
   }
   async function runQueueAction(action: () => Promise<void>) {
     if (queueingRef.current) return;
@@ -242,7 +180,7 @@ function ProbeSession({ probe, onClear }: Props) {
     if (!probeData) return;
     await runQueueAction(async () => {
       const spec: JobSpec = {
-        url: preferredDownloadUrl(),
+        url: downloadUrl(),
         format: null,
         outputTemplate: "%(title)s [%(id)s].%(ext)s",
         outputDir,
@@ -251,8 +189,6 @@ function ProbeSession({ probe, onClear }: Props) {
         title: probeData.title,
         playlistItems: null,
         collection: null,
-        downloadEngine: downloadEngineForFormat(),
-        requestContext: requestContextForFormat(),
       };
       await enqueueJob(spec);
     });
@@ -263,8 +199,6 @@ function ProbeSession({ probe, onClear }: Props) {
       const selected = visibleFormats.find(
         (format) => format.formatId === activeFormat,
       );
-      const selectedUrl =
-        resolvedUrlForFormat(activeFormat) ?? preferredDownloadUrl();
       const requiredBytes = bestSize(
         selected ?? {
           filesize: null,
@@ -275,10 +209,9 @@ function ProbeSession({ probe, onClear }: Props) {
       const formatString = needsAudio
         ? `${activeFormat}+bestaudio/${activeFormat}`
         : activeFormat;
-      const downloadEngine = downloadEngineForFormat(activeFormat);
       const spec: JobSpec = {
-        url: selectedUrl,
-        format: downloadEngine === "ytdlp" ? formatString : null,
+        url: downloadUrl(),
+        format: formatString,
         outputTemplate: "%(title)s [%(id)s].%(ext)s",
         outputDir,
         presetId: null,
@@ -286,8 +219,6 @@ function ProbeSession({ probe, onClear }: Props) {
         title: probeData.title,
         playlistItems: null,
         collection: null,
-        downloadEngine,
-        requestContext: requestContextForFormat(activeFormat),
       };
       await enqueueJob(spec, requiredBytes);
     });
@@ -332,29 +263,13 @@ function ProbeSession({ probe, onClear }: Props) {
               capabilityKind={probe.capability.kind}
             />
           </p>
-          {sourceChips.length > 0 && (
-            <div
-              className="mt-[0.65rem] flex flex-wrap gap-[0.4rem]"
-              role="group"
-              aria-label="Detected stream summary"
-            >
-              {sourceChips.map((chip) => (
-                <span
-                  key={chip}
-                  className="rounded-full bg-hover/75 px-[0.55rem] py-[0.18rem] text-mini font-semibold text-muted"
-                >
-                  {chip}
-                </span>
-              ))}
-            </div>
-          )}
         </div>
         <Button variant="outline" size="toolbar" onClick={onClear}>
           Cancel
         </Button>
       </header>
 
-      {(!canDownload || technicalWarnings.length > 0 || hasResolvedSources) && (
+      {(!canDownload || technicalWarnings.length > 0) && (
         <section className="mt-4" aria-label="Probe result">
           {!canDownload && (
             <div className="flex items-center gap-[0.8rem] border-b border-border py-[0.95rem] max-panel:flex-wrap max-panel:items-start">
@@ -377,7 +292,7 @@ function ProbeSession({ probe, onClear }: Props) {
             </div>
           )}
 
-          {(technicalWarnings.length > 0 || hasResolvedSources) && (
+          {technicalWarnings.length > 0 && (
             <details
               className="pt-3"
               open={showTechnical}
@@ -388,40 +303,13 @@ function ProbeSession({ probe, onClear }: Props) {
               }
             >
               <summary className="cursor-pointer list-none text-compact font-semibold text-muted hover:text-text">
-                {isNativeExtraction
-                  ? "Technical details"
-                  : "How this was found"}
+                Technical details
               </summary>
-              {canDownload && resolvedSourceSummary && (
-                <p className="mt-[0.55rem] mb-0 text-compact text-muted">
-                  {resolvedSourceSummary} Resolved via{" "}
-                  {backendLabel(probe.backend)}.
-                </p>
-              )}
-              {technicalWarnings.length > 0 && (
-                <ul className="mt-[0.55rem] mb-0 list-disc pl-[1.1rem] text-compact text-muted">
-                  {technicalWarnings.map((warning) => (
-                    <li key={warning}>{warning}</li>
-                  ))}
-                </ul>
-              )}
-              {probe.sources.length > 0 && (
-                <div className="mt-[0.7rem] flex flex-col gap-[0.35rem]">
-                  {probe.sources.map((source) => (
-                    <div
-                      className="flex flex-wrap items-start gap-[0.55rem]"
-                      key={source.url}
-                    >
-                      <span className="rounded-full border border-border px-[0.45rem] py-[0.14rem] text-micro font-bold tracking-[0.04em] text-muted uppercase">
-                        {source.kind}
-                      </span>
-                      <span className="min-w-0 flex-1 text-mini text-muted [overflow-wrap:anywhere]">
-                        {displaySourceLabel(source.url)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <ul className="mt-[0.55rem] mb-0 list-disc pl-[1.1rem] text-compact text-muted">
+                {technicalWarnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
             </details>
           )}
         </section>
@@ -501,7 +389,6 @@ function ProbeSession({ probe, onClear }: Props) {
             filter={formatFilter}
             sort={sortCol}
             ascending={sortAsc}
-            nativeExtraction={isNativeExtraction}
             busy={queueing}
             onFilterChange={setFormatFilter}
             onSortChange={toggleSort}

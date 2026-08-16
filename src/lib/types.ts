@@ -3,11 +3,8 @@ export {
   TERMINAL_JOB_STATES,
 } from "../../electron/services/manager.types";
 
-export { supportsNativeDirectNetwork } from "../../electron/core/direct-network";
-
 export type {
   CollectionContext,
-  DownloadEngine,
   DownloadStage,
   Job,
   JobSpec,
@@ -23,10 +20,8 @@ export type {
 
 export type {
   CapabilityKind,
-  ExtractionBackend,
   ExtractionCapability,
   ExtractionResult,
-  ResolvedMediaSource,
 } from "../../electron/extract/types";
 
 export type { StorageCheck } from "../../electron/services/storage";

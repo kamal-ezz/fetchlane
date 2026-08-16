@@ -41,8 +41,6 @@ export function isDuplicateDownload(
     (existing.format?.trim() || null) === (incoming.format?.trim() || null) &&
     (existing.playlistItems?.trim() || null) ===
       (incoming.playlistItems?.trim() || null) &&
-    (existing.downloadEngine ?? "ytdlp") ===
-      (incoming.downloadEngine ?? "ytdlp") &&
     sameArguments(existing.extraArgs, incoming.extraArgs)
   );
 }

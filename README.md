@@ -25,8 +25,8 @@ TypeScript.
 
 ## Architecture Notes
 
-- [Extraction architecture](docs/extraction-architecture.md): the ordered
-  `yt-dlp`, AJAX embed, generic manifest, and browser-assisted probe pipeline.
+- [Extraction architecture](docs/extraction-architecture.md): the `yt-dlp`
+  probe pipeline and how its failures are classified.
 
 ## Requirements
 

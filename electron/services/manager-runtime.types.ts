@@ -3,7 +3,6 @@ import type { StreamProgressTracker } from "./download-progress";
 
 export interface RunningJob {
   proc: ChildProcess | null;
-  abortController: AbortController | null;
   pauseRequested: boolean;
   cancelRequested: boolean;
   retryTimer: NodeJS.Timeout | null;

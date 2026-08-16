@@ -161,8 +161,6 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
             ...job.spec.collection,
           }
         : job.spec.collection,
-      requestContext:
-        form.data.url === job.spec.url ? job.spec.requestContext : undefined,
     };
     setBusy("queueing");
     try {

@@ -46,17 +46,6 @@ export function applyJobState(job: Job, event: StateEvt): Job {
     outputFile: event.outputFile,
     queuePosition: event.queuePosition,
     finishedAt: event.finishedAt,
-    spec:
-      event.downloadEngine === undefined
-        ? {
-            ...job.spec,
-            requestContext: event.requestContext ?? undefined,
-          }
-        : {
-            ...job.spec,
-            downloadEngine: event.downloadEngine,
-            requestContext: event.requestContext ?? undefined,
-          },
   };
 }
 
@@ -92,16 +81,7 @@ async function initialize(): Promise<void> {
     );
     unlisten.push(
       events.onState(
-        ({
-          id,
-          state,
-          error,
-          outputFile,
-          queuePosition,
-          finishedAt,
-          downloadEngine,
-          requestContext,
-        }) => {
+        ({ id, state, error, outputFile, queuePosition, finishedAt }) => {
           afterSnapshot(() =>
             patchJob(id, (job) =>
               applyJobState(job, {
@@ -111,8 +91,6 @@ async function initialize(): Promise<void> {
                 outputFile,
                 queuePosition,
                 finishedAt,
-                downloadEngine,
-                requestContext,
               }),
             ),
           );
