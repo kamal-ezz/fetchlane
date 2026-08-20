@@ -29,7 +29,6 @@ const baseSpec = {
 
 function testYtdlp(): YtdlpBin {
   return {
-    cookiesArgsForUrl: async () => [],
     proxyUrl: (override: string) => override,
     ensure: async () => ({ path: "yt-dlp", version: "test" }),
   } as unknown as YtdlpBin;
@@ -86,13 +85,15 @@ function jobFixture(patch: Partial<Job> = {}): Job {
 
 describe("parseProgressLine", () => {
   it("parses yt-dlp progress template output", () => {
-    expect(parseProgressLine("PROGRESS|50|200|220|10|15")).toEqual({
+    expect(parseProgressLine("PROGRESS|50|200|220|10|15|3|12")).toEqual({
       downloadedBytes: 50,
       totalBytes: 200,
       totalBytesEstimate: 220,
       speedBps: 10,
       etaSeconds: 15,
       percent: 25,
+      fragmentIndex: 3,
+      fragmentCount: 12,
     });
   });
 
@@ -104,6 +105,8 @@ describe("parseProgressLine", () => {
       speedBps: null,
       etaSeconds: null,
       percent: 25,
+      fragmentIndex: null,
+      fragmentCount: null,
     });
   });
 
@@ -115,6 +118,8 @@ describe("parseProgressLine", () => {
       speedBps: null,
       etaSeconds: null,
       percent: null,
+      fragmentIndex: null,
+      fragmentCount: null,
     });
   });
 
@@ -156,6 +161,8 @@ describe("accumulateProgress", () => {
     speedBps,
     etaSeconds,
     percent: null,
+    fragmentIndex: null,
+    fragmentCount: null,
   });
 
   it("clears stale live speed and eta when yt-dlp reports them as unavailable", () => {
@@ -169,6 +176,8 @@ describe("accumulateProgress", () => {
       etaSeconds: null,
       percent: 37.5,
       stage: null,
+      fragmentIndex: null,
+      fragmentCount: null,
     });
   });
 
@@ -243,7 +252,7 @@ describe("classifyDownloadFailure", () => {
       "login or cookies are required",
       "Sign in to confirm your age. Use --cookies-from-browser for authentication.",
       [],
-      "This download needs a signed-in session. Open the URL in Fetchlane’s browser, sign in, then try again.",
+      "This download needs login cookies, which Fetchlane does not store.",
     ],
     [
       "private, unavailable, or deleted videos",
@@ -267,7 +276,7 @@ describe("classifyDownloadFailure", () => {
       "rate limiting or blocking",
       "ERROR: HTTP Error 429: Too Many Requests (captcha required)",
       [],
-      "The site is rate-limiting or blocking automated access. Try again later or use login cookies.",
+      "The site is rate-limiting or blocking automated access. Try again later or check your proxy.",
     ],
     [
       "disk full",
@@ -410,7 +419,6 @@ describe("Manager shutdown helpers", () => {
   it("starts persisted queued jobs after startup configuration is applied", () => {
     let ensureCalls = 0;
     const ytdlp = {
-      cookiesArgsForUrl: async () => [],
       proxyUrl: (override: string) => override,
       ensure: () => {
         ensureCalls++;
@@ -451,7 +459,6 @@ describe("Manager shutdown helpers", () => {
       },
     );
     const ytdlp = {
-      cookiesArgsForUrl: async () => [],
       proxyUrl: (override: string) => override,
       ensure: () => ensureReady,
     } as unknown as YtdlpBin;
@@ -526,7 +533,6 @@ describe("Manager shutdown helpers", () => {
       },
     );
     const ytdlp = {
-      cookiesArgsForUrl: async () => [],
       proxyUrl: (override: string) => override,
       ensure: () => ensureReady,
     } as unknown as YtdlpBin;

@@ -39,8 +39,6 @@ interface Dependencies {
   manager: Manager;
   db: JobsDb | null;
   getWindow: () => BrowserWindow | null;
-  openBuiltinBrowser: (url: string) => Promise<void>;
-  clearBuiltinBrowserData: () => Promise<void>;
   setDesktopNotifications: (enabled: boolean) => void;
 }
 
@@ -52,12 +50,6 @@ export function registerIpcHandlers(
   ipcMain.handle("probe-url", (_, url) => pipeline.probe(asUrl(url)));
   ipcMain.handle("load-thumbnail", (_, url) =>
     loadThumbnailDataUrl(asUrl(url)),
-  );
-  ipcMain.handle("open-builtin-browser", (_, url) =>
-    dependencies.openBuiltinBrowser(asUrl(url)),
-  );
-  ipcMain.handle("clear-builtin-browser-data", () =>
-    dependencies.clearBuiltinBrowserData(),
   );
   ipcMain.handle("enqueue", async (_, spec) => {
     const validated = validateJobSpec(spec);

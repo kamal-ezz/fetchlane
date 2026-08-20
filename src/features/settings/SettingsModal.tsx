@@ -19,17 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Preset } from "@/lib/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Trash2, X } from "lucide-react";
+import { X } from "lucide-react";
 import PresetsSection from "@/features/settings/PresetsSection";
 import SettingsField from "@/features/settings/SettingsField";
 import SponsorBlockSettings from "@/features/settings/SponsorBlockSettings";
@@ -37,7 +27,7 @@ interface Props {
   onClose: () => void;
 }
 
-type SettingsSection = "general" | "network" | "advanced" | "presets";
+type SettingsSection = "general" | "network" | "presets";
 
 type NumericSetting = "maxConcurrent" | "retries" | "concurrentFragments";
 
@@ -52,10 +42,6 @@ const SECTION_META: {
   {
     id: "network",
     title: "Network",
-  },
-  {
-    id: "advanced",
-    title: "Advanced",
   },
   {
     id: "presets",
@@ -99,10 +85,6 @@ export default function SettingsModal({ onClose }: Props) {
   );
   const [outputDirError, setOutputDirError] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
-  const [browserDataStatus, setBrowserDataStatus] = useState<string | null>(
-    null,
-  );
-  const [clearingBrowserData, setClearingBrowserData] = useState(false);
   const [numericDrafts, setNumericDrafts] = useState<
     Partial<Record<NumericSetting, string>>
   >({});
@@ -135,19 +117,6 @@ export default function SettingsModal({ onClose }: Props) {
     if (!result.canceled && result.filePaths.length > 0) {
       setOutputDirError(null);
       setLocal((prev) => ({ ...prev, outputDir: result.filePaths[0] }));
-    }
-  }
-
-  async function clearBrowserData() {
-    setClearingBrowserData(true);
-    setBrowserDataStatus(null);
-    try {
-      await api.clearBuiltinBrowserData();
-      setBrowserDataStatus("Browser data cleared.");
-    } catch (error) {
-      setBrowserDataStatus(errorMessage(error));
-    } finally {
-      setClearingBrowserData(false);
     }
   }
 
@@ -482,79 +451,6 @@ export default function SettingsModal({ onClose }: Props) {
                       )}
                     </SettingsField>
                   </div>
-                </section>
-              </TabsContent>
-
-              <TabsContent value="advanced">
-                <section className="grid gap-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <h4 className="text-lead font-bold">Built-in browser</h4>
-                      <p className="m-0 leading-[1.45] text-muted">
-                        Sign in or complete site checks in Fetchlane’s browser.
-                        Its session is reused automatically for probes and
-                        downloads.
-                      </p>
-                    </div>
-                  </div>
-
-                  <SettingsField>
-                    <span className="font-semibold">Browser data</span>
-                    <p className="m-0 max-w-2xl leading-[1.45] text-muted">
-                      Clear saved logins, cookies, cache, and site storage from
-                      the built-in browser.
-                    </p>
-                    <div className="flex items-center gap-3">
-                      <AlertDialog>
-                        <AlertDialogTrigger
-                          render={
-                            <Button
-                              type="button"
-                              variant="outline"
-                              disabled={clearingBrowserData}
-                            />
-                          }
-                        >
-                          <Trash2 aria-hidden="true" className="size-4" />
-                          {clearingBrowserData ? "Clearing…" : "Clear data"}
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>
-                              Clear built-in browser data?
-                            </AlertDialogTitle>
-                            <AlertDialogDescription className="text-muted">
-                              Fetchlane will close its browser and remove saved
-                              logins, cookies, cache, and site storage. You’ll
-                              need to sign in again on protected sites.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogClose
-                              render={
-                                <Button type="button" variant="outline" />
-                              }
-                            >
-                              Cancel
-                            </AlertDialogClose>
-                            <AlertDialogClose
-                              render={
-                                <Button type="button" variant="destructive" />
-                              }
-                              onClick={() => void clearBrowserData()}
-                            >
-                              Clear browser data
-                            </AlertDialogClose>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                      {browserDataStatus && (
-                        <span className="text-compact text-muted" role="status">
-                          {browserDataStatus}
-                        </span>
-                      )}
-                    </div>
-                  </SettingsField>
                 </section>
               </TabsContent>
 

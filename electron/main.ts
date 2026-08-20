@@ -24,7 +24,7 @@ if (process.platform === "linux") {
 import * as path from "path";
 import { Manager } from "./services/manager";
 import { DEFAULT_NETWORK_OPTIONS } from "./services/manager.types";
-import { purgeStaleCookieDirectories, YtdlpBin } from "./services/ytdlp";
+import { YtdlpBin } from "./services/ytdlp";
 import { JobsDb } from "./services/db";
 import { checkFfmpegDependency } from "./core/dependencies";
 import { ExtractionPipeline } from "./extract/pipeline";
@@ -33,12 +33,6 @@ import { registerIpcHandlers } from "./ipc/register";
 import { MainWindowController } from "./app/main-window";
 import { createTrayController, type TrayController } from "./app/tray";
 import { createJobNotifier, type JobNotifier } from "./app/notifications";
-import {
-  clearBuiltinBrowserData,
-  getBuiltinBrowserSession,
-  setBuiltinBrowserProxy,
-} from "./services/builtin-browser-session";
-import { BuiltinBrowserController } from "./app/builtin-browser";
 import { startSafeProxy, type SafeProxy } from "./services/safe-proxy";
 
 const isDev = process.env.NODE_ENV === "development";
@@ -83,9 +77,8 @@ const mainWindow = new MainWindowController({
   get db() {
     return db;
   },
-  shouldHideOnClose: () => !quitAllowed,
+  shouldHideOnClose: () => !isDev && !quitAllowed,
 });
-const builtinBrowser = new BuiltinBrowserController(APP_ICON_PATH);
 
 const ipcMain = {
   handle(
@@ -135,7 +128,7 @@ async function verifyRequiredDependencies(): Promise<boolean> {
   dialog.showErrorBox(
     "Fetchlane cannot start",
     [
-      "Fetchlane requires system-installed yt-dlp and FFmpeg on PATH.",
+      "Fetchlane requires system-installed yt-dlp with curl_cffi and FFmpeg on PATH.",
       ...problems.map((problem) => `• ${problem}`),
       "Install the missing dependency, ensure it is on PATH, then restart Fetchlane.",
     ].join("\n\n"),
@@ -197,11 +190,6 @@ async function startApplication(): Promise<void> {
     manager,
     db,
     getWindow: () => mainWindow.current,
-    openBuiltinBrowser: (url) => builtinBrowser.open(url),
-    clearBuiltinBrowserData: async () => {
-      builtinBrowser.close();
-      await clearBuiltinBrowserData();
-    },
     setDesktopNotifications: (enabled) => notifier?.setEnabled(enabled),
   });
 
@@ -218,12 +206,8 @@ function desktopNotificationsFromSettings(): boolean {
 
 async function initializeRuntime(): Promise<boolean> {
   const appDataDir = app.getPath("userData");
-  purgeStaleCookieDirectories();
   safeProxy = await startSafeProxy();
-  await setBuiltinBrowserProxy(safeProxy.url);
-  const browserSession = getBuiltinBrowserSession();
-  const cookiesForUrl = (url: string) => browserSession.cookies.get({ url });
-  ytdlp = new YtdlpBin(undefined, cookiesForUrl, (upstreamProxy) =>
+  ytdlp = new YtdlpBin(undefined, (upstreamProxy) =>
     safeProxy!.urlFor(upstreamProxy),
   );
   if (!(await verifyRequiredDependencies())) {
@@ -286,12 +270,10 @@ app.on("before-quit", (event) => {
 });
 
 app.on("will-quit", () => {
-  builtinBrowser.close();
   tray?.destroy();
   tray = null;
   db?.close();
   db = null;
-  ytdlp?.dispose();
   void safeProxy?.close();
   safeProxy = null;
 });

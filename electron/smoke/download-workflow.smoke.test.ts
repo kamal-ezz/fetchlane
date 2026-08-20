@@ -60,7 +60,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  ytdlp?.dispose();
   if (!fixture) return;
   await fixture.close();
   await rm(fixture.rootDir, { recursive: true, force: true });

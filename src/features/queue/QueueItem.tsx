@@ -5,6 +5,7 @@ import type { Job } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import QueueItemActions from "@/features/queue/QueueItemActions";
 import QueueItemDetails from "@/features/queue/QueueItemDetails";
+import FragmentProgress from "@/features/queue/FragmentProgress";
 import {
   progressColor,
   useLiveJobProgress,
@@ -79,6 +80,12 @@ export function QueueItem({
                   {progress.percent.toFixed(progress.percent >= 100 ? 0 : 1)}%
                 </span>
               )}
+            {progress.fragmentIndex !== null &&
+              progress.fragmentCount !== null && (
+                <span className="tabular-nums">
+                  Fragment {progress.fragmentIndex} / {progress.fragmentCount}
+                </span>
+              )}
             {progress.active && Boolean(progress.totalBytes) && (
               <span>
                 {formatBytes(progress.downloadedBytes)} /{" "}
@@ -113,7 +120,25 @@ export function QueueItem({
         />
       </div>
 
-      {progress.showBar && (
+      {progress.showBar &&
+      progress.fragmentIndex !== null &&
+      progress.fragmentCount !== null &&
+      !progress.processing ? (
+        <div
+          style={
+            {
+              "--progress-color": progressColor(job.state),
+            } as CSSProperties
+          }
+        >
+          <FragmentProgress
+            count={progress.fragmentCount}
+            index={progress.fragmentIndex}
+            complete={job.state === "completed"}
+            label={`Fragment progress for ${job.spec.title ?? job.spec.url}`}
+          />
+        </div>
+      ) : progress.showBar ? (
         <Progress
           value={progress.indeterminate ? null : progress.percent}
           aria-label={`Progress for ${job.spec.title ?? job.spec.url}`}
@@ -138,7 +163,7 @@ export function QueueItem({
                 } as CSSProperties)
           }
         />
-      )}
+      ) : null}
 
       {actionError && (
         <p className="m-0 text-compact text-danger" role="alert">

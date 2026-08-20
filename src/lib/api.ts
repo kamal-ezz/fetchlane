@@ -23,8 +23,6 @@ declare global {
       cancel: (id: string) => Promise<unknown>;
       remove: (id: string) => Promise<unknown>;
       listJobs: () => Promise<unknown>;
-      openBuiltinBrowser: (url: string) => Promise<unknown>;
-      clearBuiltinBrowserData: () => Promise<unknown>;
       storageCheck: (
         directory: string,
         requiredBytes: number | null,
@@ -91,10 +89,6 @@ export const api = {
   cancel: (id: string) => bridge.cancel(id) as Promise<void>,
   remove: (id: string) => bridge.remove(id) as Promise<void>,
   listJobs: () => bridge.listJobs() as Promise<Job[]>,
-  openBuiltinBrowser: (url: string) =>
-    bridge.openBuiltinBrowser(url) as Promise<void>,
-  clearBuiltinBrowserData: () =>
-    bridge.clearBuiltinBrowserData() as Promise<void>,
   storageCheck: (directory: string, requiredBytes: number | null = null) =>
     bridge.storageCheck(directory, requiredBytes) as Promise<StorageCheck>,
   clipboardWriteText: (value: string) =>

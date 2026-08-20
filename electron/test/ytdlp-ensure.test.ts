@@ -14,6 +14,16 @@ function versionResult(version: string) {
   return { stdout: `${version}\n`, stderr: "", exitCode: 0, error: null };
 }
 
+const targetsResult = versionResult("Chrome  -  curl_cffi");
+
+function availableYtdlp(version: string) {
+  spawnAndCapture.mockImplementation((_path: string, args: string[]) =>
+    args.includes("--list-impersonate-targets")
+      ? Promise.resolve(targetsResult)
+      : Promise.resolve(versionResult(version)),
+  );
+}
+
 describe("YtdlpBin.ensure", () => {
   beforeEach(() => {
     findExecutableOnPath.mockReset();
@@ -22,7 +32,7 @@ describe("YtdlpBin.ensure", () => {
 
   it("resolves the binary once and reuses it", async () => {
     findExecutableOnPath.mockReturnValue("/usr/bin/yt-dlp");
-    spawnAndCapture.mockResolvedValue(versionResult("2025.01.01"));
+    availableYtdlp("2025.01.01");
     const ytdlp = new YtdlpBin();
 
     const first = await ytdlp.ensure();
@@ -35,17 +45,17 @@ describe("YtdlpBin.ensure", () => {
     });
     expect(second).toEqual(first);
     expect(findExecutableOnPath).toHaveBeenCalledTimes(1);
-    expect(spawnAndCapture).toHaveBeenCalledTimes(1);
+    expect(spawnAndCapture).toHaveBeenCalledTimes(2);
   });
 
   it("shares one lookup between concurrent callers", async () => {
     findExecutableOnPath.mockReturnValue("/usr/bin/yt-dlp");
-    spawnAndCapture.mockResolvedValue(versionResult("2025.01.01"));
+    availableYtdlp("2025.01.01");
     const ytdlp = new YtdlpBin();
 
     await Promise.all([ytdlp.ensure(), ytdlp.ensure(), ytdlp.ensure()]);
 
-    expect(spawnAndCapture).toHaveBeenCalledTimes(1);
+    expect(spawnAndCapture).toHaveBeenCalledTimes(2);
   });
 
   it("retries after a failure so a repaired PATH is picked up", async () => {
@@ -55,11 +65,24 @@ describe("YtdlpBin.ensure", () => {
     await expect(ytdlp.ensure()).rejects.toThrow(/not found on PATH/);
 
     findExecutableOnPath.mockReturnValue("/usr/bin/yt-dlp");
-    spawnAndCapture.mockResolvedValue(versionResult("2025.02.02"));
+    availableYtdlp("2025.02.02");
 
     await expect(ytdlp.ensure()).resolves.toMatchObject({
       path: "/usr/bin/yt-dlp",
       version: "2025.02.02",
     });
+  });
+
+  it("rejects yt-dlp installations without curl_cffi", async () => {
+    findExecutableOnPath.mockReturnValue("/usr/bin/yt-dlp");
+    spawnAndCapture.mockImplementation((_path: string, args: string[]) =>
+      Promise.resolve(
+        args.includes("--list-impersonate-targets")
+          ? versionResult("Chrome  -  curl_cffi (unavailable)")
+          : versionResult("2025.01.01"),
+      ),
+    );
+
+    await expect(new YtdlpBin().ensure()).rejects.toThrow(/curl_cffi/);
   });
 });

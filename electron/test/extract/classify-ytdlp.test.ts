@@ -14,12 +14,12 @@ describe("classifyYtdlpError", () => {
     expect(result.capability.reason).toContain("does not bypass");
   });
 
-  it("suggests the built-in browser for authentication failures", () => {
+  it("explains that authentication cookies are unavailable", () => {
     const result = classify(
       "Sign in to confirm your age. Use --cookies-from-browser",
     );
     expect(result.capability.kind).toBe("auth");
-    expect(result.capability.reason).toContain("Fetchlane’s browser");
+    expect(result.capability.reason).toContain("does not store");
   });
 
   it("distinguishes geographic restrictions", () => {

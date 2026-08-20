@@ -2,6 +2,7 @@ import { PROGRESS_TEMPLATE } from "./download-progress";
 import { isYouTubeUrl } from "../core/youtube";
 import type { SponsorBlockConfig } from "../core/preferences.types";
 import type { JobSpec, NetworkOptions } from "./manager.types";
+import { IMPERSONATION_ARGS } from "./ytdlp";
 
 function sponsorBlockArgs(config: SponsorBlockConfig | null | undefined) {
   if (!config || config.action === "none" || !config.categories.length) {
@@ -21,7 +22,6 @@ function sponsorBlockArgs(config: SponsorBlockConfig | null | undefined) {
 export function buildDownloadArgs(
   spec: JobSpec,
   network: NetworkOptions,
-  cookiesArgs: readonly string[],
 ): string[] {
   const args: string[] = [
     "--ignore-config",
@@ -31,6 +31,7 @@ export function buildDownloadArgs(
     "--progress-template",
     PROGRESS_TEMPLATE,
     "--no-simulate",
+    ...IMPERSONATION_ARGS,
     "-P",
     spec.outputDir,
   ];
@@ -39,7 +40,6 @@ export function buildDownloadArgs(
   if (spec.playlistItems?.trim()) {
     args.push("--playlist-items", spec.playlistItems.trim());
   }
-  args.push(...cookiesArgs);
   if (network.rateLimit.trim()) {
     args.push("--limit-rate", network.rateLimit.trim());
   }
