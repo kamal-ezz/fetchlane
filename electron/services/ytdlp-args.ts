@@ -22,6 +22,7 @@ function sponsorBlockArgs(config: SponsorBlockConfig | null | undefined) {
 export function buildDownloadArgs(
   spec: JobSpec,
   network: NetworkOptions,
+  runtimeArgs: readonly string[] = [],
 ): string[] {
   const args: string[] = [
     "--ignore-config",
@@ -32,6 +33,7 @@ export function buildDownloadArgs(
     PROGRESS_TEMPLATE,
     "--no-simulate",
     ...IMPERSONATION_ARGS,
+    ...runtimeArgs,
     "-P",
     spec.outputDir,
   ];

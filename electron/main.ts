@@ -34,6 +34,7 @@ import { MainWindowController } from "./app/main-window";
 import { createTrayController, type TrayController } from "./app/tray";
 import { createJobNotifier, type JobNotifier } from "./app/notifications";
 import { startSafeProxy, type SafeProxy } from "./services/safe-proxy";
+import { bundledRuntimePaths, runtimeInfo } from "./services/runtime-paths";
 
 const isDev = process.env.NODE_ENV === "development";
 const DEV_ORIGIN = "http://localhost:1420";
@@ -110,12 +111,17 @@ function friendlyError(error: unknown): string {
 }
 
 async function verifyRequiredDependencies(): Promise<boolean> {
+  const runtimes = bundledRuntimePaths(process.resourcesPath);
   const [ytResult, ffmpeg] = await Promise.all([
     ytdlp.ensure().then(
       () => null,
       (error: unknown) => friendlyError(error),
     ),
-    checkFfmpegDependency(),
+    checkFfmpegDependency({
+      executablePath: runtimes.ffmpegDirectory
+        ? path.join(runtimes.ffmpegDirectory, "ffmpeg")
+        : null,
+    }),
   ]);
   const problems = [
     ytResult,
@@ -191,6 +197,7 @@ async function startApplication(): Promise<void> {
     db,
     getWindow: () => mainWindow.current,
     setDesktopNotifications: (enabled) => notifier?.setEnabled(enabled),
+    runtimeInfo: () => runtimeInfo(process.resourcesPath),
   });
 
   if (!isDev) registerAppProtocol(path.resolve(__dirname, "..", "build"));
@@ -207,8 +214,13 @@ function desktopNotificationsFromSettings(): boolean {
 async function initializeRuntime(): Promise<boolean> {
   const appDataDir = app.getPath("userData");
   safeProxy = await startSafeProxy();
-  ytdlp = new YtdlpBin(undefined, (upstreamProxy) =>
-    safeProxy!.urlFor(upstreamProxy),
+  const runtimes = bundledRuntimePaths(process.resourcesPath);
+  ytdlp = new YtdlpBin(
+    undefined,
+    (upstreamProxy) => safeProxy!.urlFor(upstreamProxy),
+    runtimes.ytDlp,
+    runtimes.ffmpegDirectory,
+    runtimes.deno,
   );
   if (!(await verifyRequiredDependencies())) {
     app.quit();

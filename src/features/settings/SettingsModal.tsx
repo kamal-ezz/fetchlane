@@ -23,11 +23,12 @@ import { X } from "lucide-react";
 import PresetsSection from "@/features/settings/PresetsSection";
 import SettingsField from "@/features/settings/SettingsField";
 import SponsorBlockSettings from "@/features/settings/SponsorBlockSettings";
+import DependenciesSection from "@/features/settings/DependenciesSection";
 interface Props {
   onClose: () => void;
 }
 
-type SettingsSection = "general" | "network" | "presets";
+type SettingsSection = "general" | "network" | "dependencies" | "presets";
 
 type NumericSetting = "maxConcurrent" | "retries" | "concurrentFragments";
 
@@ -46,6 +47,10 @@ const SECTION_META: {
   {
     id: "presets",
     title: "Presets",
+  },
+  {
+    id: "dependencies",
+    title: "Dependencies",
   },
 ];
 
@@ -459,6 +464,10 @@ export default function SettingsModal({ onClose }: Props) {
                   presets={localPresets}
                   onChange={setLocalPresets}
                 />
+              </TabsContent>
+
+              <TabsContent value="dependencies">
+                <DependenciesSection />
               </TabsContent>
             </div>
 

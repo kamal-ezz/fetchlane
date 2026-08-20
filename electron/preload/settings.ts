@@ -6,6 +6,7 @@ export const settingsBridge = {
   openPath: (path: string) => invoke("open-path", path),
   showInFolder: (path: string) => invoke("show-in-folder", path),
   settingsLoad: () => invoke("settings-load"),
+  runtimeInfo: () => invoke("runtime-info"),
   settingsSave: (value: unknown) => invoke("settings-save", value),
   presetsLoad: () => invoke("presets-load"),
   presetsSave: (value: unknown) => invoke("presets-save", value),

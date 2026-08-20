@@ -41,6 +41,7 @@ const baseSpec = {
 function testYtdlp() {
   return {
     proxyUrl: (override: string) => override,
+    runtimeArgs: () => [],
     ensure: async () => ({ path: "yt-dlp", version: "test" }),
   } as never;
 }

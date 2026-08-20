@@ -41,6 +41,7 @@ declare global {
       openPath: (path: string) => Promise<unknown>;
       showInFolder: (path: string) => Promise<unknown>;
       settingsLoad: () => Promise<unknown>;
+      runtimeInfo: () => Promise<unknown>;
       settingsSave: (value: unknown) => Promise<unknown>;
       presetsLoad: () => Promise<unknown>;
       presetsSave: (value: unknown) => Promise<unknown>;
@@ -107,6 +108,8 @@ export const api = {
   openPath: (p: string) => bridge.openPath(p) as Promise<string | null>,
   showInFolder: (p: string) => bridge.showInFolder(p) as Promise<void>,
   settingsLoad: <T>() => bridge.settingsLoad() as Promise<T | null>,
+  runtimeInfo: () =>
+    bridge.runtimeInfo() as Promise<import("@/lib/types").RuntimeInfo>,
   settingsSave: <T>(v: T) => bridge.settingsSave(v) as Promise<void>,
   presetsLoad: <T>() => bridge.presetsLoad() as Promise<T | null>,
   presetsSave: <T>(v: T) => bridge.presetsSave(v) as Promise<void>,

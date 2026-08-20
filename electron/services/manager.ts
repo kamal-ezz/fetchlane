@@ -492,7 +492,7 @@ export class Manager {
       ...network,
       proxy: this.ytdlp.proxyUrl(network.proxy),
     };
-    return buildDownloadArgs(spec, effectiveNetwork);
+    return buildDownloadArgs(spec, effectiveNetwork, this.ytdlp.runtimeArgs());
   }
 
   private async runAttempt(

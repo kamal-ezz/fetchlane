@@ -26,6 +26,7 @@ import type { JobsDb } from "../services/db";
 import type { Manager } from "../services/manager";
 import { checkOutputStorage } from "../services/storage";
 import { loadThumbnailDataUrl } from "../services/thumbnail";
+import type { RuntimeInfo } from "../services/runtime-paths";
 
 interface TrustedIpcMain {
   handle(
@@ -40,6 +41,7 @@ interface Dependencies {
   db: JobsDb | null;
   getWindow: () => BrowserWindow | null;
   setDesktopNotifications: (enabled: boolean) => void;
+  runtimeInfo: () => RuntimeInfo;
 }
 
 export function registerIpcHandlers(
@@ -116,6 +118,7 @@ export function registerIpcHandlers(
   ipcMain.handle("settings-load", () =>
     restorePreference(db?.kvGet("settings"), validateSettings),
   );
+  ipcMain.handle("runtime-info", () => dependencies.runtimeInfo());
   ipcMain.handle("settings-save", (_, value) => {
     db?.kvSet("settings", validateSettings(value));
   });

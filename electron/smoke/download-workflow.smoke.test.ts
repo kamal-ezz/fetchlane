@@ -57,6 +57,7 @@ let activeManager: InstanceType<typeof Manager> | null = null;
 beforeAll(async () => {
   fixture = await createSmokeFixture();
   ytdlp = new YtdlpBin();
+  await ytdlp.ensure();
 });
 
 afterAll(async () => {
