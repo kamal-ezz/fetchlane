@@ -9,6 +9,9 @@ files:
   - src/assets/icon.png
   - src/assets/icons/download.png
   - package.json
+extraResources:
+  - from: runtime-bundle/linux-x64
+    to: runtimes
 linux:
   target: AppImage
   category: Network

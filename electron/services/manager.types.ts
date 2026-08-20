@@ -31,6 +31,8 @@ export interface Progress {
   speedBps: number | null;
   etaSeconds: number | null;
   percent: number | null;
+  fragmentIndex?: number | null;
+  fragmentCount?: number | null;
   stage?: DownloadStage | null;
 }
 

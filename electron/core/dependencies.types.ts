@@ -34,6 +34,7 @@ export interface FfmpegCheckOptions {
   env?: NodeJS.ProcessEnv;
   spawn?: FfmpegSpawner;
   resolvePath?: FfmpegPathResolver;
+  executablePath?: string | null;
 }
 
 export interface FfmpegVersionCommandResult {

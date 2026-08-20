@@ -70,10 +70,10 @@ export function classifyDownloadFailure(
     return "This video is private, unavailable, or deleted. Verify the URL and access permissions.";
   }
   if (restrictionKind === "auth") {
-    return "This download needs a signed-in session. Open the URL in Fetchlane’s browser, sign in, then try again.";
+    return "This download needs login cookies, which Fetchlane does not store.";
   }
   if (restrictionKind === "blocked") {
-    return "The site is rate-limiting or blocking automated access. Try again later or use login cookies.";
+    return "The site is rate-limiting or blocking automated access. Try again later or check your proxy.";
   }
   if (
     /\b(?:no space left on device|disk full|not enough (?:free )?space|quota exceeded|errno\s*28)\b/.test(

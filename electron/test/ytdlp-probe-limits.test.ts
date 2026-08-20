@@ -20,14 +20,21 @@ function childProcess(): ChildProcess {
 
 function probing(respondToProbe: (child: ChildProcess) => void) {
   const children: ChildProcess[] = [];
-  const spawn: ProcessSpawner = () => {
+  const spawn: ProcessSpawner = (_command, args) => {
     const child = childProcess();
-    const isVersionCall = children.length === 0;
     children.push(child);
     queueMicrotask(() => {
-      if (!isVersionCall) return respondToProbe(child);
-      child.stdout!.emit("data", Buffer.from("2025.01.01\n"));
-      child.emit("close", 0, null);
+      if (args.includes("--version")) {
+        child.stdout!.emit("data", Buffer.from("2025.01.01\n"));
+        child.emit("close", 0, null);
+        return;
+      }
+      if (args.includes("--list-impersonate-targets")) {
+        child.stdout!.emit("data", Buffer.from("Chrome - curl_cffi\n"));
+        child.emit("close", 0, null);
+        return;
+      }
+      respondToProbe(child);
     });
     return child;
   };
@@ -60,8 +67,8 @@ describe("YtdlpBin.probeUrl limits", () => {
     const assertion = expect(pending).rejects.toThrow(/timed out/);
 
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(children[1].kill).toHaveBeenCalledWith("SIGTERM");
-    children[1].emit("close", null, "SIGTERM");
+    expect(children[2].kill).toHaveBeenCalledWith("SIGTERM");
+    children[2].emit("close", null, "SIGTERM");
 
     await assertion;
   });

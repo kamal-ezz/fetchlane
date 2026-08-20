@@ -11,6 +11,8 @@ export interface LiveJobProgress {
   active: boolean;
   downloadedBytes: number | null;
   etaSeconds: number | null;
+  fragmentCount: number | null;
+  fragmentIndex: number | null;
   indeterminate: boolean;
   percent: number | null;
   processing: boolean;
@@ -100,6 +102,8 @@ export function useLiveJobProgress(job: Job): LiveJobProgress {
     active,
     downloadedBytes: downloaded,
     etaSeconds: eta,
+    fragmentCount: job.progress.fragmentCount ?? null,
+    fragmentIndex: job.progress.fragmentIndex ?? null,
     indeterminate,
     percent,
     processing: stage === "processing",

@@ -19,5 +19,4 @@ export const downloadsBridge = {
   setMaxConcurrent: (value: number) => invoke("set-max-concurrent", value),
   setNetworkOptions: (options: unknown) =>
     invoke("set-network-options", options),
-  openBuiltinBrowser: (url: string) => invoke("open-builtin-browser", url),
 };

@@ -32,13 +32,16 @@ export async function checkFfmpegDependency(
 
   let executablePath: string | null = null;
   try {
-    executablePath = await resolvePath("ffmpeg", { platform, env });
+    executablePath =
+      options.executablePath ??
+      (await resolvePath("ffmpeg", { platform, env }));
   } catch (_) {}
 
   const result = await runFfmpegVersion({
     spawn: options.spawn ?? spawn,
     env,
     timeoutMs: options.timeoutMs,
+    executablePath,
   });
   const version = firstLine(result.stdout);
 
@@ -101,9 +104,10 @@ function runFfmpegVersion(
     spawn?: FfmpegSpawner;
     env?: NodeJS.ProcessEnv;
     timeoutMs?: number;
+    executablePath?: string | null;
   } = {},
 ): Promise<FfmpegVersionCommandResult> {
-  return spawnAndCapture("ffmpeg", ["-version"], {
+  return spawnAndCapture(options.executablePath ?? "ffmpeg", ["-version"], {
     spawn: options.spawn,
     env: options.env,
     timeoutMs: normalizedTimeout(options.timeoutMs),

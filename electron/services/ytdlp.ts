@@ -3,10 +3,6 @@ import {
   spawnAndCapture,
   type ProcessSpawner,
 } from "../core/process-utils";
-import * as fs from "node:fs";
-import * as os from "node:os";
-import * as path from "node:path";
-import { createHash } from "node:crypto";
 
 export interface YtdlpInfo {
   path: string;
@@ -51,38 +47,27 @@ const PROBE_TIMEOUT_MS = 60_000;
 const VERSION_TIMEOUT_MS = 10_000;
 const MAX_PROBE_OUTPUT_BYTES = 32 * 1024 * 1024;
 const MAX_VERSION_OUTPUT_BYTES = 64 * 1024;
-const COOKIE_DIRECTORY_PREFIX = "fetchlane-cookies-";
-
-export interface YtdlpCookie {
-  name: string;
-  value: string;
-  domain?: string;
-  hostOnly?: boolean;
-  path?: string;
-  secure?: boolean;
-  expirationDate?: number;
-}
-
-export type YtdlpCookieProvider = (
-  url: string,
-) => Promise<readonly YtdlpCookie[]>;
+export const IMPERSONATION_ARGS = ["--impersonate", "chrome"] as const;
 
 export class YtdlpBin {
-  private cookieDirectory: string | null = null;
   private resolved: Promise<YtdlpInfo> | null = null;
 
   constructor(
     private readonly spawn?: ProcessSpawner,
-    private readonly cookieProvider?: YtdlpCookieProvider,
     private readonly safeProxyUrlFor?: (upstreamProxy: string) => string,
+    private readonly executablePath?: string | null,
+    private readonly ffmpegDirectory?: string | null,
+    private readonly denoPath?: string | null,
   ) {}
 
   ensure(): Promise<YtdlpInfo> {
     if (!this.resolved) {
-      this.resolved = resolveBinary(this.spawn).catch((error: unknown) => {
-        this.resolved = null;
-        throw error;
-      });
+      this.resolved = resolveBinary(this.spawn, this.executablePath).catch(
+        (error: unknown) => {
+          this.resolved = null;
+          throw error;
+        },
+      );
     }
     return this.resolved;
   }
@@ -97,8 +82,9 @@ export class YtdlpBin {
         "--flat-playlist",
         "--no-warnings",
         "--no-playlist-reverse",
+        ...IMPERSONATION_ARGS,
+        ...this.runtimeArgs(),
         ...this.proxyArgs(),
-        ...(await this.cookiesArgsForUrl(url)),
         url,
       ],
       {
@@ -110,105 +96,23 @@ export class YtdlpBin {
     return parseProbe(JSON.parse(stdout) as Record<string, unknown>, url);
   }
 
-  async cookiesArgsForUrl(url: string): Promise<string[]> {
-    if (!this.cookieProvider) return [];
-    const cookies = await this.cookieProvider(url);
-    if (!cookies.length) return [];
-    const cookieJar = this.cookieJarPath(url);
-    fs.writeFileSync(
-      cookieJar,
-      serializeCookies(cookies, new URL(url).hostname),
-      {
-        encoding: "utf8",
-        mode: 0o600,
-      },
-    );
-    return ["--cookies", cookieJar];
-  }
-
   proxyUrl(override: string): string {
     return this.safeProxyUrlFor?.(override.trim()) ?? override.trim();
+  }
+
+  runtimeArgs(): string[] {
+    return [
+      ...(this.ffmpegDirectory
+        ? ["--ffmpeg-location", this.ffmpegDirectory]
+        : []),
+      ...(this.denoPath ? ["--js-runtimes", `deno:${this.denoPath}`] : []),
+    ];
   }
 
   private proxyArgs(): string[] {
     const proxy = this.proxyUrl("");
     return proxy ? ["--proxy", proxy] : [];
   }
-
-  dispose(): void {
-    if (!this.cookieDirectory) return;
-    fs.rmSync(this.cookieDirectory, { recursive: true, force: true });
-    this.cookieDirectory = null;
-  }
-
-  private cookieJarPath(url: string): string {
-    if (!this.cookieDirectory) {
-      this.cookieDirectory = fs.mkdtempSync(
-        path.join(os.tmpdir(), COOKIE_DIRECTORY_PREFIX),
-      );
-      fs.chmodSync(this.cookieDirectory, 0o700);
-    }
-    const origin = new URL(url).origin;
-    const name = createHash("sha256").update(origin).digest("hex");
-    return path.join(this.cookieDirectory, `${name}.txt`);
-  }
-}
-
-export function purgeStaleCookieDirectories(
-  temporaryDirectory: string = os.tmpdir(),
-): void {
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(temporaryDirectory, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    if (
-      !entry.isDirectory() ||
-      !entry.name.startsWith(COOKIE_DIRECTORY_PREFIX)
-    ) {
-      continue;
-    }
-    try {
-      fs.rmSync(path.join(temporaryDirectory, entry.name), {
-        recursive: true,
-        force: true,
-      });
-    } catch {
-      // A stale cookie directory that cannot be removed remains owner-only.
-    }
-  }
-}
-
-export function serializeCookies(
-  cookies: readonly YtdlpCookie[],
-  fallbackDomain: string,
-): string {
-  const lines = ["# Netscape HTTP Cookie File"];
-  for (const cookie of cookies) {
-    if (
-      !cookie.name ||
-      /[\t\r\n\0]/.test(cookie.name) ||
-      /[\t\r\n\0]/.test(cookie.value) ||
-      /[\t\r\n\0]/.test(cookie.domain ?? fallbackDomain) ||
-      /[\t\r\n\0]/.test(cookie.path ?? "/")
-    ) {
-      continue;
-    }
-    lines.push(
-      [
-        cookie.domain ?? fallbackDomain,
-        (cookie.hostOnly ?? !cookie.domain) ? "FALSE" : "TRUE",
-        cookie.path || "/",
-        cookie.secure ? "TRUE" : "FALSE",
-        cookie.expirationDate ? Math.floor(cookie.expirationDate) : 0,
-        cookie.name,
-        cookie.value,
-      ].join("\t"),
-    );
-  }
-  return `${lines.join("\n")}\n`;
 }
 
 function optionalString(value: unknown): string | null {
@@ -290,18 +194,53 @@ export function parseProbe(
   };
 }
 
-async function resolveBinary(spawn?: ProcessSpawner): Promise<YtdlpInfo> {
-  const binPath = findExecutableOnPath("yt-dlp");
+async function resolveBinary(
+  spawn?: ProcessSpawner,
+  executablePath?: string | null,
+): Promise<YtdlpInfo> {
+  const binPath = executablePath ?? findExecutableOnPath("yt-dlp");
   if (!binPath) {
     throw new Error(
       "yt-dlp was not found on PATH. Install yt-dlp, add it to PATH, then restart Fetchlane.",
     );
   }
+  const [version, targets] = await Promise.all([
+    versionOf(binPath, spawn),
+    impersonationTargets(binPath, spawn),
+  ]);
+  if (!hasChromeImpersonation(targets)) {
+    throw new Error(
+      'yt-dlp does not have curl_cffi Chrome impersonation available. Install it with `python -m pip install "yt-dlp[default,curl-cffi]"`, then restart Fetchlane.',
+    );
+  }
   return {
     path: binPath,
-    version: await versionOf(binPath, spawn),
+    version,
     source: "system",
   };
+}
+
+function impersonationTargets(
+  path: string,
+  spawn?: ProcessSpawner,
+): Promise<string> {
+  return runCapture(path, ["--list-impersonate-targets"], {
+    timeoutMs: VERSION_TIMEOUT_MS,
+    maxBytes: MAX_VERSION_OUTPUT_BYTES,
+    spawn,
+  });
+}
+
+export function hasChromeImpersonation(output: string): boolean {
+  return output.split("\n").some((line) => {
+    const normalized = line.toLowerCase();
+    return (
+      normalized.includes("chrome") &&
+      normalized.includes("curl_cffi") &&
+      !normalized.includes("unavailable") &&
+      !normalized.includes("not available")
+    );
+  });
 }
 
 async function runCapture(

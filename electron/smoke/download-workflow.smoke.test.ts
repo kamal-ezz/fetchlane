@@ -57,10 +57,10 @@ let activeManager: InstanceType<typeof Manager> | null = null;
 beforeAll(async () => {
   fixture = await createSmokeFixture();
   ytdlp = new YtdlpBin();
+  await ytdlp.ensure();
 });
 
 afterAll(async () => {
-  ytdlp?.dispose();
   if (!fixture) return;
   await fixture.close();
   await rm(fixture.rootDir, { recursive: true, force: true });

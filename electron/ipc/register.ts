@@ -26,6 +26,7 @@ import type { JobsDb } from "../services/db";
 import type { Manager } from "../services/manager";
 import { checkOutputStorage } from "../services/storage";
 import { loadThumbnailDataUrl } from "../services/thumbnail";
+import type { RuntimeInfo } from "../services/runtime-paths";
 
 interface TrustedIpcMain {
   handle(
@@ -39,9 +40,8 @@ interface Dependencies {
   manager: Manager;
   db: JobsDb | null;
   getWindow: () => BrowserWindow | null;
-  openBuiltinBrowser: (url: string) => Promise<void>;
-  clearBuiltinBrowserData: () => Promise<void>;
   setDesktopNotifications: (enabled: boolean) => void;
+  runtimeInfo: () => RuntimeInfo;
 }
 
 export function registerIpcHandlers(
@@ -52,12 +52,6 @@ export function registerIpcHandlers(
   ipcMain.handle("probe-url", (_, url) => pipeline.probe(asUrl(url)));
   ipcMain.handle("load-thumbnail", (_, url) =>
     loadThumbnailDataUrl(asUrl(url)),
-  );
-  ipcMain.handle("open-builtin-browser", (_, url) =>
-    dependencies.openBuiltinBrowser(asUrl(url)),
-  );
-  ipcMain.handle("clear-builtin-browser-data", () =>
-    dependencies.clearBuiltinBrowserData(),
   );
   ipcMain.handle("enqueue", async (_, spec) => {
     const validated = validateJobSpec(spec);
@@ -124,6 +118,7 @@ export function registerIpcHandlers(
   ipcMain.handle("settings-load", () =>
     restorePreference(db?.kvGet("settings"), validateSettings),
   );
+  ipcMain.handle("runtime-info", () => dependencies.runtimeInfo());
   ipcMain.handle("settings-save", (_, value) => {
     db?.kvSet("settings", validateSettings(value));
   });

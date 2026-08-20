@@ -3,7 +3,7 @@ import type { DownloadStage, Progress } from "./manager.types";
 const PROGRESS_PREFIX = "PROGRESS|";
 
 export const PROGRESS_TEMPLATE =
-  "PROGRESS|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s";
+  "PROGRESS|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.fragment_index)s|%(progress.fragment_count)s";
 
 export interface StreamProgressTracker {
   baseDownloaded: number;
@@ -20,6 +20,8 @@ export function emptyProgress(): Progress {
     speedBps: null,
     etaSeconds: null,
     percent: null,
+    fragmentIndex: null,
+    fragmentCount: null,
   };
 }
 
@@ -36,6 +38,8 @@ export function parseProgressLine(line: string): Progress | null {
     totalBytesEstimate,
     speedBps: parseNumber(parts[3]),
     etaSeconds: parseNumber(parts[4]),
+    fragmentIndex: parsePositiveInteger(parts[5]),
+    fragmentCount: parsePositiveInteger(parts[6]),
     percent:
       downloadedBytes !== null && basis !== null && basis > 0
         ? (downloadedBytes / basis) * 100
@@ -97,6 +101,8 @@ export function accumulateProgress(
     totalBytesEstimate,
     speedBps: next.speedBps,
     etaSeconds: next.etaSeconds,
+    fragmentIndex: next.fragmentIndex,
+    fragmentCount: next.fragmentCount,
     percent:
       downloadedBytes != null && basis != null && basis > 0
         ? Math.min(100, (downloadedBytes / basis) * 100)
@@ -118,4 +124,11 @@ function parseNumber(value: string | undefined): number | null {
   if (!normalized || normalized === "NA" || normalized === "None") return null;
   const parsed = Number(normalized);
   return Number.isNaN(parsed) ? null : parsed;
+}
+
+function parsePositiveInteger(value: string | undefined): number | null {
+  const parsed = parseNumber(value);
+  return parsed !== null && Number.isInteger(parsed) && parsed > 0
+    ? parsed
+    : null;
 }

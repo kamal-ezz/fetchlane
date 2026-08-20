@@ -23,8 +23,6 @@ declare global {
       cancel: (id: string) => Promise<unknown>;
       remove: (id: string) => Promise<unknown>;
       listJobs: () => Promise<unknown>;
-      openBuiltinBrowser: (url: string) => Promise<unknown>;
-      clearBuiltinBrowserData: () => Promise<unknown>;
       storageCheck: (
         directory: string,
         requiredBytes: number | null,
@@ -43,6 +41,7 @@ declare global {
       openPath: (path: string) => Promise<unknown>;
       showInFolder: (path: string) => Promise<unknown>;
       settingsLoad: () => Promise<unknown>;
+      runtimeInfo: () => Promise<unknown>;
       settingsSave: (value: unknown) => Promise<unknown>;
       presetsLoad: () => Promise<unknown>;
       presetsSave: (value: unknown) => Promise<unknown>;
@@ -91,10 +90,6 @@ export const api = {
   cancel: (id: string) => bridge.cancel(id) as Promise<void>,
   remove: (id: string) => bridge.remove(id) as Promise<void>,
   listJobs: () => bridge.listJobs() as Promise<Job[]>,
-  openBuiltinBrowser: (url: string) =>
-    bridge.openBuiltinBrowser(url) as Promise<void>,
-  clearBuiltinBrowserData: () =>
-    bridge.clearBuiltinBrowserData() as Promise<void>,
   storageCheck: (directory: string, requiredBytes: number | null = null) =>
     bridge.storageCheck(directory, requiredBytes) as Promise<StorageCheck>,
   clipboardWriteText: (value: string) =>
@@ -113,6 +108,8 @@ export const api = {
   openPath: (p: string) => bridge.openPath(p) as Promise<string | null>,
   showInFolder: (p: string) => bridge.showInFolder(p) as Promise<void>,
   settingsLoad: <T>() => bridge.settingsLoad() as Promise<T | null>,
+  runtimeInfo: () =>
+    bridge.runtimeInfo() as Promise<import("@/lib/types").RuntimeInfo>,
   settingsSave: <T>(v: T) => bridge.settingsSave(v) as Promise<void>,
   presetsLoad: <T>() => bridge.presetsLoad() as Promise<T | null>,
   presetsSave: <T>(v: T) => bridge.presetsSave(v) as Promise<void>,

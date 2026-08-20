@@ -53,4 +53,29 @@ describe("QueueItem", () => {
     );
     expect(onDownloadAgain).toHaveBeenCalledWith(completedJob);
   });
+
+  it("shows segmented progress for fragmented downloads", () => {
+    render(
+      <QueueItem
+        job={{
+          ...completedJob,
+          state: "running",
+          finishedAt: null,
+          progress: {
+            ...completedJob.progress,
+            percent: 37.5,
+            fragmentIndex: 3,
+            fragmentCount: 8,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Fragment 3 / 8")).toBeTruthy();
+    const progress = screen.getByRole("progressbar", {
+      name: "Fragment progress for Example video",
+    });
+    expect(progress.getAttribute("aria-valuenow")).toBe("3");
+    expect(progress.children).toHaveLength(8);
+  });
 });

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { YtdlpBin, parseProbe, serializeCookies } from "../services/ytdlp";
+import { YtdlpBin, parseProbe } from "../services/ytdlp";
 
 describe("YtdlpBin proxy", () => {
   it("uses the guarded proxy unless the user configured one", () => {
-    const ytdlp = new YtdlpBin(undefined, undefined, (upstream) =>
+    const ytdlp = new YtdlpBin(undefined, (upstream) =>
       upstream ? "http://route@127.0.0.1:54321/" : "http://127.0.0.1:54321/",
     );
 
@@ -81,32 +81,5 @@ describe("parseProbe", () => {
     expect(result.kind).toBe("playlist");
     expect(result.formats).toHaveLength(0);
     expect(result.entries).toHaveLength(1);
-  });
-});
-
-describe("serializeCookies", () => {
-  it("exports safe target cookies in Netscape format", () => {
-    expect(
-      serializeCookies(
-        [
-          {
-            name: "session",
-            value: "secret",
-            domain: ".example.com",
-            hostOnly: false,
-            path: "/video",
-            secure: true,
-            expirationDate: 2_000.9,
-          },
-          { name: "host", value: "only" },
-          { name: "unsafe\nname", value: "ignored" },
-        ],
-        "video.example.com",
-      ),
-    ).toBe(
-      "# Netscape HTTP Cookie File\n" +
-        ".example.com\tTRUE\t/video\tTRUE\t2000\tsession\tsecret\n" +
-        "video.example.com\tFALSE\t/\tFALSE\t0\thost\tonly\n",
-    );
   });
 });

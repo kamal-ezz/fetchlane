@@ -22,7 +22,7 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
     return failure(
       "auth",
       "This page needs an authenticated session before it can be downloaded.",
-      "Open the URL in Fetchlane’s browser, sign in, then try again.",
+      "This site requires login cookies, which Fetchlane does not store.",
     );
   }
   if (
@@ -40,7 +40,7 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
     return failure(
       "blocked",
       "The site is blocking or rate-limiting automated access right now.",
-      "Wait a moment or open the URL in Fetchlane’s browser, then try again.",
+      "Wait a moment, check your proxy, then try again.",
     );
   }
   if (
@@ -79,6 +79,6 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
   return failure(
     "unsupported",
     "Fetchlane could not find downloadable media on this page.",
-    "The page may be unsupported, unavailable, or require a signed-in browser session.",
+    "The page may be unsupported, unavailable, or require authentication.",
   );
 }
