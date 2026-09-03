@@ -10,6 +10,8 @@ import {
   progressColor,
   useLiveJobProgress,
 } from "@/features/queue/use-live-job-progress";
+import { jobLogs, jobProgress } from "@/stores/jobs";
+import { useStore } from "@/stores/store";
 
 export interface QueueItemProps {
   job: Job;
@@ -32,7 +34,15 @@ export function QueueItem({
   const [logVisible, setLogVisible] = useState(false);
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const progress = useLiveJobProgress(job);
+  const currentProgress = useStore(
+    jobProgress,
+    (progressByJob) => progressByJob.get(job.id) ?? job.progress,
+  );
+  const logTail = useStore(
+    jobLogs,
+    (logsByJob) => logsByJob.get(job.id) ?? job.logTail,
+  );
+  const progress = useLiveJobProgress(job, currentProgress);
   const timestampLabel = jobTimeFormatter.format(
     job.finishedAt ?? job.createdAt,
   );
@@ -89,7 +99,7 @@ export function QueueItem({
             {progress.active && Boolean(progress.totalBytes) && (
               <span>
                 {formatBytes(progress.downloadedBytes)} /{" "}
-                {job.progress.totalBytes ? "" : "~"}
+                {currentProgress.totalBytes ? "" : "~"}
                 {formatBytes(progress.totalBytes)}
               </span>
             )}
@@ -109,6 +119,7 @@ export function QueueItem({
 
         <QueueItemActions
           job={job}
+          logTail={logTail}
           logVisible={logVisible}
           detailsVisible={detailsVisible}
           onDownloadAgain={onDownloadAgain}
@@ -171,12 +182,12 @@ export function QueueItem({
         </p>
       )}
       {detailsVisible && <QueueItemDetails job={job} />}
-      {logVisible && job.logTail.length > 0 && (
+      {logVisible && logTail.length > 0 && (
         <pre
           className="m-0 max-h-[180px] overflow-auto rounded-lg bg-[color-mix(in_srgb,#000_78%,var(--panel))] px-3 py-[0.65rem] text-mini text-[#ccc]"
           id={`${job.id}-log`}
         >
-          {job.logTail.slice(-30).join("\n")}
+          {logTail.slice(-30).join("\n")}
         </pre>
       )}
     </div>

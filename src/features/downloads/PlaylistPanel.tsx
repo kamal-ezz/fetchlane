@@ -31,6 +31,8 @@ import {
 } from "@/features/downloads/playlist-options";
 import { usePlaylistChoices } from "@/features/downloads/use-playlist-choices";
 
+const PLAYLIST_PAGE_SIZE = 50;
+
 interface Props {
   playlist: ProbeResult;
   outputDir: string;
@@ -140,6 +142,14 @@ export default function PlaylistPanel({
   );
   const [fileTemplate, setFileTemplate] = useState(
     "{index} - %(title)s [%(id)s].%(ext)s",
+  );
+  const [page, setPage] = useState(0);
+  const pageCount = Math.ceil(playlist.entries.length / PLAYLIST_PAGE_SIZE);
+  const currentPage = Math.min(page, Math.max(0, pageCount - 1));
+  const pageStart = currentPage * PLAYLIST_PAGE_SIZE;
+  const visibleEntries = playlist.entries.slice(
+    pageStart,
+    pageStart + PLAYLIST_PAGE_SIZE,
   );
 
   const presetOptions = (emptyLabel: string) => [
@@ -339,7 +349,8 @@ export default function PlaylistPanel({
         role="group"
         aria-label="Playlist items"
       >
-        {playlist.entries.map((entry, index) => {
+        {visibleEntries.map((entry, pageIndex) => {
+          const index = pageStart + pageIndex;
           const choice = choices.choiceAt(index);
           return (
             <article
@@ -347,7 +358,6 @@ export default function PlaylistPanel({
                 "grid grid-cols-[48px_minmax(0,1fr)] gap-x-3 gap-y-2 border-b border-border px-3 py-[0.65rem] last:border-b-0 [grid-template-areas:'check_main''thumb_main'] has-[.playlist-thumb]:grid-cols-[48px_84px_minmax(0,1fr)] has-[.playlist-thumb]:[grid-template-areas:'check_thumb_main'] max-sm:!grid-cols-[42px_minmax(0,1fr)] max-sm:![grid-template-areas:'check_main']",
                 !choice.selected && "opacity-55",
               )}
-              // biome-ignore lint/suspicious/noArrayIndexKey: playlist position is the item identity
               key={entry.url + index}
             >
               <Label className="flex min-h-[34px] items-center gap-[0.45rem] text-compact tabular-nums text-muted [grid-area:check]">
@@ -417,6 +427,35 @@ export default function PlaylistPanel({
           );
         })}
       </div>
+
+      {pageCount > 1 && (
+        <nav
+          className="mt-3 flex items-center justify-center gap-3"
+          aria-label="Playlist pages"
+        >
+          <Button
+            variant="outline"
+            size="toolbar"
+            type="button"
+            disabled={currentPage === 0}
+            onClick={() => setPage(currentPage - 1)}
+          >
+            Previous
+          </Button>
+          <span className="text-compact tabular-nums text-muted">
+            Page {currentPage + 1} of {pageCount}
+          </span>
+          <Button
+            variant="outline"
+            size="toolbar"
+            type="button"
+            disabled={currentPage === pageCount - 1}
+            onClick={() => setPage(currentPage + 1)}
+          >
+            Next
+          </Button>
+        </nav>
+      )}
 
       <div className="sticky bottom-0 z-2 mt-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-[color-mix(in_srgb,var(--panel)_94%,transparent)] px-3 py-[0.65rem] shadow-[0_-10px_24px_color-mix(in_srgb,#000_12%,transparent)]">
         <span className="text-compact font-semibold text-muted">

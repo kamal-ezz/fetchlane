@@ -2,10 +2,12 @@ import {
   app,
   dialog,
   ipcMain as unsafeIpcMain,
+  Menu,
   type IpcMainInvokeEvent,
 } from "electron";
 
 app.setName("Fetchlane");
+Menu.setApplicationMenu(null);
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
@@ -100,9 +102,10 @@ const ipcMain = {
 
 function emitManagerEvent(channel: string, data: unknown) {
   mainWindow.emit(channel, data);
-  if (channel !== "job://state") return;
-  tray?.scheduleRefresh();
-  notifier?.notifyStateChange(data);
+  if (channel === "job://added" || channel === "job://state") {
+    tray?.scheduleRefresh();
+  }
+  if (channel === "job://state") notifier?.notifyStateChange(data);
 }
 
 function friendlyError(error: unknown): string {
@@ -176,6 +179,8 @@ async function startApplication(): Promise<void> {
   if (!(await initializeRuntime())) return;
   if (!manager) return;
 
+  const dependenciesReady = verifyRequiredDependencies();
+
   notifier = createJobNotifier({
     window: mainWindow,
     manager: () => manager,
@@ -203,8 +208,11 @@ async function startApplication(): Promise<void> {
   if (!isDev) registerAppProtocol(path.resolve(__dirname, "..", "build"));
   mainWindow.create();
   tray.create();
+  manager.start();
 
   app.on("activate", () => mainWindow.show());
+
+  if (!(await dependenciesReady)) app.quit();
 }
 
 function desktopNotificationsFromSettings(): boolean {
@@ -222,10 +230,6 @@ async function initializeRuntime(): Promise<boolean> {
     runtimes.ffmpegDirectory,
     runtimes.deno,
   );
-  if (!(await verifyRequiredDependencies())) {
-    app.quit();
-    return false;
-  }
   extractionPipeline = new ExtractionPipeline(ytdlp);
   try {
     db = new JobsDb(appDataDir);
@@ -258,7 +262,6 @@ async function initializeRuntime(): Promise<boolean> {
       Date.now() - persisted.historyRetentionDays * DAY_MS,
     );
   }
-  manager.start();
   return true;
 }
 

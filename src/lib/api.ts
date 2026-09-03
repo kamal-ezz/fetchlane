@@ -13,6 +13,7 @@ declare global {
       probeUrl: (url: string) => Promise<unknown>;
       loadThumbnail: (url: string) => Promise<unknown>;
       enqueue: (spec: JobSpec) => Promise<unknown>;
+      enqueueMany: (specs: JobSpec[]) => Promise<unknown>;
       pause: (id: string) => Promise<unknown>;
       pauseAll: () => Promise<unknown>;
       reorderQueue: (ids: string[]) => Promise<unknown>;
@@ -55,6 +56,7 @@ declare global {
       windowIsMaximized: () => Promise<unknown>;
       windowPlatform: () => Promise<unknown>;
       onJobProgress: (cb: (data: unknown) => void) => () => void;
+      onJobsAdded: (cb: (data: unknown) => void) => () => void;
       onJobState: (cb: (data: unknown) => void) => () => void;
       onJobPositions: (cb: (data: unknown) => void) => () => void;
       onJobLog: (cb: (data: unknown) => void) => () => void;
@@ -78,6 +80,8 @@ export const api = {
   probeUrl: (url: string) => bridge.probeUrl(url) as Promise<ExtractionResult>,
   loadThumbnail: (url: string) => bridge.loadThumbnail(url) as Promise<string>,
   enqueue: (spec: JobSpec) => bridge.enqueue(spec) as Promise<string>,
+  enqueueMany: (specs: JobSpec[]) =>
+    bridge.enqueueMany(specs) as Promise<string[]>,
   pause: (id: string) => bridge.pause(id) as Promise<void>,
   pauseAll: () => bridge.pauseAll() as Promise<void>,
   reorderQueue: (ids: string[]) =>
@@ -128,6 +132,9 @@ export interface ProgressEvt {
   id: string;
   progress: Progress;
 }
+export interface AddedEvt {
+  jobs: Job[];
+}
 export interface StateEvt {
   id: string;
   state: JobState;
@@ -144,6 +151,8 @@ export interface PositionsEvt {
   positions: Array<[string, number | null]>;
 }
 export const events = {
+  onAdded: (cb: (event: AddedEvt) => void): UnlistenFn =>
+    bridge.onJobsAdded((data) => cb(data as AddedEvt)),
   onProgress: (cb: (e: ProgressEvt) => void): UnlistenFn =>
     bridge.onJobProgress((data) => cb(data as ProgressEvt)),
   onState: (cb: (e: StateEvt) => void): UnlistenFn =>

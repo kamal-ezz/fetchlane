@@ -85,6 +85,10 @@ export class ManagerEvents {
     this.emit("job://positions", { positions });
   }
 
+  emitAdded(jobs: Job[]): void {
+    this.emit("job://added", { jobs });
+  }
+
   private sendProgress(id: string, throttle: ProgressThrottle): void {
     const job = this.jobs.get(id);
     if (!job) return;

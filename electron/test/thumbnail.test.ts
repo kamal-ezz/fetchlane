@@ -42,4 +42,17 @@ describe("ThumbnailLoader", () => {
       "Thumbnail queue is full",
     );
   });
+
+  it("evicts cached thumbnails when their combined size exceeds the limit", async () => {
+    const fetchThumbnail = vi.fn((url: string) =>
+      Promise.resolve(`data:${url.repeat(8)}`),
+    );
+    const loader = new ThumbnailLoader(fetchThumbnail, 1, 4, 10, 20);
+
+    await loader.load("one");
+    await loader.load("two");
+    await loader.load("one");
+
+    expect(fetchThumbnail).toHaveBeenCalledTimes(3);
+  });
 });

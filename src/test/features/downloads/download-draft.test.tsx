@@ -59,23 +59,28 @@ describe("download draft", () => {
     expect(urlInput().value).toBe("https://example.com/watch");
   });
 
-  it("keeps the probe result when the view is unmounted and shown again", () => {
+  it("keeps the probe result when the view is unmounted and shown again", async () => {
     setDraftProbe(probeResult("https://example.com/watch"));
     const first = renderDownloadView();
-    expect(screen.queryByText("Persisted clip")).not.toBeNull();
+    expect(
+      await screen.findByText("Persisted clip", undefined, { timeout: 5_000 }),
+    ).toBeTruthy();
 
     first.unmount();
     renderDownloadView();
 
-    expect(screen.queryByText("Persisted clip")).not.toBeNull();
+    expect(
+      await screen.findByText("Persisted clip", undefined, { timeout: 5_000 }),
+    ).toBeTruthy();
   });
 
-  it("clearing the probe leaves the url in the bar", () => {
+  it("clearing the probe leaves the url in the bar", async () => {
     downloadDraft.set({
       url: "https://example.com/watch",
       probe: probeResult("https://example.com/watch"),
     });
     renderDownloadView();
+    await screen.findByText("Persisted clip", undefined, { timeout: 5_000 });
 
     act(() => setDraftProbe(null));
 

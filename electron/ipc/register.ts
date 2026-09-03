@@ -28,6 +28,9 @@ import { checkOutputStorage } from "../services/storage";
 import { loadThumbnailDataUrl } from "../services/thumbnail";
 import type { RuntimeInfo } from "../services/runtime-paths";
 
+const MAX_ENQUEUE_BATCH = 500;
+const ENQUEUE_VALIDATION_CONCURRENCY = 8;
+
 interface TrustedIpcMain {
   handle(
     channel: string,
@@ -53,10 +56,14 @@ export function registerIpcHandlers(
   ipcMain.handle("load-thumbnail", (_, url) =>
     loadThumbnailDataUrl(asUrl(url)),
   );
-  ipcMain.handle("enqueue", async (_, spec) => {
-    const validated = validateJobSpec(spec);
-    const url = await assertSafeProbeUrl(validated.url);
-    return manager.enqueue({ ...validated, url });
+  ipcMain.handle("enqueue", async (_, spec) =>
+    manager.enqueue(await validatedJobSpec(spec)),
+  );
+  ipcMain.handle("enqueue-many", async (_, values) => {
+    if (!Array.isArray(values) || values.length > MAX_ENQUEUE_BATCH) {
+      throw new Error(`A batch can contain up to ${MAX_ENQUEUE_BATCH} jobs`);
+    }
+    return manager.enqueueMany(await validatedJobSpecs(values));
   });
   ipcMain.handle("pause", (_, id) => manager.pause(asId(id)));
   ipcMain.handle("pause-all", () => manager.pauseAll());
@@ -148,6 +155,33 @@ export function registerIpcHandlers(
     () => dependencies.getWindow()?.isMaximized() ?? false,
   );
   ipcMain.handle("window-platform", () => process.platform);
+}
+
+async function validatedJobSpec(value: unknown) {
+  const spec = validateJobSpec(value);
+  const url = await assertSafeProbeUrl(spec.url);
+  return { ...spec, url };
+}
+
+async function validatedJobSpecs(values: unknown[]) {
+  const resolved = new Array<Awaited<ReturnType<typeof validatedJobSpec>>>(
+    values.length,
+  );
+  let nextIndex = 0;
+  const worker = async () => {
+    for (;;) {
+      const index = nextIndex++;
+      if (index >= values.length) return;
+      resolved[index] = await validatedJobSpec(values[index]);
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(ENQUEUE_VALIDATION_CONCURRENCY, values.length) },
+      worker,
+    ),
+  );
+  return resolved;
 }
 
 export function restorePreference<T>(

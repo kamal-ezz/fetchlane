@@ -19,6 +19,11 @@ export function createStore<T>(initialValue: T): Store<T> {
   });
 }
 
-export function useStore<T>(store: Store<T>): T {
-  return useZustandStore(store);
+export function useStore<T>(store: Store<T>): T;
+export function useStore<T, U>(store: Store<T>, selector: (value: T) => U): U;
+export function useStore<T, U>(
+  store: Store<T>,
+  selector?: (value: T) => U,
+): T | U {
+  return useZustandStore(store, selector ?? ((value) => value as unknown as U));
 }

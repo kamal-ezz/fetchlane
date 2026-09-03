@@ -198,25 +198,36 @@ export class Manager {
   }
 
   enqueue(spec: JobSpec): string {
-    const job: Job = {
-      id: randomUUID(),
-      spec,
-      state: "queued",
-      progress: emptyProgress(),
-      error: null,
-      logTail: [],
-      outputFile: null,
-      queuePosition: null,
-      createdAt: Date.now(),
-      finishedAt: null,
-    };
-    this.jobs.set(job.id, job);
-    this.queue.push(job.id);
-    this.persistQueuePositions();
-    this.db?.upsert(job);
-    this.updates.emitState(job.id, "queued", null);
+    return this.enqueueMany([spec])[0]!;
+  }
+
+  enqueueMany(specs: readonly JobSpec[]): string[] {
+    const queueStart = this.queue.length;
+    const createdAt = Date.now();
+    const added = specs.map(
+      (spec, index): Job => ({
+        id: randomUUID(),
+        spec,
+        state: "queued",
+        progress: emptyProgress(),
+        error: null,
+        logTail: [],
+        outputFile: null,
+        queuePosition: queueStart + index,
+        createdAt,
+        finishedAt: null,
+      }),
+    );
+    if (!added.length) return [];
+
+    for (const job of added) {
+      this.jobs.set(job.id, job);
+      this.queue.push(job.id);
+    }
+    this.db?.upsertMany(added);
+    this.updates.emitAdded(added);
     setImmediate(() => this.tick());
-    return job.id;
+    return added.map((job) => job.id);
   }
 
   pause(id: string): void {
