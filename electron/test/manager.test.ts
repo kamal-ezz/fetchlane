@@ -549,6 +549,40 @@ describe("Manager shutdown helpers", () => {
 });
 
 describe("Manager queue and history APIs", () => {
+  it("adds and persists a batch with one event and one database write", () => {
+    const savedBatches: Job[][] = [];
+    const events: Array<{ channel: string; data: unknown }> = [];
+    const manager = new Manager(
+      testYtdlp(),
+      0,
+      (channel, data) => events.push({ channel, data }),
+      fakeDb({
+        upsertMany: (jobs: Job[]) => savedBatches.push(jobs.map(cloneJob)),
+      }),
+    );
+
+    const ids = manager.enqueueMany(
+      Array.from({ length: 3 }, (_, index) => ({
+        ...baseSpec,
+        url: `https://example.com/video-${index}`,
+      })),
+    );
+
+    expect(ids).toHaveLength(3);
+    expect(manager.queuedIds()).toEqual(ids);
+    expect(manager.listJobs().map((job) => job.queuePosition)).toEqual([
+      0, 1, 2,
+    ]);
+    expect(savedBatches).toHaveLength(1);
+    expect(savedBatches[0]?.map((job) => job.id)).toEqual(ids);
+    expect(events).toEqual([
+      {
+        channel: "job://added",
+        data: { jobs: manager.listJobs() },
+      },
+    ]);
+  });
+
   it("reports shifted queue positions as one batched event", () => {
     const events: Array<{ channel: string; data: unknown }> = [];
     const manager = new Manager(testYtdlp(), 0, (channel, data) =>

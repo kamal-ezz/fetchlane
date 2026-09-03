@@ -13,6 +13,7 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "..");
 const MAX_ARTIFACT_BYTES = 512 * 1024 * 1024;
 const DOWNLOAD_HOSTS = new Set([
+  "api.github.com",
   "github.com",
   "objects.githubusercontent.com",
   "release-assets.githubusercontent.com",
@@ -39,7 +40,14 @@ for (const [name, dependency] of Object.entries(manifest.dependencies)) {
   );
   if (!(await matchesHash(archivePath, dependency.sha256))) {
     assertDownloadUrl(dependency.url);
-    const response = await fetch(dependency.url, { redirect: "follow" });
+    const dependencyUrl = new URL(dependency.url);
+    const response = await fetch(dependency.url, {
+      redirect: "follow",
+      headers:
+        dependencyUrl.hostname === "api.github.com"
+          ? { Accept: "application/octet-stream" }
+          : undefined,
+    });
     if (!response.ok)
       throw new Error(`Failed to download ${name}: HTTP ${response.status}`);
     assertDownloadUrl(response.url);

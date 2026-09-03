@@ -1,11 +1,15 @@
 import { api, events, type StateEvt } from "@/lib/api";
 import { historyJobs as selectHistoryJobs } from "@/app/job-workspace-model";
-import { isTerminal, type Job, type JobSpec } from "@/lib/types";
+import { isTerminal, type Job, type Progress } from "@/lib/types";
 import { createStore } from "@/stores/store";
 
 export const jobs = createStore<Map<string, Job>>(new Map());
 
 export const historyJobs = createStore<Job[]>([]);
+
+export const jobProgress = createStore<Map<string, Progress>>(new Map());
+
+export const jobLogs = createStore<Map<string, string[]>>(new Map());
 
 function refreshHistory(): void {
   historyJobs.set(selectHistoryJobs(jobs.getSnapshot()));
@@ -64,6 +68,28 @@ function applyQueuePositions(
   });
 }
 
+function applyProgress(id: string, progress: Progress): void {
+  jobProgress.update((current) => {
+    if (!current.has(id)) return current;
+    const next = new Map(current);
+    next.set(id, progress);
+    return next;
+  });
+}
+
+function appendLogs(linesByJob: ReadonlyMap<string, readonly string[]>): void {
+  jobLogs.update((current) => {
+    let next: Map<string, string[]> | null = null;
+    for (const [id, lines] of linesByJob) {
+      const existing = current.get(id);
+      if (!existing || !lines.length) continue;
+      next ??= new Map(current);
+      next.set(id, [...existing, ...lines].slice(-200));
+    }
+    return next ?? current;
+  });
+}
+
 async function initialize(): Promise<void> {
   const buffered: Array<() => void> = [];
   let snapshotApplied = false;
@@ -73,11 +99,41 @@ async function initialize(): Promise<void> {
   };
 
   const unlisten: Array<() => void> = [];
+  const pendingProgress = new Map<string, Progress>();
+  const pendingLogs = new Map<string, string[]>();
+  let rendererVisible = document.visibilityState !== "hidden";
+  const flushLiveUpdates = () => {
+    if (pendingProgress.size) {
+      jobProgress.update((current) => {
+        const next = new Map(current);
+        for (const [id, progress] of pendingProgress) {
+          if (next.has(id)) next.set(id, progress);
+        }
+        return next;
+      });
+      pendingProgress.clear();
+    }
+    if (pendingLogs.size) {
+      appendLogs(pendingLogs);
+      pendingLogs.clear();
+    }
+  };
+  const onVisibilityChange = () => {
+    rendererVisible = document.visibilityState !== "hidden";
+    if (rendererVisible) flushLiveUpdates();
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
   try {
     unlisten.push(
-      events.onProgress(({ id, progress }) =>
-        afterSnapshot(() => patchJob(id, { progress })),
-      ),
+      events.onAdded(({ jobs: added }) => afterSnapshot(() => addJobs(added))),
+    );
+    unlisten.push(
+      events.onProgress(({ id, progress }) => {
+        afterSnapshot(() => {
+          if (rendererVisible) applyProgress(id, progress);
+          else pendingProgress.set(id, progress);
+        });
+      }),
     );
     unlisten.push(
       events.onState(
@@ -104,23 +160,29 @@ async function initialize(): Promise<void> {
     );
     unlisten.push(
       events.onLog(({ id, line }) => {
-        afterSnapshot(() =>
-          patchJob(id, (job) => ({
-            ...job,
-            logTail: [...job.logTail.slice(-199), line],
-          })),
-        );
+        afterSnapshot(() => {
+          if (rendererVisible) appendLogs(new Map([[id, [line]]]));
+          else {
+            const lines = pendingLogs.get(id) ?? [];
+            lines.push(line);
+            if (lines.length > 200) lines.splice(0, lines.length - 200);
+            pendingLogs.set(id, lines);
+          }
+        });
       }),
     );
 
     const list = await api.listJobs();
     jobs.set(new Map(list.map((job) => [job.id, job])));
+    jobProgress.set(new Map(list.map((job) => [job.id, job.progress])));
+    jobLogs.set(new Map(list.map((job) => [job.id, job.logTail])));
     refreshHistory();
     snapshotApplied = true;
     for (const apply of buffered) apply();
     buffered.length = 0;
   } catch (error) {
     for (const stopListening of unlisten) stopListening();
+    document.removeEventListener("visibilitychange", onVisibilityChange);
     throw error;
   }
 }
@@ -137,6 +199,7 @@ export async function removeJob(id: string): Promise<void> {
     return next;
   });
   if (removedTerminal) refreshHistory();
+  deleteLiveJobs(new Set([id]));
 }
 
 export async function reorderJobs(ids: string[]): Promise<string[]> {
@@ -171,43 +234,50 @@ export async function applyHistoryRetention(
 }
 
 function removeTerminalJobs(shouldRemove: (job: Job) => boolean): void {
+  const removed = new Set<string>();
   jobs.update((current) => {
     const next = new Map(current);
     for (const [id, job] of next) {
       if (isTerminal(job.state) && shouldRemove(job)) {
+        removed.add(id);
         next.delete(id);
       }
     }
     return next;
   });
+  deleteLiveJobs(removed);
   refreshHistory();
 }
 
-export function addQueuedJob(id: string, spec: JobSpec): void {
+function addJobs(added: readonly Job[]): void {
   jobs.update((current) => {
+    if (added.every((job) => current.has(job.id))) return current;
     const next = new Map(current);
-    const queuePosition = [...current.values()].filter(
-      (job) => job.state === "queued" && job.queuePosition !== null,
-    ).length;
-    next.set(id, {
-      id,
-      spec,
-      state: "queued",
-      progress: {
-        downloadedBytes: null,
-        totalBytes: null,
-        totalBytesEstimate: null,
-        speedBps: null,
-        etaSeconds: null,
-        percent: null,
-      },
-      error: null,
-      logTail: [],
-      outputFile: null,
-      queuePosition,
-      createdAt: Date.now(),
-      finishedAt: null,
-    });
+    for (const job of added) next.set(job.id, job);
+    return next;
+  });
+  jobProgress.update((current) => {
+    const next = new Map(current);
+    for (const job of added) next.set(job.id, job.progress);
+    return next;
+  });
+  jobLogs.update((current) => {
+    const next = new Map(current);
+    for (const job of added) next.set(job.id, job.logTail);
+    return next;
+  });
+}
+
+function deleteLiveJobs(ids: ReadonlySet<string>): void {
+  if (!ids.size) return;
+  jobProgress.update((current) => {
+    const next = new Map(current);
+    for (const id of ids) next.delete(id);
+    return next;
+  });
+  jobLogs.update((current) => {
+    const next = new Map(current);
+    for (const id of ids) next.delete(id);
     return next;
   });
 }

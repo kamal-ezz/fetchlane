@@ -4,6 +4,7 @@ const MAX_THUMBNAIL_BYTES = 1024 * 1024;
 const MAX_CONCURRENT_THUMBNAILS = 4;
 const MAX_QUEUED_THUMBNAILS = 256;
 const MAX_CACHED_THUMBNAILS = 100;
+const MAX_CACHED_THUMBNAIL_BYTES = 20 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/avif",
   "image/gif",
@@ -21,16 +22,21 @@ interface QueuedThumbnail {
 }
 
 export class ThumbnailLoader {
-  private readonly cache = new Map<string, string>();
+  private readonly cache = new Map<
+    string,
+    { dataUrl: string; byteLength: number }
+  >();
   private readonly pending = new Map<string, Promise<string>>();
   private readonly queue: QueuedThumbnail[] = [];
   private active = 0;
+  private cachedBytes = 0;
 
   constructor(
     private readonly fetchThumbnail: ThumbnailFetcher,
     private readonly maxConcurrent = MAX_CONCURRENT_THUMBNAILS,
     private readonly maxQueued = MAX_QUEUED_THUMBNAILS,
     private readonly maxCached = MAX_CACHED_THUMBNAILS,
+    private readonly maxCachedBytes = MAX_CACHED_THUMBNAIL_BYTES,
   ) {}
 
   load(url: string): Promise<string> {
@@ -38,7 +44,7 @@ export class ThumbnailLoader {
     if (cached) {
       this.cache.delete(url);
       this.cache.set(url, cached);
-      return Promise.resolve(cached);
+      return Promise.resolve(cached.dataUrl);
     }
     const existing = this.pending.get(url);
     if (existing) return existing;
@@ -54,10 +60,16 @@ export class ThumbnailLoader {
     void operation.then(
       (dataUrl) => {
         this.pending.delete(url);
-        this.cache.set(url, dataUrl);
-        while (this.cache.size > this.maxCached) {
+        const byteLength = Buffer.byteLength(dataUrl);
+        this.cache.set(url, { dataUrl, byteLength });
+        this.cachedBytes += byteLength;
+        while (
+          this.cache.size > this.maxCached ||
+          this.cachedBytes > this.maxCachedBytes
+        ) {
           const oldest = this.cache.keys().next().value;
           if (oldest === undefined) break;
+          this.cachedBytes -= this.cache.get(oldest)?.byteLength ?? 0;
           this.cache.delete(oldest);
         }
       },

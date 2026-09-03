@@ -22,6 +22,7 @@ import { removeJob } from "@/stores/jobs";
 
 interface QueueItemActionsProps {
   job: Job;
+  logTail: readonly string[];
   logVisible: boolean;
   detailsVisible: boolean;
   onDownloadAgain?: (job: Job) => void;
@@ -45,6 +46,7 @@ function ActionButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
 
 export default function QueueItemActions({
   job,
+  logTail,
   logVisible,
   detailsVisible,
   onDownloadAgain,
@@ -79,7 +81,7 @@ export default function QueueItemActions({
       `URL: ${job.spec.url}`,
       job.error ? `Error: ${job.error}` : null,
       "",
-      ...job.logTail.slice(-50),
+      ...logTail.slice(-50),
     ]
       .filter((line): line is string => line !== null)
       .join("\n");
@@ -186,7 +188,7 @@ export default function QueueItemActions({
               <Folder size={16} strokeWidth={1.8} aria-hidden="true" />
             </ActionButton>
           )}
-          {job.state === "failed" && job.logTail.length > 0 && (
+          {job.state === "failed" && logTail.length > 0 && (
             <ActionButton
               onClick={() => void copyDiagnostics()}
               title="Copy diagnostics"

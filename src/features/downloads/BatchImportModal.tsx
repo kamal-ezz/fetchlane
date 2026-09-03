@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { enqueueJob } from "@/stores/downloads";
+import { enqueueJobs } from "@/stores/downloads";
 import { presets } from "@/stores/presets";
 import { settings } from "@/stores/settings";
 import { useStore } from "@/stores/store";
@@ -35,8 +35,6 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
   );
   const [outputDirOverride, setOutputDirOverride] = useState("");
   const [busy, setBusy] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [queuedCount, setQueuedCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -63,15 +61,9 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
     }
     setBusy(true);
     setError(null);
-    setQueuedCount(0);
-    setActiveIndex(0);
-    let successes = 0;
-    let failure: string | null = null;
-    for (let index = 0; index < analysis.valid.length; index += 1) {
-      const url = analysis.valid[index];
-      setActiveIndex(index + 1);
-      try {
-        const id = await enqueueJob({
+    try {
+      const ids = await enqueueJobs(
+        analysis.valid.map((url) => ({
           url: url.value,
           format: selectedPreset.format,
           outputTemplate: selectedPreset.outputTemplate,
@@ -80,30 +72,20 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
           extraArgs: presetExtraArgs(selectedPreset),
           title: url.summary,
           playlistItems: null,
-        });
-        if (id) {
-          successes += 1;
-          setQueuedCount(successes);
-        }
-      } catch (queueError) {
-        failure = `Couldn’t queue ${url.summary}: ${errorMessage(queueError)}`;
-        break;
-      }
-    }
-    setBusy(false);
-    if (successes > 0) onQueued(successes);
-    if (failure) {
-      setError(
-        `${failure} Queueing stopped after ${successes} of ${analysis.valid.length} URLs.`,
+        })),
       );
-      return;
+      if (ids.length > 0) onQueued(ids.length);
+      onClose();
+    } catch (queueError) {
+      setError(`Couldn’t queue this batch: ${errorMessage(queueError)}`);
+    } finally {
+      setBusy(false);
     }
-    onClose();
   }
   const previewUrls = analysis.valid.slice(0, 50);
   const remainingPreviewCount = analysis.valid.length - previewUrls.length;
   const queueLabel = busy
-    ? `Queueing ${activeIndex} of ${analysis.valid.length}…`
+    ? `Queueing ${analysis.valid.length} URLs…`
     : analysis.valid.length > MAX_BATCH_URLS
       ? `Maximum ${MAX_BATCH_URLS} URLs`
       : analysis.valid.length > 0
@@ -337,13 +319,8 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
             {busy ? (
               <>
                 <Spinner />
-                <span>Adding links sequentially…</span>
+                <span>Validating and adding links…</span>
               </>
-            ) : queuedCount > 0 ? (
-              <span>
-                {queuedCount} URL{queuedCount === 1 ? "" : "s"} added before the
-                error.
-              </span>
             ) : null}
           </div>
           <div className="flex flex-none gap-[0.55rem] max-xs:grid max-xs:grid-cols-[1fr_1.4fr]">

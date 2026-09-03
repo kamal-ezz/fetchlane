@@ -1,11 +1,14 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-import JobRow from "@/features/queue/JobRow";
 import AppHeader from "@/components/AppHeader";
 import DownloadView from "@/features/downloads/DownloadView";
 import QueueView from "@/features/queue/QueueView";
 import HistoryView from "@/features/history/HistoryView";
-import JobTable from "@/features/queue/JobTable";
 
+const JobRow = lazy(() => import("@/features/queue/JobRow"));
+const JobTable = lazy(() => import("@/features/queue/JobTable"));
+const ClearHistoryDialog = lazy(
+  () => import("@/features/history/ClearHistoryDialog"),
+);
 const SettingsModal = lazy(() => import("@/features/settings/SettingsModal"));
 const BatchImportModal = lazy(
   () => import("@/features/downloads/BatchImportModal"),
@@ -18,14 +21,6 @@ const DuplicateDownloadDialog = lazy(
 );
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { api } from "@/lib/api";
 import { clearTerminalHistory, historyJobs, jobs } from "@/stores/jobs";
 import { useStore } from "@/stores/store";
@@ -39,6 +34,7 @@ import {
   WorkspaceSearch,
 } from "@/app/WorkspaceToolbar";
 import { useQueueReorder } from "@/app/use-queue-reorder";
+import { useDuplicateDownloadPrompt } from "@/lib/duplicate-download";
 import {
   activeJobs as selectActiveJobs,
   countJobs,
@@ -87,6 +83,7 @@ function EmptyWorkspace({
 export default function App() {
   const jobMap = useStore(jobs);
   const history = useStore(historyJobs);
+  const duplicatePrompt = useDuplicateDownloadPrompt();
   const { isMaximized, platform, startupError } = useDesktopWindow();
   const [showSettings, setShowSettings] = useState(false);
   const [showBatchImport, setShowBatchImport] = useState(false);
@@ -282,66 +279,53 @@ export default function App() {
                 />
               </div>
             ) : (
-              <JobTable
-                jobs={filtered}
-                paginationKey={`${view}:${queueFilter}:${historyFilter}:${queueQuery}`}
-                renderRow={(job, index, firstOnPage) => (
-                  <JobRow
-                    key={job.id}
-                    job={job}
-                    reorder={reorder}
-                    draggable={
-                      view === "queue" &&
-                      job.state === "queued" &&
-                      job.queuePosition !== null
-                    }
-                    dayLabel={
-                      view === "history" &&
-                      (firstOnPage ||
-                        historyDayKey(filtered[index - 1]) !==
-                          historyDayKey(job))
-                    }
-                    onDownloadAgain={
-                      view === "history" ? setOptionsJob : undefined
-                    }
-                  />
-                )}
-              />
+              <Suspense
+                fallback={
+                  <div className="px-4 py-12 text-center text-muted">
+                    Loading downloads…
+                  </div>
+                }
+              >
+                <JobTable
+                  jobs={filtered}
+                  paginationKey={`${view}:${queueFilter}:${historyFilter}:${queueQuery}`}
+                  renderRow={(job, index, firstOnPage) => (
+                    <JobRow
+                      key={job.id}
+                      job={job}
+                      reorder={reorder}
+                      draggable={
+                        view === "queue" &&
+                        job.state === "queued" &&
+                        job.queuePosition !== null
+                      }
+                      dayLabel={
+                        view === "history" &&
+                        (firstOnPage ||
+                          historyDayKey(filtered[index - 1]) !==
+                            historyDayKey(job))
+                      }
+                      onDownloadAgain={
+                        view === "history" ? setOptionsJob : undefined
+                      }
+                    />
+                  )}
+                />
+              </Suspense>
             )}
           </JobWorkspace>
         )}
       </main>
 
-      <AlertDialog
-        open={confirmClearHistory}
-        onOpenChange={setConfirmClearHistory}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Clear download history?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This removes {counts.done} finished download
-              {counts.done === 1 ? "" : "s"} from history. Downloaded files are
-              not deleted.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <Button
-              variant="outline"
-              size="cta"
-              onClick={() => setConfirmClearHistory(false)}
-            >
-              Keep history
-            </Button>
-            <Button size="cta" onClick={() => void clearHistory()}>
-              Clear history
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
       <Suspense fallback={null}>
-        <DuplicateDownloadDialog />
+        {duplicatePrompt && <DuplicateDownloadDialog />}
+        {confirmClearHistory && (
+          <ClearHistoryDialog
+            count={counts.done}
+            onCancel={() => setConfirmClearHistory(false)}
+            onConfirm={() => void clearHistory()}
+          />
+        )}
         {showSettings && (
           <SettingsModal onClose={() => setShowSettings(false)} />
         )}

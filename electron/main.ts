@@ -2,10 +2,12 @@ import {
   app,
   dialog,
   ipcMain as unsafeIpcMain,
+  Menu,
   type IpcMainInvokeEvent,
 } from "electron";
 
 app.setName("Fetchlane");
+Menu.setApplicationMenu(null);
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
@@ -33,6 +35,7 @@ import { registerIpcHandlers } from "./ipc/register";
 import { MainWindowController } from "./app/main-window";
 import { createTrayController, type TrayController } from "./app/tray";
 import { createJobNotifier, type JobNotifier } from "./app/notifications";
+import { startManagerAfterDependencies } from "./app/startup";
 import { startSafeProxy, type SafeProxy } from "./services/safe-proxy";
 import { bundledRuntimePaths, runtimeInfo } from "./services/runtime-paths";
 
@@ -100,9 +103,10 @@ const ipcMain = {
 
 function emitManagerEvent(channel: string, data: unknown) {
   mainWindow.emit(channel, data);
-  if (channel !== "job://state") return;
-  tray?.scheduleRefresh();
-  notifier?.notifyStateChange(data);
+  if (channel === "job://added" || channel === "job://state") {
+    tray?.scheduleRefresh();
+  }
+  if (channel === "job://state") notifier?.notifyStateChange(data);
 }
 
 function friendlyError(error: unknown): string {
@@ -174,7 +178,10 @@ async function requestQuitWithDownloadCheck(): Promise<void> {
 
 async function startApplication(): Promise<void> {
   if (!(await initializeRuntime())) return;
-  if (!manager) return;
+  const initializedManager = manager;
+  if (!initializedManager) return;
+
+  const dependenciesReady = verifyRequiredDependencies();
 
   notifier = createJobNotifier({
     window: mainWindow,
@@ -193,7 +200,7 @@ async function startApplication(): Promise<void> {
 
   registerIpcHandlers(ipcMain, {
     pipeline: extractionPipeline,
-    manager,
+    manager: initializedManager,
     db,
     getWindow: () => mainWindow.current,
     setDesktopNotifications: (enabled) => notifier?.setEnabled(enabled),
@@ -205,6 +212,15 @@ async function startApplication(): Promise<void> {
   tray.create();
 
   app.on("activate", () => mainWindow.show());
+
+  await startManagerAfterDependencies({
+    dependenciesReady,
+    startManager: () => initializedManager.start(),
+    quit: () => {
+      quitAllowed = true;
+      app.quit();
+    },
+  });
 }
 
 function desktopNotificationsFromSettings(): boolean {
@@ -222,10 +238,6 @@ async function initializeRuntime(): Promise<boolean> {
     runtimes.ffmpegDirectory,
     runtimes.deno,
   );
-  if (!(await verifyRequiredDependencies())) {
-    app.quit();
-    return false;
-  }
   extractionPipeline = new ExtractionPipeline(ytdlp);
   try {
     db = new JobsDb(appDataDir);
@@ -258,7 +270,6 @@ async function initializeRuntime(): Promise<boolean> {
       Date.now() - persisted.historyRetentionDays * DAY_MS,
     );
   }
-  manager.start();
   return true;
 }
 

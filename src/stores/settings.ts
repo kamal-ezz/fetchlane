@@ -69,8 +69,11 @@ export async function setDefaultOutputDir(dir: string): Promise<void> {
 }
 
 export async function initSettings(): Promise<void> {
-  const downloadsDir = await api.getDownloadsDir();
-  const stored = await loadSettings();
+  const [downloadsDir, stored] = await Promise.all([
+    api.getDownloadsDir(),
+    loadSettings(),
+    initPresets(),
+  ]);
   const outputDir = stored?.outputDir || downloadsDir;
   settings.set({
     outputDir,
@@ -94,8 +97,6 @@ export async function initSettings(): Promise<void> {
         }
       : { action: "none", categories: [] },
   });
-
-  await initPresets();
 }
 
 async function loadSettings(): Promise<Settings | null> {

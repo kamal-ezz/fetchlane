@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import QueueItem from "@/features/queue/QueueItem";
 import type { Job } from "@/lib/types";
+import { jobLogs, jobProgress } from "@/stores/jobs";
 
 const completedJob: Job = {
   id: "00000000-0000-0000-0000-000000000001",
@@ -32,6 +33,11 @@ const completedJob: Job = {
   createdAt: Date.now() - 1000,
   finishedAt: Date.now(),
 };
+
+afterEach(() => {
+  jobProgress.set(new Map());
+  jobLogs.set(new Map());
+});
 
 describe("QueueItem", () => {
   it("provides named actions and expandable job details", async () => {
@@ -77,5 +83,35 @@ describe("QueueItem", () => {
     });
     expect(progress.getAttribute("aria-valuenow")).toBe("3");
     expect(progress.children).toHaveLength(8);
+  });
+
+  it("updates one job from the dedicated progress store", () => {
+    const running = {
+      ...completedJob,
+      state: "running",
+      finishedAt: null,
+      progress: { ...completedJob.progress, percent: 10 },
+    } satisfies Job;
+    jobProgress.set(
+      new Map([
+        [running.id, { ...running.progress, percent: 25, downloadedBytes: 25 }],
+      ]),
+    );
+    render(<QueueItem job={running} />);
+
+    expect(screen.getByText("25.0%")).toBeTruthy();
+
+    act(() => {
+      jobProgress.set(
+        new Map([
+          [
+            running.id,
+            { ...running.progress, percent: 50, downloadedBytes: 50 },
+          ],
+        ]),
+      );
+    });
+
+    expect(screen.getByText("50.0%")).toBeTruthy();
   });
 });

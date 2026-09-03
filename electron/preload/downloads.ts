@@ -4,6 +4,7 @@ export const downloadsBridge = {
   probeUrl: (url: string) => invoke("probe-url", url),
   loadThumbnail: (url: string) => invoke("load-thumbnail", url),
   enqueue: (spec: unknown) => invoke("enqueue", spec),
+  enqueueMany: (specs: unknown[]) => invoke("enqueue-many", specs),
   pause: (id: string) => invoke("pause", id),
   pauseAll: () => invoke("pause-all"),
   retry: (id: string) => invoke("retry", id),

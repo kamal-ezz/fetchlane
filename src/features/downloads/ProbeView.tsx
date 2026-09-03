@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { ExtractionResult, JobSpec, ProbeFormat } from "@/lib/types";
 import { hostLabel } from "@/lib/format";
 import { errorMessage } from "@/lib/errors";
-import { enqueueJob } from "@/stores/downloads";
+import { enqueueJob, enqueueJobs } from "@/stores/downloads";
 import { setDefaultOutputDir, settings } from "@/stores/settings";
 import { useStore } from "@/stores/store";
 import { api } from "@/lib/api";
@@ -172,9 +172,7 @@ function ProbeSession({ probe, onClear }: Props) {
     }
   }
   function queueSpecs(specs: JobSpec[]) {
-    return runQueueAction(async () => {
-      for (const spec of specs) await enqueueJob(spec);
-    });
+    return runQueueAction(() => enqueueJobs(specs).then(() => undefined));
   }
   async function enqueueDefaultFormat() {
     if (!probeData) return;
