@@ -33,7 +33,6 @@ import { ExtractionPipeline } from "./extract/pipeline";
 import { isHistoryRetentionDays } from "./core/preferences.types";
 import { registerIpcHandlers } from "./ipc/register";
 import { MainWindowController } from "./app/main-window";
-import { createTrayController, type TrayController } from "./app/tray";
 import { createJobNotifier, type JobNotifier } from "./app/notifications";
 import { startManagerAfterDependencies } from "./app/startup";
 import { startSafeProxy, type SafeProxy } from "./services/safe-proxy";
@@ -43,11 +42,6 @@ const isDev = process.env.NODE_ENV === "development";
 const DEV_ORIGIN = "http://localhost:1420";
 const ASSETS_DIR = path.join(__dirname, "..", "src", "assets");
 const APP_ICON_PATH = path.join(ASSETS_DIR, "icon.png");
-const TRAY_DOWNLOADING_ICON_PATH = path.join(
-  ASSETS_DIR,
-  "icons",
-  "download.png",
-);
 const MAX_CONCURRENT_LIMIT = 16;
 const DEFAULT_MAX_CONCURRENT = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -67,11 +61,10 @@ let manager: Manager | null = null;
 let ytdlp: YtdlpBin;
 let extractionPipeline: ExtractionPipeline;
 let db: JobsDb | null = null;
-let tray: TrayController | null = null;
 let notifier: JobNotifier | null = null;
 let safeProxy: SafeProxy | null = null;
 let quitAllowed = false;
-let quitCheckInProgress = false;
+let quitInProgress = false;
 
 const mainWindow = new MainWindowController({
   isDev,
@@ -81,7 +74,8 @@ const mainWindow = new MainWindowController({
   get db() {
     return db;
   },
-  shouldHideOnClose: () => !isDev && !quitAllowed,
+  canClose: () => quitAllowed,
+  onCloseRequested: () => void requestQuit(),
 });
 
 const ipcMain = {
@@ -103,9 +97,6 @@ const ipcMain = {
 
 function emitManagerEvent(channel: string, data: unknown) {
   mainWindow.emit(channel, data);
-  if (channel === "job://added" || channel === "job://state") {
-    tray?.scheduleRefresh();
-  }
   if (channel === "job://state") notifier?.notifyStateChange(data);
 }
 
@@ -146,33 +137,15 @@ async function verifyRequiredDependencies(): Promise<boolean> {
   return false;
 }
 
-async function requestQuitWithDownloadCheck(): Promise<void> {
-  if (quitCheckInProgress) return;
-  quitCheckInProgress = true;
+async function requestQuit(): Promise<void> {
+  if (quitInProgress) return;
+  quitInProgress = true;
   try {
-    const count = manager?.unfinishedCount() ?? 0;
-    if (count > 0) {
-      const options = {
-        type: "warning" as const,
-        buttons: ["Keep app open", "Cancel downloads and quit"],
-        defaultId: 0,
-        cancelId: 0,
-        message: "Cancel active downloads and quit?",
-        detail:
-          `${count} download${count === 1 ? " is" : "s are"} still active or queued. ` +
-          "You can keep Fetchlane running in the background, or quit and cancel them.",
-      };
-      const window = mainWindow.current;
-      const result = window
-        ? await dialog.showMessageBox(window, options)
-        : await dialog.showMessageBox(options);
-      if (result.response !== 1) return;
-      await manager?.cancelUnfinishedAndWait();
-    }
+    await manager?.cancelUnfinishedAndWait();
     quitAllowed = true;
     app.quit();
   } finally {
-    quitCheckInProgress = false;
+    quitInProgress = false;
   }
 }
 
@@ -190,14 +163,6 @@ async function startApplication(): Promise<void> {
   });
   notifier.setEnabled(desktopNotificationsFromSettings());
 
-  tray = createTrayController({
-    window: mainWindow,
-    manager: () => manager,
-    idleIconPath: APP_ICON_PATH,
-    downloadingIconPath: TRAY_DOWNLOADING_ICON_PATH,
-    onQuit: () => void requestQuitWithDownloadCheck(),
-  });
-
   registerIpcHandlers(ipcMain, {
     pipeline: extractionPipeline,
     manager: initializedManager,
@@ -209,7 +174,6 @@ async function startApplication(): Promise<void> {
 
   if (!isDev) registerAppProtocol(path.resolve(__dirname, "..", "build"));
   mainWindow.create();
-  tray.create();
 
   app.on("activate", () => mainWindow.show());
 
@@ -289,12 +253,10 @@ app.on("before-quit", (event) => {
     return;
   }
   event.preventDefault();
-  void requestQuitWithDownloadCheck();
+  void requestQuit();
 });
 
 app.on("will-quit", () => {
-  tray?.destroy();
-  tray = null;
   db?.close();
   db = null;
   void safeProxy?.close();

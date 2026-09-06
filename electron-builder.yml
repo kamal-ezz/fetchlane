@@ -7,7 +7,6 @@ files:
   - build/**/*
   - electron-dist/**/*
   - src/assets/icon.png
-  - src/assets/icons/download.png
   - package.json
 extraResources:
   - from: runtime-bundle/linux-x64

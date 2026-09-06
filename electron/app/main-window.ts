@@ -19,7 +19,18 @@ export interface MainWindowOptions {
   iconPath: string;
   preloadPath: string;
   db: JobsDb | null;
-  shouldHideOnClose: () => boolean;
+  canClose: () => boolean;
+  onCloseRequested: () => void;
+}
+
+export function handleWindowClose(
+  canClose: boolean,
+  preventDefault: () => void,
+  onCloseRequested: () => void,
+): void {
+  if (canClose) return;
+  preventDefault();
+  onCloseRequested();
 }
 
 function denySessionPermissions(targetSession: Electron.Session): void {
@@ -173,10 +184,11 @@ export class MainWindowController {
     window.on("close", (event) => {
       if (this.persistTimer) clearTimeout(this.persistTimer);
       flush();
-      if (this.options.shouldHideOnClose()) {
-        event.preventDefault();
-        window.hide();
-      }
+      handleWindowClose(
+        this.options.canClose(),
+        () => event.preventDefault(),
+        this.options.onCloseRequested,
+      );
     });
   }
 

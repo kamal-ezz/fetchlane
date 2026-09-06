@@ -18,7 +18,7 @@ TypeScript.
 - Bundles pinned yt-dlp with `curl_cffi`, LGPL FFmpeg/ffprobe, and Deno in Linux x64 releases.
 - Detect FFmpeg availability and provide platform-specific setup guidance.
 - Turn common download failures into actionable messages with copyable diagnostics.
-- Integrate with native notifications and tray controls.
+- Integrate with native notifications.
 - Impersonate Chrome requests through yt-dlp's `curl_cffi` integration.
 - Pass proxy settings, retry settings, rate limits, and concurrent fragment
   options through to `yt-dlp`.

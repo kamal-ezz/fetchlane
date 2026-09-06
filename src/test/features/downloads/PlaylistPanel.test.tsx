@@ -1,5 +1,4 @@
-import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import PlaylistPanel from "@/features/downloads/PlaylistPanel";
 import type { ProbeResult } from "@/lib/types";
@@ -24,8 +23,7 @@ function playlistWithEntries(count: number): ProbeResult {
 }
 
 describe("PlaylistPanel", () => {
-  it("renders large playlists in bounded pages and resets their scroll position", async () => {
-    const user = userEvent.setup();
+  it("renders large playlists in bounded pages and resets their scroll position", () => {
     render(
       <PlaylistPanel
         playlist={playlistWithEntries(100)}
@@ -42,7 +40,7 @@ describe("PlaylistPanel", () => {
     const list = screen.getByRole("group", { name: "Playlist items" });
     list.scrollTop = 400;
 
-    await user.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
     expect(screen.getByText("Video 51")).toBeTruthy();
     expect(screen.queryByText("Video 1")).toBeNull();
