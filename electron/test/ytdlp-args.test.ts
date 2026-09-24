@@ -71,20 +71,4 @@ describe("request impersonation", () => {
     expect(args).toContain("--impersonate");
     expect(args).toContain("chrome");
   });
-
-  it("passes managed FFmpeg and JavaScript runtimes to yt-dlp", () => {
-    const args = buildDownloadArgs(
-      spec("https://example.com/video", "mark"),
-      network,
-      [
-        "--ffmpeg-location",
-        "/runtime/ffmpeg",
-        "--js-runtimes",
-        "deno:/runtime/deno",
-      ],
-    );
-
-    expect(args).toContain("/runtime/ffmpeg");
-    expect(args).toContain("deno:/runtime/deno");
-  });
 });

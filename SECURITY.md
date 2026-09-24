@@ -22,8 +22,6 @@ as untrusted input. The app:
   and private network addresses;
 - launches `yt-dlp` without a shell and rejects advanced options that can load
   code, configuration, plugins, or execute commands;
-- verifies pinned SHA-256 hashes before bundling yt-dlp with `curl_cffi`, LGPL
-  FFmpeg/ffprobe, and Deno in Linux x64 releases;
 - does not attempt to bypass DRM.
 
 Fetchlane does not store browser sessions or login cookies. yt-dlp sends probes

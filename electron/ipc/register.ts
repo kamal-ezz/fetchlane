@@ -26,7 +26,7 @@ import type { JobsDb } from "../services/db";
 import type { Manager } from "../services/manager";
 import { checkOutputStorage } from "../services/storage";
 import { loadThumbnailDataUrl } from "../services/thumbnail";
-import type { RuntimeInfo } from "../services/runtime-paths";
+import type { RuntimeInfo } from "../services/runtime-info";
 
 const MAX_ENQUEUE_BATCH = 500;
 const ENQUEUE_VALIDATION_CONCURRENCY = 8;

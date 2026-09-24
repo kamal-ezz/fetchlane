@@ -20,8 +20,8 @@ export default function DependenciesSection() {
   return (
     <section className="grid gap-4">
       <p className="m-0 text-muted">
-        Release versions are pinned in the runtime manifest and updated with
-        Fetchlane.
+        Fetchlane uses the yt-dlp, FFmpeg, and Deno installed on your system
+        PATH.
       </p>
       <div className="divide-y divide-border rounded-lg border border-border">
         {info.dependencies.map((dependency) => (
@@ -30,12 +30,8 @@ export default function DependenciesSection() {
             className="flex items-center justify-between gap-4 px-4 py-3"
           >
             <span className="font-semibold">{dependency.name}</span>
-            <span className="text-compact text-muted">
-              {dependency.version ??
-                (dependency.source === "system"
-                  ? "Available on PATH"
-                  : "Not installed")}{" "}
-              · {dependency.source}
+            <span className="truncate text-compact text-muted">
+              {dependency.path ?? "Not found on PATH"}
             </span>
           </div>
         ))}

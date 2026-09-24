@@ -8,9 +8,6 @@ files:
   - electron-dist/**/*
   - src/assets/icon.png
   - package.json
-extraResources:
-  - from: runtime-bundle/linux-x64
-    to: runtimes
 linux:
   target: AppImage
   category: Network

@@ -8,5 +8,3 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 /electron-dist
 /dist-release
-/.runtime-cache
-/runtime-bundle

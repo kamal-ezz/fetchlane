@@ -32,9 +32,7 @@ export async function checkFfmpegDependency(
 
   let executablePath: string | null = null;
   try {
-    executablePath =
-      options.executablePath ??
-      (await resolvePath("ffmpeg", { platform, env }));
+    executablePath = await resolvePath("ffmpeg", { platform, env });
   } catch (_) {}
 
   const result = await runFfmpegVersion({

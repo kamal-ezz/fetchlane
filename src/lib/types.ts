@@ -56,4 +56,4 @@ export {
 export type Settings =
   import("../../electron/core/preferences.types").Preferences;
 
-export type { RuntimeInfo } from "../../electron/services/runtime-paths";
+export type { RuntimeInfo } from "../../electron/services/runtime-info";

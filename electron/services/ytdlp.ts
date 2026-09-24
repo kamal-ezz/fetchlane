@@ -55,19 +55,14 @@ export class YtdlpBin {
   constructor(
     private readonly spawn?: ProcessSpawner,
     private readonly safeProxyUrlFor?: (upstreamProxy: string) => string,
-    private readonly executablePath?: string | null,
-    private readonly ffmpegDirectory?: string | null,
-    private readonly denoPath?: string | null,
   ) {}
 
   ensure(): Promise<YtdlpInfo> {
     if (!this.resolved) {
-      this.resolved = resolveBinary(this.spawn, this.executablePath).catch(
-        (error: unknown) => {
-          this.resolved = null;
-          throw error;
-        },
-      );
+      this.resolved = resolveBinary(this.spawn).catch((error: unknown) => {
+        this.resolved = null;
+        throw error;
+      });
     }
     return this.resolved;
   }
@@ -83,7 +78,6 @@ export class YtdlpBin {
         "--no-warnings",
         "--no-playlist-reverse",
         ...IMPERSONATION_ARGS,
-        ...this.runtimeArgs(),
         ...this.proxyArgs(),
         url,
       ],
@@ -98,15 +92,6 @@ export class YtdlpBin {
 
   proxyUrl(override: string): string {
     return this.safeProxyUrlFor?.(override.trim()) ?? override.trim();
-  }
-
-  runtimeArgs(): string[] {
-    return [
-      ...(this.ffmpegDirectory
-        ? ["--ffmpeg-location", this.ffmpegDirectory]
-        : []),
-      ...(this.denoPath ? ["--js-runtimes", `deno:${this.denoPath}`] : []),
-    ];
   }
 
   private proxyArgs(): string[] {
@@ -194,11 +179,8 @@ export function parseProbe(
   };
 }
 
-async function resolveBinary(
-  spawn?: ProcessSpawner,
-  executablePath?: string | null,
-): Promise<YtdlpInfo> {
-  const binPath = executablePath ?? findExecutableOnPath("yt-dlp");
+async function resolveBinary(spawn?: ProcessSpawner): Promise<YtdlpInfo> {
+  const binPath = findExecutableOnPath("yt-dlp");
   if (!binPath) {
     throw new Error(
       "yt-dlp was not found on PATH. Install yt-dlp, add it to PATH, then restart Fetchlane.",

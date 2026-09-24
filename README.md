@@ -15,7 +15,6 @@ TypeScript.
 - Snapshot network behavior per job so later Settings changes do not alter queued work.
 - Persist settings, window state, and terminal job history in SQLite.
 - Recover interrupted and queued downloads after an app restart.
-- Bundles pinned yt-dlp with `curl_cffi`, LGPL FFmpeg/ffprobe, and Deno in Linux x64 releases.
 - Detect FFmpeg availability and provide platform-specific setup guidance.
 - Turn common download failures into actionable messages with copyable diagnostics.
 - Integrate with native notifications.
@@ -31,7 +30,7 @@ TypeScript.
 ## Requirements
 
 - Bun for development.
-- `yt-dlp[default,curl-cffi]` and `ffmpeg` on your PATH for development. Packaged Linux x64 releases use managed runtimes.
+- `yt-dlp[default,curl-cffi]`, `ffmpeg`, and `deno` on your PATH.
 
 ## Develop
 
@@ -66,6 +65,3 @@ instructions.
 The app stores settings and terminal job history under Electron's `userData`
 directory for the current platform. Fetchlane does not store browser sessions
 or login cookies.
-
-Release runtime versions and verified artifact hashes are pinned in
-`runtime-manifest.json`.
