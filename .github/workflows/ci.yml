@@ -44,8 +44,8 @@ jobs:
       - run: bun run check:smoke
       - run: bun run test:smoke
 
-  # Drives the built Electron app against real sites: a short YouTube video
-  # (format choice + merge) and a TLS fingerprint echo (browser impersonation).
+  # Drives the built Electron app against a real site: a short YouTube video
+  # (format choice + merge).
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
