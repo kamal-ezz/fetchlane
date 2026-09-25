@@ -18,6 +18,7 @@ function format(
     tbr: null,
     abr: null,
     note: null,
+    protocol: "https",
     ...patch,
   };
 }
@@ -37,7 +38,6 @@ function renderChooser(
     filter: "all" as const,
     sort: "default" as const,
     ascending: false,
-    nativeExtraction: true,
     busy: false,
     onFilterChange: vi.fn(),
     onSortChange: vi.fn(),

@@ -24,25 +24,21 @@ function normalizeOutputDir(value: string): string {
   return trimmed.replace(/[\\/]+$/, "") || trimmed;
 }
 
-function sameArguments(left: string[], right: string[]): boolean {
-  return (
-    left.length === right.length && left.every((value, i) => value === right[i])
-  );
-}
-
 export function isDuplicateDownload(
   existing: JobSpec,
   incoming: JobSpec,
 ): boolean {
-  return (
-    normalizeUrl(existing.url) === normalizeUrl(incoming.url) &&
-    normalizeOutputDir(existing.outputDir) ===
-      normalizeOutputDir(incoming.outputDir) &&
-    (existing.format?.trim() || null) === (incoming.format?.trim() || null) &&
-    (existing.playlistItems?.trim() || null) ===
-      (incoming.playlistItems?.trim() || null) &&
-    sameArguments(existing.extraArgs, incoming.extraArgs)
-  );
+  return duplicateDownloadKey(existing) === duplicateDownloadKey(incoming);
+}
+
+export function duplicateDownloadKey(spec: JobSpec): string {
+  return JSON.stringify([
+    normalizeUrl(spec.url),
+    normalizeOutputDir(spec.outputDir),
+    spec.format?.trim() || null,
+    spec.playlistItems?.trim() || null,
+    spec.extraArgs,
+  ]);
 }
 
 export function duplicateCount(jobs: Iterable<Job>, incoming: JobSpec): number {

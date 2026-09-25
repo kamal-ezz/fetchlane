@@ -11,7 +11,6 @@ import { validateJobSpec } from "../core/validation/job-spec";
 import { validateNetworkOptions } from "../core/validation/network";
 import { validatePresets } from "../core/validation/presets";
 import {
-  asBrowser,
   asId,
   asPath,
   asPositiveInt,
@@ -26,7 +25,11 @@ import type { ExtractionPipeline } from "../extract/pipeline";
 import type { JobsDb } from "../services/db";
 import type { Manager } from "../services/manager";
 import { checkOutputStorage } from "../services/storage";
-import type { YtdlpBin } from "../services/ytdlp";
+import { loadThumbnailDataUrl } from "../services/thumbnail";
+import type { RuntimeInfo } from "../services/runtime-info";
+
+const MAX_ENQUEUE_BATCH = 500;
+const ENQUEUE_VALIDATION_CONCURRENCY = 8;
 
 interface TrustedIpcMain {
   handle(
@@ -38,22 +41,29 @@ interface TrustedIpcMain {
 interface Dependencies {
   pipeline: ExtractionPipeline;
   manager: Manager;
-  ytdlp: YtdlpBin;
   db: JobsDb | null;
   getWindow: () => BrowserWindow | null;
   setDesktopNotifications: (enabled: boolean) => void;
+  runtimeInfo: () => RuntimeInfo;
 }
 
 export function registerIpcHandlers(
   ipcMain: TrustedIpcMain,
   dependencies: Dependencies,
 ): void {
-  const { pipeline, manager, ytdlp, db } = dependencies;
+  const { pipeline, manager, db } = dependencies;
   ipcMain.handle("probe-url", (_, url) => pipeline.probe(asUrl(url)));
-  ipcMain.handle("enqueue", async (_, spec) => {
-    const validated = validateJobSpec(spec);
-    const url = await assertSafeProbeUrl(validated.url);
-    return manager.enqueue({ ...validated, url });
+  ipcMain.handle("load-thumbnail", (_, url) =>
+    loadThumbnailDataUrl(asUrl(url)),
+  );
+  ipcMain.handle("enqueue", async (_, spec) =>
+    manager.enqueue(await validatedJobSpec(spec)),
+  );
+  ipcMain.handle("enqueue-many", async (_, values) => {
+    if (!Array.isArray(values) || values.length > MAX_ENQUEUE_BATCH) {
+      throw new Error(`A batch can contain up to ${MAX_ENQUEUE_BATCH} jobs`);
+    }
+    return manager.enqueueMany(await validatedJobSpecs(values));
   });
   ipcMain.handle("pause", (_, id) => manager.pause(asId(id)));
   ipcMain.handle("pause-all", () => manager.pauseAll());
@@ -70,6 +80,7 @@ export function registerIpcHandlers(
       ? manager.pruneTerminalHistory(Date.now() - days * 24 * 60 * 60 * 1000)
       : 0;
   });
+  ipcMain.handle("retry", (_, id) => manager.retry(asId(id)));
   ipcMain.handle("resume", (_, id) => manager.resume(asId(id)));
   ipcMain.handle("cancel", (_, id) => manager.cancel(asId(id)));
   ipcMain.handle("remove", (_, id) => manager.remove(asId(id)));
@@ -92,11 +103,6 @@ export function registerIpcHandlers(
     }
     dependencies.setDesktopNotifications(enabled);
   });
-  ipcMain.handle("ytdlp-set-cookies-browser", (_, browser) => {
-    const safeBrowser = asBrowser(browser);
-    ytdlp.setCookiesFromBrowser(safeBrowser);
-    manager.setCookiesFromBrowser(safeBrowser);
-  });
   ipcMain.handle("set-max-concurrent", (_, value) => {
     manager.setMaxConcurrent(asPositiveInt(value, "maxConcurrent", 16));
   });
@@ -113,14 +119,24 @@ export function registerIpcHandlers(
     const error = await shell.openPath(asPath(value, "path"));
     return error || null;
   });
+  ipcMain.handle("open-job-log", async (_, id) => {
+    const logPath = manager.logPath(asId(id));
+    if (!logPath) return "No log has been recorded for this download yet.";
+    return (await shell.openPath(logPath)) || null;
+  });
   ipcMain.handle("show-in-folder", (_, value) => {
     shell.showItemInFolder(asPath(value, "path"));
   });
-  ipcMain.handle("settings-load", () => db?.kvGet("settings") ?? null);
+  ipcMain.handle("settings-load", () =>
+    restorePreference(db?.kvGet("settings"), validateSettings),
+  );
+  ipcMain.handle("runtime-info", () => dependencies.runtimeInfo());
   ipcMain.handle("settings-save", (_, value) => {
     db?.kvSet("settings", validateSettings(value));
   });
-  ipcMain.handle("presets-load", () => db?.kvGet("presets") ?? null);
+  ipcMain.handle("presets-load", () =>
+    restorePreference(db?.kvGet("presets"), validatePresets),
+  );
   ipcMain.handle("presets-save", (_, value) => {
     db?.kvSet("presets", validatePresets(value));
   });
@@ -146,6 +162,45 @@ export function registerIpcHandlers(
   ipcMain.handle("window-platform", () => process.platform);
 }
 
+async function validatedJobSpec(value: unknown) {
+  const spec = validateJobSpec(value);
+  const url = await assertSafeProbeUrl(spec.url);
+  return { ...spec, url };
+}
+
+async function validatedJobSpecs(values: unknown[]) {
+  const resolved = new Array<Awaited<ReturnType<typeof validatedJobSpec>>>(
+    values.length,
+  );
+  let nextIndex = 0;
+  const worker = async () => {
+    for (;;) {
+      const index = nextIndex++;
+      if (index >= values.length) return;
+      resolved[index] = await validatedJobSpec(values[index]);
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(ENQUEUE_VALIDATION_CONCURRENCY, values.length) },
+      worker,
+    ),
+  );
+  return resolved;
+}
+
+export function restorePreference<T>(
+  value: unknown,
+  validate: (value: unknown) => T,
+): T | null {
+  if (value === null || value === undefined) return null;
+  try {
+    return validate(value);
+  } catch {
+    return null;
+  }
+}
+
 function optionalRequiredBytes(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
@@ -161,7 +216,7 @@ function retentionDays(value: unknown): number {
   );
 }
 
-function sanitizeOpenDialogOptions(value: unknown) {
+export function sanitizeOpenDialogOptions(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Dialog options must be an object");
   }
@@ -177,13 +232,18 @@ function sanitizeOpenDialogOptions(value: unknown) {
       throw new Error(`Dialog option is not supported: ${key}`);
   }
   const properties = options.properties;
+  const supportedProperties = new Set(["openDirectory", "createDirectory"]);
   if (
     properties !== undefined &&
     (!Array.isArray(properties) ||
-      properties.some((property) => property !== "openDirectory"))
+      properties.some((property) => !supportedProperties.has(property)))
   ) {
     throw new Error("Only directory selection is supported");
   }
+  const dialogProperties: Electron.OpenDialogOptions["properties"] =
+    properties?.includes("createDirectory")
+      ? ["openDirectory", "createDirectory"]
+      : ["openDirectory"];
   return {
     title:
       typeof options.title === "string"
@@ -197,6 +257,6 @@ function sanitizeOpenDialogOptions(value: unknown) {
       typeof options.buttonLabel === "string"
         ? options.buttonLabel.slice(0, 64)
         : undefined,
-    properties: ["openDirectory" as const],
+    properties: dialogProperties,
   };
 }

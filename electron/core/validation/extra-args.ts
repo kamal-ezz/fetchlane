@@ -15,6 +15,20 @@ const DISALLOWED_OPTIONS = new Set([
   "--external-downloader",
   "--downloader-args",
   "--external-downloader-args",
+  "--netrc",
+  "-n",
+  "--netrc-location",
+  "--netrc-cmd",
+  "--cookies",
+  "--cookies-from-browser",
+  "--load-info-json",
+  "--cache-dir",
+  "--rm-cache-dir",
+  "--postprocessor-args",
+  "--proxy",
+  "--geo-verification-proxy",
+  "--enable-file-urls",
+  "--print-to-file",
   "--download-archive",
   "--output",
   "-o",
@@ -23,7 +37,7 @@ const DISALLOWED_OPTIONS = new Set([
   "--batch-file",
   "-a",
 ]);
-const DISALLOWED_ATTACHED_SHORT_OPTIONS = ["-a", "-o", "-P"];
+const DISALLOWED_ATTACHED_SHORT_OPTIONS = ["-a", "-n", "-o", "-P"];
 
 export function validateExtraArgs(value: unknown): string[] {
   if (!Array.isArray(value)) throw new Error("extraArgs must be an array");

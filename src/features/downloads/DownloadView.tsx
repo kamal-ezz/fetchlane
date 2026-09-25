@@ -1,8 +1,10 @@
+import { lazy, Suspense } from "react";
 import { Button } from "@/components/ui/button";
-import ProbeView from "@/features/downloads/ProbeView";
 import UrlBar from "@/features/downloads/UrlBar";
 import { downloadDraft, setDraftProbe } from "@/stores/download-draft";
 import { useStore } from "@/stores/store";
+
+const ProbeView = lazy(() => import("@/features/downloads/ProbeView"));
 
 interface DownloadViewProps {
   activeDownloadCount: number;
@@ -21,11 +23,19 @@ export default function DownloadView({
     <>
       <UrlBar onProbe={setDraftProbe} onBatchImport={onOpenBatchImport} />
       {probe && (
-        <ProbeView
-          key={probe.requestedUrl}
-          probe={probe}
-          onClear={() => setDraftProbe(null)}
-        />
+        <Suspense
+          fallback={
+            <div className="px-4 py-12 text-center text-muted">
+              Loading media options…
+            </div>
+          }
+        >
+          <ProbeView
+            key={probe.requestedUrl}
+            probe={probe}
+            onClear={() => setDraftProbe(null)}
+          />
+        </Suspense>
       )}
       {activeDownloadCount > 0 && (
         <Button

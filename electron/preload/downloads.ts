@@ -2,12 +2,16 @@ import { invoke } from "./ipc";
 
 export const downloadsBridge = {
   probeUrl: (url: string) => invoke("probe-url", url),
+  loadThumbnail: (url: string) => invoke("load-thumbnail", url),
   enqueue: (spec: unknown) => invoke("enqueue", spec),
+  enqueueMany: (specs: unknown[]) => invoke("enqueue-many", specs),
   pause: (id: string) => invoke("pause", id),
   pauseAll: () => invoke("pause-all"),
+  retry: (id: string) => invoke("retry", id),
   resume: (id: string) => invoke("resume", id),
   cancel: (id: string) => invoke("cancel", id),
   remove: (id: string) => invoke("remove", id),
+  openJobLog: (id: string) => invoke("open-job-log", id),
   listJobs: () => invoke("list-jobs"),
   reorderQueue: (ids: string[]) => invoke("reorder-queue", ids),
   clearTerminalHistory: () => invoke("clear-terminal-history"),
@@ -17,6 +21,4 @@ export const downloadsBridge = {
   setMaxConcurrent: (value: number) => invoke("set-max-concurrent", value),
   setNetworkOptions: (options: unknown) =>
     invoke("set-network-options", options),
-  ytdlpSetCookiesBrowser: (browser: string | null) =>
-    invoke("ytdlp-set-cookies-browser", browser),
 };

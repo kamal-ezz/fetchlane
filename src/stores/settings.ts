@@ -12,7 +12,6 @@ export const settings = createStore<Settings>({
   outputDir: "",
   recentOutputDirs: [],
   maxConcurrent: 2,
-  cookiesFromBrowser: null,
   rateLimit: "",
   retries: 10,
   concurrentFragments: 1,
@@ -70,8 +69,11 @@ export async function setDefaultOutputDir(dir: string): Promise<void> {
 }
 
 export async function initSettings(): Promise<void> {
-  const downloadsDir = await api.getDownloadsDir();
-  const stored = await loadSettings();
+  const [downloadsDir, stored] = await Promise.all([
+    api.getDownloadsDir(),
+    loadSettings(),
+    initPresets(),
+  ]);
   const outputDir = stored?.outputDir || downloadsDir;
   settings.set({
     outputDir,
@@ -80,7 +82,6 @@ export async function initSettings(): Promise<void> {
       outputDir,
     ),
     maxConcurrent: stored?.maxConcurrent ?? 2,
-    cookiesFromBrowser: stored?.cookiesFromBrowser ?? null,
     rateLimit: stored?.rateLimit ?? "",
     retries: stored?.retries ?? 10,
     concurrentFragments: stored?.concurrentFragments ?? 1,
@@ -96,10 +97,6 @@ export async function initSettings(): Promise<void> {
         }
       : { action: "none", categories: [] },
   });
-
-  await initPresets();
-  const browser = settings.getSnapshot().cookiesFromBrowser;
-  if (browser !== null) await api.ytdlpSetCookiesBrowser(browser);
 }
 
 async function loadSettings(): Promise<Settings | null> {
@@ -110,7 +107,9 @@ async function loadSettings(): Promise<Settings | null> {
   try {
     stored = JSON.parse(legacy) as Settings;
     await api.settingsSave(stored);
-  } catch {}
+  } catch {
+    stored = null;
+  }
   localStorage.removeItem(LEGACY_STORAGE_KEY);
   return stored;
 }
@@ -141,7 +140,6 @@ function normalizedSettings(incoming: Settings): Settings {
 }
 
 async function applySettings(next: Settings): Promise<void> {
-  await api.ytdlpSetCookiesBrowser(next.cookiesFromBrowser);
   await api.setMaxConcurrent(next.maxConcurrent);
   await api.setDesktopNotifications(next.desktopNotifications);
   await applyHistoryRetention(next.historyRetentionDays);

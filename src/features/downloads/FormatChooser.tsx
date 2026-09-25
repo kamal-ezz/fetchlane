@@ -26,7 +26,6 @@ interface Props {
   filter: FormatFilter;
   sort: FormatSort;
   ascending: boolean;
-  nativeExtraction: boolean;
   busy: boolean;
   onFilterChange: (filter: FormatFilter) => void;
   onSortChange: (sort: Exclude<FormatSort, "default">) => void;
@@ -48,7 +47,6 @@ export default function FormatChooser({
   filter,
   sort,
   ascending,
-  nativeExtraction,
   busy,
   onFilterChange,
   onSortChange,
@@ -117,7 +115,7 @@ export default function FormatChooser({
       <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
         <span className="truncate text-compact text-muted">
           {chosen
-            ? selectedFormatSummary(chosen, nativeExtraction)
+            ? selectedFormatSummary(chosen)
             : "Select a format to download"}
         </span>
         <Button
@@ -238,14 +236,15 @@ function FormatOption({
         )}
       </span>
       <span className="text-right text-compact tabular-nums whitespace-nowrap text-muted max-sm:[grid-area:size]">
+        {format.filesize === null && format.filesizeApprox !== null ? "~" : ""}
         {formatBytes(bestSize(format))}
       </span>
     </Label>
   );
 }
 
-function selectedFormatSummary(format: ProbeFormat, nativeExtraction: boolean) {
+function selectedFormatSummary(format: ProbeFormat) {
   const type = typeLabel(format);
   const audioOnly = !hasVideo(format) && hasAudio(format);
-  return `${qualityLabel(format)} ${type.container}${!audioOnly && nativeExtraction ? " with audio" : ""}`;
+  return `${qualityLabel(format)} ${type.container}${audioOnly ? "" : " with audio"}`;
 }

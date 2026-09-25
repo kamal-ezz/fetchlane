@@ -20,10 +20,8 @@ export type {
 
 export type {
   CapabilityKind,
-  ExtractionBackend,
   ExtractionCapability,
   ExtractionResult,
-  ResolvedMediaSource,
 } from "../../electron/extract/types";
 
 export type { StorageCheck } from "../../electron/services/storage";
@@ -42,7 +40,6 @@ export {
 } from "../../electron/core/preset.types";
 
 export type {
-  CookieBrowser,
   HistoryRetentionDays,
   SponsorBlockAction,
   SponsorBlockCategory,
@@ -50,13 +47,13 @@ export type {
 } from "../../electron/core/preferences.types";
 
 export {
-  COOKIE_BROWSERS,
   HISTORY_RETENTION_DAYS,
   SPONSORBLOCK_ACTIONS,
   SPONSORBLOCK_CATEGORIES,
-  isCookieBrowser,
   isHistoryRetentionDays,
 } from "../../electron/core/preferences.types";
 
 export type Settings =
   import("../../electron/core/preferences.types").Preferences;
+
+export type { RuntimeInfo } from "../../electron/services/runtime-info";

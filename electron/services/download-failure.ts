@@ -15,6 +15,7 @@ const RETRYABLE_FAILURE_PATTERNS = [
   /\bincomplete(?: read)?\b/i,
   /\bchunkedencodingerror\b/i,
   /\bfragment\b.*\b(?:failed|unavailable|error)\b/i,
+  /\bfragment \d+ not found\b/i,
 ] as const;
 const FRIENDLY_NETWORK_FAILURE_PATTERNS = [
   ...RETRYABLE_FAILURE_PATTERNS,
@@ -24,6 +25,10 @@ const FRIENDLY_NETWORK_FAILURE_PATTERNS = [
 const FAILURE_FALLBACK_MAX_LENGTH = 180;
 const FAILURE_FALLBACK_PREFIX = "yt-dlp failed: ";
 const RECENT_STDERR_MAX_LINES = 20;
+// Retrying a job that failed with this message re-downloads from scratch,
+// because the files left behind are what broke the merge.
+export const MERGE_FAILURE_MESSAGE =
+  "Merging or converting the downloaded media failed. The downloaded files may be incomplete; retry to download them again from scratch.";
 
 export function classifyDownloadFailure(
   lastStderrLine: string | null,
@@ -39,11 +44,14 @@ export function classifyDownloadFailure(
       ? "The download process stopped unexpectedly. Try again."
       : "yt-dlp exited with a download error. Try again.";
   }
+  if (/\b(?:ffmpeg|ffprobe)\b[^.]*\bnot (?:found|installed)\b/.test(text)) {
+    return "FFmpeg is required to finish this download. Install FFmpeg and try again.";
+  }
   if (
-    /\b(?:ffmpeg|ffprobe)\b/.test(text) ||
+    /\bconversion failed\b/.test(text) ||
     /\bpost[- ]?processing\b.*\b(?:error|failed|unable|could not)\b/.test(text)
   ) {
-    return "FFmpeg is required to finish this download. Install FFmpeg and try again.";
+    return MERGE_FAILURE_MESSAGE;
   }
   const restrictionKind = detectRestrictionKind(text);
   if (restrictionKind === "drm") {
@@ -70,10 +78,10 @@ export function classifyDownloadFailure(
     return "This video is private, unavailable, or deleted. Verify the URL and access permissions.";
   }
   if (restrictionKind === "auth") {
-    return "This download needs login cookies. Sign in and configure browser cookies, then try again.";
+    return "This download needs login cookies, which Fetchlane does not store.";
   }
   if (restrictionKind === "blocked") {
-    return "The site is rate-limiting or blocking automated access. Try again later or use login cookies.";
+    return "The site is rate-limiting or blocking automated access. Try again later or check your proxy.";
   }
   if (
     /\b(?:no space left on device|disk full|not enough (?:free )?space|quota exceeded|errno\s*28)\b/.test(

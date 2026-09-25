@@ -3,7 +3,7 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
-import { httpUrlSchema } from "@/lib/validation";
+import { httpUrlError } from "@/lib/url-validation";
 import { Label } from "@/components/ui/label";
 import type { ExtractionResult } from "@/lib/types";
 import { downloadDraft, setDraftUrl } from "@/stores/download-draft";
@@ -16,14 +16,19 @@ export function UrlBar({ onProbe, onBatchImport }: UrlBarProps) {
   const { url } = useStore(downloadDraft);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const probe = useCallback(async () => {
+  const validatedUrl = useCallback((): string | null => {
     const nextUrl = downloadDraft.getSnapshot().url.trim();
-    if (!nextUrl) return;
-    const validation = httpUrlSchema.safeParse(nextUrl);
-    if (!validation.success) {
-      setError(validation.error.issues[0]?.message ?? "Enter a valid URL.");
-      return;
+    if (!nextUrl) return null;
+    const validationError = httpUrlError(nextUrl);
+    if (validationError) {
+      setError(validationError);
+      return null;
     }
+    return nextUrl;
+  }, []);
+  const probe = useCallback(async () => {
+    const nextUrl = validatedUrl();
+    if (!nextUrl) return;
     setLoading(true);
     setError(null);
     try {
@@ -34,7 +39,7 @@ export function UrlBar({ onProbe, onBatchImport }: UrlBarProps) {
     } finally {
       setLoading(false);
     }
-  }, [onProbe]);
+  }, [onProbe, validatedUrl]);
   return (
     <div>
       <div className="flex items-stretch gap-2 max-sm:flex-wrap">

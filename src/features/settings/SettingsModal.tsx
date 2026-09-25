@@ -17,17 +17,18 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { COOKIE_BROWSERS, isCookieBrowser, type Preset } from "@/lib/types";
+import type { Preset } from "@/lib/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { X } from "lucide-react";
 import PresetsSection from "@/features/settings/PresetsSection";
 import SettingsField from "@/features/settings/SettingsField";
 import SponsorBlockSettings from "@/features/settings/SponsorBlockSettings";
+import DependenciesSection from "@/features/settings/DependenciesSection";
 interface Props {
   onClose: () => void;
 }
 
-type SettingsSection = "general" | "network" | "advanced" | "presets";
+type SettingsSection = "general" | "network" | "dependencies" | "presets";
 
 type NumericSetting = "maxConcurrent" | "retries" | "concurrentFragments";
 
@@ -44,12 +45,12 @@ const SECTION_META: {
     title: "Network",
   },
   {
-    id: "advanced",
-    title: "Advanced",
-  },
-  {
     id: "presets",
     title: "Presets",
+  },
+  {
+    id: "dependencies",
+    title: "Dependencies",
   },
 ];
 
@@ -458,52 +459,15 @@ export default function SettingsModal({ onClose }: Props) {
                 </section>
               </TabsContent>
 
-              <TabsContent value="advanced">
-                <section className="grid gap-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <h4 className="text-lead font-bold">Browser cookies</h4>
-                      <p className="m-0 leading-[1.45] text-muted">
-                        Use an existing signed-in browser session only when a
-                        site requires it.
-                      </p>
-                    </div>
-                  </div>
-
-                  <SettingsField className="max-w-[360px]">
-                    <span className="font-semibold">Cookies from browser</span>
-                    <Select
-                      value={local.cookiesFromBrowser ?? ""}
-                      onValueChange={(value) =>
-                        setLocal((prev) => ({
-                          ...prev,
-                          cookiesFromBrowser: isCookieBrowser(value)
-                            ? value
-                            : null,
-                        }))
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="">None</SelectItem>
-                        {COOKIE_BROWSERS.map((browser) => (
-                          <SelectItem key={browser} value={browser}>
-                            {browser[0].toUpperCase() + browser.slice(1)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </SettingsField>
-                </section>
-              </TabsContent>
-
               <TabsContent value="presets">
                 <PresetsSection
                   presets={localPresets}
                   onChange={setLocalPresets}
                 />
+              </TabsContent>
+
+              <TabsContent value="dependencies">
+                <DependenciesSection />
               </TabsContent>
             </div>
 

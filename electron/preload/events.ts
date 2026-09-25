@@ -1,6 +1,8 @@
 import { subscribe } from "./ipc";
 
 export const eventsBridge = {
+  onJobsAdded: (callback: (data: unknown) => void) =>
+    subscribe("job://added", callback),
   onJobProgress: (callback: (data: unknown) => void) =>
     subscribe("job://progress", callback),
   onJobState: (callback: (data: unknown) => void) =>

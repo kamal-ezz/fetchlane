@@ -33,7 +33,7 @@ describe("SponsorBlock download arguments", () => {
       "--sponsorblock-mark",
     ],
   ] as const)("applies to %s", (url, action, flag) => {
-    const args = buildDownloadArgs(spec(url, action), network, []);
+    const args = buildDownloadArgs(spec(url, action), network);
 
     expect(args).toContain(flag);
     expect(args).toContain("sponsor,intro");
@@ -43,7 +43,6 @@ describe("SponsorBlock download arguments", () => {
     const args = buildDownloadArgs(
       spec("https://www.youtube.com/watch?v=abc", "mark"),
       network,
-      [],
     );
 
     expect(args).toContain("--sponsorblock-chapter-title");
@@ -55,9 +54,21 @@ describe("SponsorBlock download arguments", () => {
     "https://notyoutube.com/video",
     "https://youtube.com.example.com/video",
   ])("does not apply to %s", (url) => {
-    const args = buildDownloadArgs(spec(url, "remove"), network, []);
+    const args = buildDownloadArgs(spec(url, "remove"), network);
 
     expect(args).not.toContain("--sponsorblock-mark");
     expect(args).not.toContain("--sponsorblock-remove");
+  });
+});
+
+describe("request impersonation", () => {
+  it("uses Chrome impersonation for downloads", () => {
+    const args = buildDownloadArgs(
+      spec("https://example.com/video", "mark"),
+      network,
+    );
+
+    expect(args).toContain("--impersonate");
+    expect(args).toContain("chrome");
   });
 });

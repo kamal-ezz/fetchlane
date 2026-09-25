@@ -15,23 +15,22 @@ TypeScript.
 - Snapshot network behavior per job so later Settings changes do not alter queued work.
 - Persist settings, window state, and terminal job history in SQLite.
 - Recover interrupted and queued downloads after an app restart.
-- Requires system-installed `yt-dlp` and `ffmpeg` available on `PATH`.
 - Detect FFmpeg availability and provide platform-specific setup guidance.
 - Turn common download failures into actionable messages with copyable diagnostics.
-- Integrate with native notifications and tray controls.
-- Pass browser cookies, proxy settings, retry settings, rate limits, and
-  concurrent fragment options through to `yt-dlp`.
+- Integrate with native notifications.
+- Impersonate Chrome requests through yt-dlp's `curl_cffi` integration.
+- Pass proxy settings, retry settings, rate limits, and concurrent fragment
+  options through to `yt-dlp`.
 
 ## Architecture Notes
 
-- [Extraction architecture](docs/extraction-architecture.md): the ordered
-  `yt-dlp`, AJAX embed, generic manifest, and browser-assisted probe pipeline.
+- [Extraction architecture](docs/extraction-architecture.md): the `yt-dlp`
+  probe pipeline and how its failures are classified.
 
 ## Requirements
 
 - Bun for development.
-- `yt-dlp` and `ffmpeg` on your PATH. Fetchlane shows a clear startup error if either is missing.
-- A local browser profile if you enable "cookies from browser".
+- `yt-dlp[default,curl-cffi]`, `ffmpeg`, and `deno` on your PATH.
 
 ## Develop
 
@@ -64,9 +63,5 @@ instructions.
 ## Data And Privacy
 
 The app stores settings and terminal job history under Electron's `userData`
-directory for the current platform. Browser cookies are not stored by this app;
-when enabled, the selected browser name is passed to `yt-dlp` via
-`--cookies-from-browser`.
-
-Fetchlane uses the system-installed `yt-dlp`; install and update it with your
-platform's package manager.
+directory for the current platform. Fetchlane does not store browser sessions
+or login cookies.

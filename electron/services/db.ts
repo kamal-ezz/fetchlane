@@ -22,6 +22,7 @@ interface Row {
 
 export class JobsDb {
   private db: Database.Database;
+  private upsertStatement: Database.Statement;
 
   constructor(userDataDir: string) {
     fs.mkdirSync(userDataDir, { recursive: true });
@@ -29,6 +30,29 @@ export class JobsDb {
     this.db = new Database(file);
     this.db.pragma("journal_mode = WAL");
     this.migrate();
+    this.upsertStatement = this.db.prepare(
+      `INSERT INTO jobs (
+         id, spec, state, error, output_file, downloaded_bytes,
+         total_bytes, total_bytes_estimate, queue_position,
+         created_at, finished_at, log
+       )
+       VALUES (
+         @id, @spec, @state, @error, @output_file, @downloaded_bytes,
+         @total_bytes, @total_bytes_estimate, @queue_position,
+         @created_at, @finished_at, @log
+       )
+       ON CONFLICT(id) DO UPDATE SET
+         spec                 = excluded.spec,
+         state                = excluded.state,
+         error                = excluded.error,
+         output_file          = excluded.output_file,
+         downloaded_bytes     = excluded.downloaded_bytes,
+         total_bytes          = excluded.total_bytes,
+         total_bytes_estimate = excluded.total_bytes_estimate,
+         queue_position       = excluded.queue_position,
+         finished_at          = excluded.finished_at,
+         log                  = excluded.log`,
+    );
   }
 
   private migrate(): void {
@@ -44,6 +68,8 @@ export class JobsDb {
         finished_at INTEGER
       );
       CREATE INDEX IF NOT EXISTS jobs_created_at_idx ON jobs (created_at DESC);
+      CREATE INDEX IF NOT EXISTS jobs_finished_at_idx ON jobs (finished_at)
+        WHERE finished_at IS NOT NULL;
 
       CREATE TABLE IF NOT EXISTS kv (
         key   TEXT PRIMARY KEY,
@@ -51,6 +77,8 @@ export class JobsDb {
       );
 
       DROP TABLE IF EXISTS recent_urls;
+      DROP TABLE IF EXISTS direct_downloads;
+      DROP TABLE IF EXISTS hls_downloads;
     `);
     if (!this.hasColumn("jobs", "log")) {
       this.db.exec("ALTER TABLE jobs ADD COLUMN log TEXT");
@@ -118,44 +146,20 @@ export class JobsDb {
         : job.logTail.length
           ? job.logTail.slice(-100).join("\n")
           : null;
-    this.db
-      .prepare(
-        `INSERT INTO jobs (
-           id, spec, state, error, output_file, downloaded_bytes,
-           total_bytes, total_bytes_estimate, queue_position,
-           created_at, finished_at, log
-         )
-         VALUES (
-           @id, @spec, @state, @error, @output_file, @downloaded_bytes,
-           @total_bytes, @total_bytes_estimate, @queue_position,
-           @created_at, @finished_at, @log
-         )
-         ON CONFLICT(id) DO UPDATE SET
-           spec                 = excluded.spec,
-           state                = excluded.state,
-           error                = excluded.error,
-           output_file          = excluded.output_file,
-           downloaded_bytes     = excluded.downloaded_bytes,
-           total_bytes          = excluded.total_bytes,
-           total_bytes_estimate = excluded.total_bytes_estimate,
-           queue_position       = excluded.queue_position,
-           finished_at          = excluded.finished_at,
-           log                  = excluded.log`,
-      )
-      .run({
-        id: job.id,
-        spec: JSON.stringify(job.spec),
-        state: job.state,
-        error: job.error,
-        output_file: job.outputFile,
-        downloaded_bytes: job.progress.downloadedBytes,
-        total_bytes: job.progress.totalBytes,
-        total_bytes_estimate: job.progress.totalBytesEstimate,
-        queue_position: job.queuePosition,
-        created_at: job.createdAt,
-        finished_at: job.finishedAt,
-        log,
-      });
+    this.upsertStatement.run({
+      id: job.id,
+      spec: JSON.stringify(job.spec),
+      state: job.state,
+      error: job.error,
+      output_file: job.outputFile,
+      downloaded_bytes: job.progress.downloadedBytes,
+      total_bytes: job.progress.totalBytes,
+      total_bytes_estimate: job.progress.totalBytesEstimate,
+      queue_position: job.queuePosition,
+      created_at: job.createdAt,
+      finished_at: job.finishedAt,
+      log,
+    });
   }
 
   delete(id: string): void {

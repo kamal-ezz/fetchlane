@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyYtdlpError } from "../../../extract/backends/ytdlp";
+import { classifyYtdlpError } from "../../extract/classify-ytdlp";
 
 function classify(message: string) {
   const failure = classifyYtdlpError(new Error(`yt-dlp failed: ${message}`));
@@ -14,12 +14,12 @@ describe("classifyYtdlpError", () => {
     expect(result.capability.reason).toContain("does not bypass");
   });
 
-  it("suggests browser cookies for authentication failures", () => {
+  it("explains that authentication cookies are unavailable", () => {
     const result = classify(
       "Sign in to confirm your age. Use --cookies-from-browser",
     );
     expect(result.capability.kind).toBe("auth");
-    expect(result.capability.reason).toContain("Cookies from browser");
+    expect(result.capability.reason).toContain("does not store");
   });
 
   it("distinguishes geographic restrictions", () => {

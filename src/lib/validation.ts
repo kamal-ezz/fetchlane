@@ -1,6 +1,5 @@
-import { z } from "zod";
+import * as z from "zod";
 import {
-  COOKIE_BROWSERS,
   SPONSORBLOCK_ACTIONS,
   SPONSORBLOCK_CATEGORIES,
   isHistoryRetentionDays,
@@ -97,7 +96,6 @@ export const settingsSchema = z.object({
   outputDir: absolutePathSchema,
   recentOutputDirs: z.array(absolutePathSchema),
   maxConcurrent: z.number().int().min(1).max(16),
-  cookiesFromBrowser: z.enum(COOKIE_BROWSERS).nullable(),
   rateLimit: z.string(),
   retries: z.number().int().min(0).max(100),
   concurrentFragments: z.number().int().min(1).max(16),
@@ -123,7 +121,3 @@ export const jobSpecSchema = z.looseObject({
     .nullable()
     .optional(),
 });
-
-export function isHttpUrl(value: string): boolean {
-  return httpUrlSchema.safeParse(value).success;
-}

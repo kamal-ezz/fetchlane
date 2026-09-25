@@ -39,6 +39,7 @@ export async function checkFfmpegDependency(
     spawn: options.spawn ?? spawn,
     env,
     timeoutMs: options.timeoutMs,
+    executablePath,
   });
   const version = firstLine(result.stdout);
 
@@ -101,9 +102,10 @@ function runFfmpegVersion(
     spawn?: FfmpegSpawner;
     env?: NodeJS.ProcessEnv;
     timeoutMs?: number;
+    executablePath?: string | null;
   } = {},
 ): Promise<FfmpegVersionCommandResult> {
-  return spawnAndCapture("ffmpeg", ["-version"], {
+  return spawnAndCapture(options.executablePath ?? "ffmpeg", ["-version"], {
     spawn: options.spawn,
     env: options.env,
     timeoutMs: normalizedTimeout(options.timeoutMs),

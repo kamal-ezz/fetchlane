@@ -29,14 +29,15 @@ export function useDesktopWindow(): DesktopWindowState {
     let unlisten: UnlistenFn | undefined;
 
     void (async () => {
-      const nextPlatform = await api.windowPlatform();
+      const [nextPlatform, nextMaximized] = await Promise.all([
+        api.windowPlatform(),
+        api.windowIsMaximized(),
+        initSettings(),
+        initJobs(),
+      ]);
       if (cancelled) return;
       setPlatform(nextPlatform);
-      await initSettings();
-      await initJobs();
-      if (cancelled) return;
-      setIsMaximized(await api.windowIsMaximized());
-      if (cancelled) return;
+      setIsMaximized(nextMaximized);
       unlisten = events.onMaximized(setIsMaximized);
     })().catch((error: unknown) => {
       if (!cancelled) setStartupError(errorMessage(error));

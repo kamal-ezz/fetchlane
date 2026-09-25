@@ -1,7 +1,7 @@
 {
   "name": "fetchlane",
   "version": "0.1.0",
-  "description": "Desktop download manager for yt-dlp",
+  "description": "Desktop media download manager",
   "author": "Kamal Ezzarmou",
   "type": "module",
   "packageManager": "bun@1.3.10",
@@ -22,11 +22,13 @@
     "dist": "bun run build && electron-builder",
     "check:renderer": "tsc --noEmit",
     "check:electron": "tsc -p electron/tsconfig.json --noEmit && tsc -p electron/tsconfig.preload.json --noEmit",
-    "check": "bun run lint && bun run check:renderer && bun run check:electron",
+    "check": "bun run lint && bun run check:renderer && bun run check:electron && bun run check:smoke",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
-    "test": "vitest run",
+    "test": "cross-env ELECTRON_RUN_AS_NODE=1 electron ./node_modules/vitest/vitest.mjs run",
+    "test:smoke": "cross-env ELECTRON_RUN_AS_NODE=1 electron ./node_modules/vitest/vitest.mjs run --config vitest.smoke.config.ts",
+    "check:smoke": "tsc -p electron/tsconfig.smoke.json --noEmit",
     "check:watch": "tsc --noEmit --watch --preserveWatchOutput"
   },
   "license": "MIT",
@@ -43,7 +45,7 @@
     "concurrently": "^9.0.0",
     "cross-env": "^7.0.3",
     "electron": "^36.0.0",
-    "electron-builder": "^25.0.0",
+    "electron-builder": "^26.15.3",
     "electronmon": "^2.0.4",
     "esbuild": "^0.25.12",
     "jsdom": "^26.1.0",
@@ -77,6 +79,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwind-merge": "^3.6.0",
+    "undici": "^6.28.0",
     "zod": "^4.4.3",
     "zustand": "^5.0.14"
   }

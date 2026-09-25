@@ -3,8 +3,8 @@
 ## Reporting a vulnerability
 
 Please report suspected vulnerabilities privately through GitHub Security
-Advisories for `kamal-ezz/fetchlane`. Do not include credentials, browser
-cookies, private media URLs, or copied job diagnostics in a public issue.
+Advisories for `kamal-ezz/fetchlane`. Do not include credentials, private media
+URLs, or copied job diagnostics in a public issue.
 
 Include the Fetchlane version, operating system, reproduction steps, and the
 smallest safe diagnostic excerpt needed to explain the issue.
@@ -14,15 +14,15 @@ smallest safe diagnostic excerpt needed to explain the issue.
 Fetchlane treats URLs, page content, extraction metadata, and persisted job data
 as untrusted input. The app:
 
-- runs the renderer and browser-assisted probes with Electron sandboxing,
-  context isolation, Node integration disabled, and denied permissions;
+- runs the renderer with Electron sandboxing, context isolation, and Node
+  integration disabled;
 - blocks renderer navigation, popups, webviews, and IPC from untrusted frames;
 - serves packaged assets through a traversal-safe custom protocol;
+- blocks outbound download and thumbnail connections to loopback, link-local,
+  and private network addresses;
 - launches `yt-dlp` without a shell and rejects advanced options that can load
   code, configuration, plugins, or execute commands;
-- requires system-installed `yt-dlp` and FFmpeg; it does not download, bundle,
-  or update either dependency;
 - does not attempt to bypass DRM.
 
-Browser-cookie access is opt-in. Fetchlane passes the selected browser name to
-`yt-dlp`; it does not copy browser cookies into its own settings database.
+Fetchlane does not store browser sessions or login cookies. yt-dlp sends probes
+and downloads through its `curl_cffi` Chrome impersonation handler.

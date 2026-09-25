@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { isVisibleOnAnyWorkArea } from "../../app/main-window";
+import { describe, expect, it, vi } from "vitest";
+import { handleWindowClose } from "../../app/main-window";
+import { isVisibleOnAnyWorkArea } from "../../core/window-bounds";
 
 const primary = { x: 0, y: 0, width: 1920, height: 1080 };
 const secondary = { x: 1920, y: 0, width: 1920, height: 1080 };
@@ -43,4 +44,22 @@ describe("isVisibleOnAnyWorkArea", () => {
       isVisibleOnAnyWorkArea({ x: 0, y: 0, width: 800, height: 600 }, []),
     ).toBe(false);
   });
+});
+
+describe("window close handling", () => {
+  it.each([
+    { canClose: true, prevented: 0, requested: 0 },
+    { canClose: false, prevented: 1, requested: 1 },
+  ])(
+    "prevents=$prevented and requests=$requested when canClose is $canClose",
+    ({ canClose, prevented, requested }) => {
+      const preventDefault = vi.fn();
+      const onCloseRequested = vi.fn();
+
+      handleWindowClose(canClose, preventDefault, onCloseRequested);
+
+      expect(preventDefault).toHaveBeenCalledTimes(prevented);
+      expect(onCloseRequested).toHaveBeenCalledTimes(requested);
+    },
+  );
 });

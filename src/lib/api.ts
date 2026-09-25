@@ -11,17 +11,20 @@ declare global {
   interface Window {
     electronAPI: {
       probeUrl: (url: string) => Promise<unknown>;
+      loadThumbnail: (url: string) => Promise<unknown>;
       enqueue: (spec: JobSpec) => Promise<unknown>;
+      enqueueMany: (specs: JobSpec[]) => Promise<unknown>;
       pause: (id: string) => Promise<unknown>;
       pauseAll: () => Promise<unknown>;
       reorderQueue: (ids: string[]) => Promise<unknown>;
       clearTerminalHistory: () => Promise<unknown>;
       setHistoryRetention: (days: number) => Promise<unknown>;
+      retry: (id: string) => Promise<unknown>;
       resume: (id: string) => Promise<unknown>;
       cancel: (id: string) => Promise<unknown>;
       remove: (id: string) => Promise<unknown>;
+      openJobLog: (id: string) => Promise<unknown>;
       listJobs: () => Promise<unknown>;
-      ytdlpSetCookiesBrowser: (browser: string | null) => Promise<unknown>;
       storageCheck: (
         directory: string,
         requiredBytes: number | null,
@@ -40,6 +43,7 @@ declare global {
       openPath: (path: string) => Promise<unknown>;
       showInFolder: (path: string) => Promise<unknown>;
       settingsLoad: () => Promise<unknown>;
+      runtimeInfo: () => Promise<unknown>;
       settingsSave: (value: unknown) => Promise<unknown>;
       presetsLoad: () => Promise<unknown>;
       presetsSave: (value: unknown) => Promise<unknown>;
@@ -53,6 +57,7 @@ declare global {
       windowIsMaximized: () => Promise<unknown>;
       windowPlatform: () => Promise<unknown>;
       onJobProgress: (cb: (data: unknown) => void) => () => void;
+      onJobsAdded: (cb: (data: unknown) => void) => () => void;
       onJobState: (cb: (data: unknown) => void) => () => void;
       onJobPositions: (cb: (data: unknown) => void) => () => void;
       onJobLog: (cb: (data: unknown) => void) => () => void;
@@ -74,7 +79,10 @@ const bridge: Window["electronAPI"] =
 
 export const api = {
   probeUrl: (url: string) => bridge.probeUrl(url) as Promise<ExtractionResult>,
+  loadThumbnail: (url: string) => bridge.loadThumbnail(url) as Promise<string>,
   enqueue: (spec: JobSpec) => bridge.enqueue(spec) as Promise<string>,
+  enqueueMany: (specs: JobSpec[]) =>
+    bridge.enqueueMany(specs) as Promise<string[]>,
   pause: (id: string) => bridge.pause(id) as Promise<void>,
   pauseAll: () => bridge.pauseAll() as Promise<void>,
   reorderQueue: (ids: string[]) =>
@@ -82,12 +90,12 @@ export const api = {
   clearTerminalHistory: () => bridge.clearTerminalHistory() as Promise<number>,
   setHistoryRetention: (days: 0 | 7 | 30 | 90 | 180 | 365) =>
     bridge.setHistoryRetention(days) as Promise<number>,
+  retry: (id: string) => bridge.retry(id) as Promise<void>,
   resume: (id: string) => bridge.resume(id) as Promise<void>,
   cancel: (id: string) => bridge.cancel(id) as Promise<void>,
   remove: (id: string) => bridge.remove(id) as Promise<void>,
+  openJobLog: (id: string) => bridge.openJobLog(id) as Promise<string | null>,
   listJobs: () => bridge.listJobs() as Promise<Job[]>,
-  ytdlpSetCookiesBrowser: (browser: string | null) =>
-    bridge.ytdlpSetCookiesBrowser(browser) as Promise<void>,
   storageCheck: (directory: string, requiredBytes: number | null = null) =>
     bridge.storageCheck(directory, requiredBytes) as Promise<StorageCheck>,
   clipboardWriteText: (value: string) =>
@@ -106,6 +114,8 @@ export const api = {
   openPath: (p: string) => bridge.openPath(p) as Promise<string | null>,
   showInFolder: (p: string) => bridge.showInFolder(p) as Promise<void>,
   settingsLoad: <T>() => bridge.settingsLoad() as Promise<T | null>,
+  runtimeInfo: () =>
+    bridge.runtimeInfo() as Promise<import("@/lib/types").RuntimeInfo>,
   settingsSave: <T>(v: T) => bridge.settingsSave(v) as Promise<void>,
   presetsLoad: <T>() => bridge.presetsLoad() as Promise<T | null>,
   presetsSave: <T>(v: T) => bridge.presetsSave(v) as Promise<void>,
@@ -124,6 +134,9 @@ export interface ProgressEvt {
   id: string;
   progress: Progress;
 }
+export interface AddedEvt {
+  jobs: Job[];
+}
 export interface StateEvt {
   id: string;
   state: JobState;
@@ -140,6 +153,8 @@ export interface PositionsEvt {
   positions: Array<[string, number | null]>;
 }
 export const events = {
+  onAdded: (cb: (event: AddedEvt) => void): UnlistenFn =>
+    bridge.onJobsAdded((data) => cb(data as AddedEvt)),
   onProgress: (cb: (e: ProgressEvt) => void): UnlistenFn =>
     bridge.onJobProgress((data) => cb(data as ProgressEvt)),
   onState: (cb: (e: StateEvt) => void): UnlistenFn =>

@@ -1,43 +1,5 @@
-import type { ProbeResult, YtdlpBin } from "../../services/ytdlp";
-import type {
-  ExtractionBackendModule,
-  ExtractionContext,
-  ExtractionFailure,
-  ExtractionResult,
-} from "../types";
-import { ExtractionFailure as Failure } from "../types";
-import { detectRestrictionKind } from "../classify";
-
-export class YtdlpProbeBackend implements ExtractionBackendModule {
-  readonly id = "ytdlp" as const;
-
-  constructor(private readonly ytdlp: YtdlpBin) {}
-
-  canHandle(_url: URL): boolean {
-    return true;
-  }
-
-  async probe(url: string, _ctx: ExtractionContext): Promise<ExtractionResult> {
-    let probe: ProbeResult;
-    try {
-      probe = await this.ytdlp.probeUrl(url);
-    } catch (error) {
-      throw classifyYtdlpError(error);
-    }
-    return {
-      requestedUrl: url,
-      backend: this.id,
-      capability: {
-        kind: "supported",
-        reason: null,
-        backend: this.id,
-      },
-      probe,
-      sources: [],
-      warnings: [],
-    };
-  }
-}
+import { ExtractionFailure } from "./types";
+import { detectRestrictionKind } from "./classify";
 
 export function classifyYtdlpError(error: unknown): ExtractionFailure {
   const message = error instanceof Error ? error.message : String(error);
@@ -46,12 +8,7 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
     kind: "drm" | "auth" | "blocked" | "unsupported",
     friendlyMessage: string,
     reason: string,
-  ) =>
-    new Failure(friendlyMessage, {
-      kind,
-      reason,
-      backend: "ytdlp",
-    });
+  ) => new ExtractionFailure(friendlyMessage, { kind, reason });
 
   const restrictionKind = detectRestrictionKind(normalized);
   if (restrictionKind === "drm") {
@@ -65,7 +22,7 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
     return failure(
       "auth",
       "This page needs an authenticated session before it can be downloaded.",
-      "Choose a browser under Settings → Cookies from browser, then try again.",
+      "This site requires login cookies, which Fetchlane does not store.",
     );
   }
   if (
@@ -83,7 +40,7 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
     return failure(
       "blocked",
       "The site is blocking or rate-limiting automated access right now.",
-      "Wait a moment, configure browser cookies if needed, and try again.",
+      "Wait a moment, check your proxy, then try again.",
     );
   }
   if (
@@ -116,12 +73,12 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
     return failure(
       "unsupported",
       "This site or URL is not currently supported.",
-      "No extraction backend found downloadable media at this URL.",
+      "yt-dlp has no extractor that can handle this URL.",
     );
   }
   return failure(
     "unsupported",
     "Fetchlane could not find downloadable media on this page.",
-    "The page may be unsupported, unavailable, or require browser cookies.",
+    "The page may be unsupported, unavailable, or require authentication.",
   );
 }

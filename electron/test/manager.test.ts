@@ -29,9 +29,9 @@ const baseSpec = {
 
 function testYtdlp(): YtdlpBin {
   return {
-    cookiesArgs: () => [],
+    proxyUrl: (override: string) => override,
+    runtimeArgs: () => [],
     ensure: async () => ({ path: "yt-dlp", version: "test" }),
-    setCookiesFromBrowser: () => {},
   } as unknown as YtdlpBin;
 }
 
@@ -86,13 +86,15 @@ function jobFixture(patch: Partial<Job> = {}): Job {
 
 describe("parseProgressLine", () => {
   it("parses yt-dlp progress template output", () => {
-    expect(parseProgressLine("PROGRESS|50|200|220|10|15")).toEqual({
+    expect(parseProgressLine("PROGRESS|50|200|220|10|15|3|12")).toEqual({
       downloadedBytes: 50,
       totalBytes: 200,
       totalBytesEstimate: 220,
       speedBps: 10,
       etaSeconds: 15,
       percent: 25,
+      fragmentIndex: 3,
+      fragmentCount: 12,
     });
   });
 
@@ -104,6 +106,8 @@ describe("parseProgressLine", () => {
       speedBps: null,
       etaSeconds: null,
       percent: 25,
+      fragmentIndex: null,
+      fragmentCount: null,
     });
   });
 
@@ -115,6 +119,8 @@ describe("parseProgressLine", () => {
       speedBps: null,
       etaSeconds: null,
       percent: null,
+      fragmentIndex: null,
+      fragmentCount: null,
     });
   });
 
@@ -156,6 +162,8 @@ describe("accumulateProgress", () => {
     speedBps,
     etaSeconds,
     percent: null,
+    fragmentIndex: null,
+    fragmentCount: null,
   });
 
   it("clears stale live speed and eta when yt-dlp reports them as unavailable", () => {
@@ -169,6 +177,8 @@ describe("accumulateProgress", () => {
       etaSeconds: null,
       percent: 37.5,
       stage: null,
+      fragmentIndex: null,
+      fragmentCount: null,
     });
   });
 
@@ -220,6 +230,16 @@ describe("retry helpers", () => {
     ).toBe("temporary network issue");
   });
 
+  it("retries fragments that stayed unavailable after fragment retries", () => {
+    expect(
+      retryableFailureReason(
+        1,
+        "ERROR: fragment 12 not found, unable to continue",
+        [],
+      ),
+    ).toBe("temporary network issue");
+  });
+
   it("does not retry permanent extraction failures", () => {
     expect(
       retryableFailureReason(
@@ -240,10 +260,31 @@ describe("classifyDownloadFailure", () => {
       "FFmpeg is required to finish this download. Install FFmpeg and try again.",
     ],
     [
+      "FFmpeg is missing for a merge",
+      "ERROR: You have requested merging of multiple formats but ffmpeg is not installed. Aborting due to --abort-on-error",
+      [],
+      "FFmpeg is required to finish this download. Install FFmpeg and try again.",
+    ],
+    [
+      "a merge of corrupt media",
+      "ERROR: Postprocessing: Conversion failed!",
+      [
+        "[download] Got error: Failed to perform, curl: (7) CONNECT tunnel failed, response 502. Retrying (1/10)...",
+        '[Merger] Merging formats into "/downloads/video.mkv"',
+      ],
+      "Merging or converting the downloaded media failed. The downloaded files may be incomplete; retry to download them again from scratch.",
+    ],
+    [
+      "an unavailable fragment",
+      "ERROR: fragment 12 not found, unable to continue",
+      [],
+      "A temporary network problem interrupted the download. Check your connection and try again.",
+    ],
+    [
       "login or cookies are required",
       "Sign in to confirm your age. Use --cookies-from-browser for authentication.",
       [],
-      "This download needs login cookies. Sign in and configure browser cookies, then try again.",
+      "This download needs login cookies, which Fetchlane does not store.",
     ],
     [
       "private, unavailable, or deleted videos",
@@ -267,7 +308,7 @@ describe("classifyDownloadFailure", () => {
       "rate limiting or blocking",
       "ERROR: HTTP Error 429: Too Many Requests (captcha required)",
       [],
-      "The site is rate-limiting or blocking automated access. Try again later or use login cookies.",
+      "The site is rate-limiting or blocking automated access. Try again later or check your proxy.",
     ],
     [
       "disk full",
@@ -410,12 +451,12 @@ describe("Manager shutdown helpers", () => {
   it("starts persisted queued jobs after startup configuration is applied", () => {
     let ensureCalls = 0;
     const ytdlp = {
-      cookiesArgs: () => [],
+      proxyUrl: (override: string) => override,
+      runtimeArgs: () => [],
       ensure: () => {
         ensureCalls++;
         return new Promise(() => {});
       },
-      setCookiesFromBrowser: () => {},
     } as unknown as YtdlpBin;
     const db = fakeDb({
       loadAll: () => [jobFixture({ state: "queued", queuePosition: 0 })],
@@ -451,9 +492,9 @@ describe("Manager shutdown helpers", () => {
       },
     );
     const ytdlp = {
-      cookiesArgs: () => [],
+      proxyUrl: (override: string) => override,
+      runtimeArgs: () => [],
       ensure: () => ensureReady,
-      setCookiesFromBrowser: () => {},
     } as unknown as YtdlpBin;
     const manager = new Manager(ytdlp, 1, () => {});
     manager.enqueue({ ...baseSpec, extraArgs: [] });
@@ -526,9 +567,9 @@ describe("Manager shutdown helpers", () => {
       },
     );
     const ytdlp = {
-      cookiesArgs: () => [],
+      proxyUrl: (override: string) => override,
+      runtimeArgs: () => [],
       ensure: () => ensureReady,
-      setCookiesFromBrowser: () => {},
     } as unknown as YtdlpBin;
     const manager = new Manager(ytdlp, 1, () => {});
     manager.enqueue({ ...baseSpec, extraArgs: [] });
@@ -542,6 +583,40 @@ describe("Manager shutdown helpers", () => {
 });
 
 describe("Manager queue and history APIs", () => {
+  it("adds and persists a batch with one event and one database write", () => {
+    const savedBatches: Job[][] = [];
+    const events: Array<{ channel: string; data: unknown }> = [];
+    const manager = new Manager(
+      testYtdlp(),
+      0,
+      (channel, data) => events.push({ channel, data }),
+      fakeDb({
+        upsertMany: (jobs: Job[]) => savedBatches.push(jobs.map(cloneJob)),
+      }),
+    );
+
+    const ids = manager.enqueueMany(
+      Array.from({ length: 3 }, (_, index) => ({
+        ...baseSpec,
+        url: `https://example.com/video-${index}`,
+      })),
+    );
+
+    expect(ids).toHaveLength(3);
+    expect(manager.queuedIds()).toEqual(ids);
+    expect(manager.listJobs().map((job) => job.queuePosition)).toEqual([
+      0, 1, 2,
+    ]);
+    expect(savedBatches).toHaveLength(1);
+    expect(savedBatches[0]?.map((job) => job.id)).toEqual(ids);
+    expect(events).toEqual([
+      {
+        channel: "job://added",
+        data: { jobs: manager.listJobs() },
+      },
+    ]);
+  });
+
   it("reports shifted queue positions as one batched event", () => {
     const events: Array<{ channel: string; data: unknown }> = [];
     const manager = new Manager(testYtdlp(), 0, (channel, data) =>
@@ -660,7 +735,7 @@ describe("Manager queue and history APIs", () => {
     expect(dbCalls.clear).toBe(1);
   });
 
-  it("merges per-job network options over the global snapshot", () => {
+  it("merges per-job network options over the global snapshot", async () => {
     const manager = new Manager(testYtdlp(), 0, () => {});
     manager.setNetworkOptions({
       rateLimit: "1M",
@@ -672,10 +747,10 @@ describe("Manager queue and history APIs", () => {
       manager as unknown as {
         buildArgs: (
           spec: typeof baseSpec & { networkOptions?: object },
-        ) => string[];
+        ) => Promise<string[]>;
       }
     ).buildArgs.bind(manager);
-    const args = buildArgs({
+    const args = await buildArgs({
       ...baseSpec,
       extraArgs: [],
       networkOptions: { retries: 7, proxy: "http://job-proxy" },
@@ -686,6 +761,8 @@ describe("Manager queue and history APIs", () => {
     expect(args).toContain("--retries");
     expect(args[args.indexOf("--retries") + 1]).toBe("7");
     expect(args[args.indexOf("--fragment-retries") + 1]).toBe("7");
+    expect(args).toContain("--abort-on-unavailable-fragments");
+    expect(args).toContain("fragment:exp=1:30");
     expect(args).toContain("http://job-proxy");
     expect(args[args.indexOf("-N") + 1]).toBe("2");
   });

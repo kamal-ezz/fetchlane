@@ -94,7 +94,9 @@ export async function initPresets(): Promise<void> {
       try {
         stored = JSON.parse(legacy) as Preset[];
         await api.presetsSave(stored);
-      } catch {}
+      } catch {
+        stored = null;
+      }
       localStorage.removeItem(LEGACY_STORAGE_KEY);
     }
   }

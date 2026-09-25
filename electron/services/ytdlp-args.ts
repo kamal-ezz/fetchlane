@@ -2,6 +2,7 @@ import { PROGRESS_TEMPLATE } from "./download-progress";
 import { isYouTubeUrl } from "../core/youtube";
 import type { SponsorBlockConfig } from "../core/preferences.types";
 import type { JobSpec, NetworkOptions } from "./manager.types";
+import { IMPERSONATION_ARGS } from "./ytdlp";
 
 function sponsorBlockArgs(config: SponsorBlockConfig | null | undefined) {
   if (!config || config.action === "none" || !config.categories.length) {
@@ -18,10 +19,25 @@ function sponsorBlockArgs(config: SponsorBlockConfig | null | undefined) {
   ];
 }
 
+export interface DownloadArgOptions {
+  // Ignore files from earlier attempts instead of resuming from them.
+  forceOverwrites?: boolean;
+  runtimeArgs?: readonly string[];
+}
+
+// Without a pause, yt-dlp spends every retry within milliseconds, so a DNS
+// hiccup of a second or two is enough to exhaust them. Back off up to 30s.
+const RETRY_SLEEP_ARGS = [
+  "--retry-sleep",
+  "http:exp=1:30",
+  "--retry-sleep",
+  "fragment:exp=1:30",
+] as const;
+
 export function buildDownloadArgs(
   spec: JobSpec,
   network: NetworkOptions,
-  cookiesArgs: readonly string[],
+  { forceOverwrites = false, runtimeArgs = [] }: DownloadArgOptions = {},
 ): string[] {
   const args: string[] = [
     "--ignore-config",
@@ -31,6 +47,8 @@ export function buildDownloadArgs(
     "--progress-template",
     PROGRESS_TEMPLATE,
     "--no-simulate",
+    ...IMPERSONATION_ARGS,
+    ...runtimeArgs,
     "-P",
     spec.outputDir,
   ];
@@ -39,7 +57,6 @@ export function buildDownloadArgs(
   if (spec.playlistItems?.trim()) {
     args.push("--playlist-items", spec.playlistItems.trim());
   }
-  args.push(...cookiesArgs);
   if (network.rateLimit.trim()) {
     args.push("--limit-rate", network.rateLimit.trim());
   }
@@ -48,6 +65,10 @@ export function buildDownloadArgs(
   }
   args.push("--retries", String(network.retries));
   args.push("--fragment-retries", String(network.retries));
+  args.push(...RETRY_SLEEP_ARGS);
+  // Skipped fragments leave a corrupt file that only fails later at merge time.
+  args.push("--abort-on-unavailable-fragments");
+  if (forceOverwrites) args.push("--force-overwrites");
   if (network.concurrentFragments > 1) {
     args.push("-N", String(network.concurrentFragments));
   }

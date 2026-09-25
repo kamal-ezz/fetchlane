@@ -1,24 +1,14 @@
-import type { ExtractionBackend, ProbeResult } from "@/lib/types";
+import type { ProbeResult } from "@/lib/types";
 import { formatDuration } from "@/lib/format";
 
 export function capabilityDotColor(kind: string): string {
   if (kind === "supported") {
     return "bg-ok shadow-[0_0_0_3px_color-mix(in_srgb,var(--ok)_14%,transparent)]";
   }
-  if (kind === "fallback") {
-    return "bg-warn shadow-[0_0_0_3px_color-mix(in_srgb,var(--warn)_14%,transparent)]";
-  }
   if (["unsupported", "blocked", "drm", "auth"].includes(kind)) {
     return "bg-danger shadow-[0_0_0_3px_color-mix(in_srgb,var(--danger)_14%,transparent)]";
   }
   return "bg-muted shadow-[0_0_0_3px_color-mix(in_srgb,var(--muted)_12%,transparent)]";
-}
-
-export function backendLabel(backend: ExtractionBackend): string {
-  if (backend === "browser") return "browser assist";
-  if (backend === "ajax") return "player handoff";
-  if (backend === "generic") return "page source";
-  return "yt-dlp";
 }
 
 export function ProbeSummary({

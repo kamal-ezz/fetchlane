@@ -16,6 +16,10 @@ type HostResolver = (
   options: { all: true; verbatim: true },
 ) => Promise<readonly { address: string; family: number }[]>;
 
+// A hostname that cannot be resolved right now is an infrastructure failure and
+// is safe to retry. Every other rejection here is a security decision and is not.
+export class HostResolutionError extends Error {}
+
 export function parseProbeUrl(value: string): URL {
   if (value.length > MAX_PROBE_URL_LENGTH) {
     throw new Error("URL is too long.");
@@ -58,10 +62,10 @@ export async function assertSafeProbeUrl(
         resolveHost(hostname, { all: true, verbatim: true }),
       );
     } catch {
-      throw new Error("The URL hostname could not be resolved.");
+      throw new HostResolutionError("The URL hostname could not be resolved.");
     }
     if (!addresses.length)
-      throw new Error("The URL hostname could not be resolved.");
+      throw new HostResolutionError("The URL hostname could not be resolved.");
     if (addresses.some(({ address }) => !isPublicIpAddress(address))) {
       throw new Error(
         "The URL resolves to a local or private network address.",

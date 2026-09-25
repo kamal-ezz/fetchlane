@@ -2,10 +2,12 @@ import {
   app,
   dialog,
   ipcMain as unsafeIpcMain,
+  Menu,
   type IpcMainInvokeEvent,
 } from "electron";
 
 app.setName("Fetchlane");
+Menu.setApplicationMenu(null);
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
@@ -26,32 +28,28 @@ import { Manager } from "./services/manager";
 import { DEFAULT_NETWORK_OPTIONS } from "./services/manager.types";
 import { YtdlpBin } from "./services/ytdlp";
 import { JobsDb } from "./services/db";
+import { JobLogFiles } from "./services/job-log";
 import { checkFfmpegDependency } from "./core/dependencies";
-import { createProbePipeline } from "./extract/create-pipeline";
-import type { ExtractionPipeline } from "./extract/pipeline";
-import { asBrowser } from "./core/validation/primitives";
+import { ExtractionPipeline } from "./extract/pipeline";
 import { isHistoryRetentionDays } from "./core/preferences.types";
 import { registerIpcHandlers } from "./ipc/register";
 import { MainWindowController } from "./app/main-window";
-import { createTrayController, type TrayController } from "./app/tray";
 import { createJobNotifier, type JobNotifier } from "./app/notifications";
+import { startManagerAfterDependencies } from "./app/startup";
+import { startSafeProxy, type SafeProxy } from "./services/safe-proxy";
+import { runtimeInfo } from "./services/runtime-info";
 
 const isDev = process.env.NODE_ENV === "development";
 const DEV_ORIGIN = "http://localhost:1420";
 const ASSETS_DIR = path.join(__dirname, "..", "src", "assets");
 const APP_ICON_PATH = path.join(ASSETS_DIR, "icon.png");
-const TRAY_DOWNLOADING_ICON_PATH = path.join(
-  ASSETS_DIR,
-  "icons",
-  "download.png",
-);
 const MAX_CONCURRENT_LIMIT = 16;
 const DEFAULT_MAX_CONCURRENT = 2;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface PersistedSettings {
   outputDir?: string;
   maxConcurrent?: number;
-  cookiesFromBrowser?: string | null;
   rateLimit?: string;
   retries?: number;
   concurrentFragments?: number;
@@ -64,10 +62,10 @@ let manager: Manager | null = null;
 let ytdlp: YtdlpBin;
 let extractionPipeline: ExtractionPipeline;
 let db: JobsDb | null = null;
-let tray: TrayController | null = null;
 let notifier: JobNotifier | null = null;
+let safeProxy: SafeProxy | null = null;
 let quitAllowed = false;
-let quitCheckInProgress = false;
+let quitInProgress = false;
 
 const mainWindow = new MainWindowController({
   isDev,
@@ -77,7 +75,8 @@ const mainWindow = new MainWindowController({
   get db() {
     return db;
   },
-  shouldHideOnClose: () => !quitAllowed,
+  canClose: () => quitAllowed,
+  onCloseRequested: () => void requestQuit(),
 });
 
 const ipcMain = {
@@ -99,9 +98,7 @@ const ipcMain = {
 
 function emitManagerEvent(channel: string, data: unknown) {
   mainWindow.emit(channel, data);
-  if (channel !== "job://state") return;
-  tray?.scheduleRefresh();
-  notifier?.notifyStateChange(data);
+  if (channel === "job://state") notifier?.notifyStateChange(data);
 }
 
 function friendlyError(error: unknown): string {
@@ -128,7 +125,7 @@ async function verifyRequiredDependencies(): Promise<boolean> {
   dialog.showErrorBox(
     "Fetchlane cannot start",
     [
-      "Fetchlane requires system-installed yt-dlp and FFmpeg on PATH.",
+      "Fetchlane requires system-installed yt-dlp with curl_cffi and FFmpeg on PATH.",
       ...problems.map((problem) => `• ${problem}`),
       "Install the missing dependency, ensure it is on PATH, then restart Fetchlane.",
     ].join("\n\n"),
@@ -136,39 +133,24 @@ async function verifyRequiredDependencies(): Promise<boolean> {
   return false;
 }
 
-async function requestQuitWithDownloadCheck(): Promise<void> {
-  if (quitCheckInProgress) return;
-  quitCheckInProgress = true;
+async function requestQuit(): Promise<void> {
+  if (quitInProgress) return;
+  quitInProgress = true;
   try {
-    const count = manager?.unfinishedCount() ?? 0;
-    if (count > 0) {
-      const options = {
-        type: "warning" as const,
-        buttons: ["Keep app open", "Cancel downloads and quit"],
-        defaultId: 0,
-        cancelId: 0,
-        message: "Cancel active downloads and quit?",
-        detail:
-          `${count} download${count === 1 ? " is" : "s are"} still active or queued. ` +
-          "You can keep Fetchlane running in the background, or quit and cancel them.",
-      };
-      const window = mainWindow.current;
-      const result = window
-        ? await dialog.showMessageBox(window, options)
-        : await dialog.showMessageBox(options);
-      if (result.response !== 1) return;
-      await manager?.cancelUnfinishedAndWait();
-    }
+    await manager?.cancelUnfinishedAndWait();
     quitAllowed = true;
     app.quit();
   } finally {
-    quitCheckInProgress = false;
+    quitInProgress = false;
   }
 }
 
 async function startApplication(): Promise<void> {
   if (!(await initializeRuntime())) return;
-  if (!manager) return;
+  const initializedManager = manager;
+  if (!initializedManager) return;
+
+  const dependenciesReady = verifyRequiredDependencies();
 
   notifier = createJobNotifier({
     window: mainWindow,
@@ -177,28 +159,28 @@ async function startApplication(): Promise<void> {
   });
   notifier.setEnabled(desktopNotificationsFromSettings());
 
-  tray = createTrayController({
-    window: mainWindow,
-    manager: () => manager,
-    idleIconPath: APP_ICON_PATH,
-    downloadingIconPath: TRAY_DOWNLOADING_ICON_PATH,
-    onQuit: () => void requestQuitWithDownloadCheck(),
-  });
-
   registerIpcHandlers(ipcMain, {
     pipeline: extractionPipeline,
-    manager,
-    ytdlp,
+    manager: initializedManager,
     db,
     getWindow: () => mainWindow.current,
     setDesktopNotifications: (enabled) => notifier?.setEnabled(enabled),
+    runtimeInfo,
   });
 
   if (!isDev) registerAppProtocol(path.resolve(__dirname, "..", "build"));
   mainWindow.create();
-  tray.create();
 
   app.on("activate", () => mainWindow.show());
+
+  await startManagerAfterDependencies({
+    dependenciesReady,
+    startManager: () => initializedManager.start(),
+    quit: () => {
+      quitAllowed = true;
+      app.quit();
+    },
+  });
 }
 
 function desktopNotificationsFromSettings(): boolean {
@@ -207,12 +189,15 @@ function desktopNotificationsFromSettings(): boolean {
 
 async function initializeRuntime(): Promise<boolean> {
   const appDataDir = app.getPath("userData");
-  ytdlp = new YtdlpBin();
-  if (!(await verifyRequiredDependencies())) {
-    app.quit();
-    return false;
-  }
-  extractionPipeline = createProbePipeline({ ytdlp });
+  safeProxy = await startSafeProxy(undefined, ({ tag, target, reason }) => {
+    const message = `network: connection to ${target} failed (${reason})`;
+    if (tag) manager?.recordDiagnostic(tag, message);
+    else console.error(`[safe-proxy] ${message}`);
+  });
+  ytdlp = new YtdlpBin(undefined, (upstreamProxy, tag) =>
+    safeProxy!.urlFor(upstreamProxy, tag),
+  );
+  extractionPipeline = new ExtractionPipeline(ytdlp);
   try {
     db = new JobsDb(appDataDir);
   } catch (error) {
@@ -227,15 +212,13 @@ async function initializeRuntime(): Promise<boolean> {
     persisted.maxConcurrent <= MAX_CONCURRENT_LIMIT
       ? Math.floor(persisted.maxConcurrent)
       : DEFAULT_MAX_CONCURRENT;
-  if (persisted?.cookiesFromBrowser) {
-    try {
-      ytdlp.setCookiesFromBrowser(asBrowser(persisted.cookiesFromBrowser));
-    } catch (error) {
-      console.error("Ignoring invalid persisted cookiesFromBrowser:", error);
-    }
+  let logFiles: JobLogFiles | null = null;
+  try {
+    logFiles = new JobLogFiles(path.join(appDataDir, "logs", "jobs"));
+  } catch (error) {
+    console.error("Failed to create job log directory:", error);
   }
-
-  manager = new Manager(ytdlp, initialMax, emitManagerEvent, db);
+  manager = new Manager(ytdlp, initialMax, emitManagerEvent, db, logFiles);
   manager.setNetworkOptions({
     rateLimit: persisted?.rateLimit ?? DEFAULT_NETWORK_OPTIONS.rateLimit,
     retries: persisted?.retries ?? DEFAULT_NETWORK_OPTIONS.retries,
@@ -249,10 +232,9 @@ async function initializeRuntime(): Promise<boolean> {
     persisted.historyRetentionDays > 0
   ) {
     manager.pruneTerminalHistory(
-      Date.now() - persisted.historyRetentionDays * 24 * 60 * 60 * 1000,
+      Date.now() - persisted.historyRetentionDays * DAY_MS,
     );
   }
-  manager.start();
   return true;
 }
 
@@ -272,12 +254,12 @@ app.on("before-quit", (event) => {
     return;
   }
   event.preventDefault();
-  void requestQuitWithDownloadCheck();
+  void requestQuit();
 });
 
 app.on("will-quit", () => {
-  tray?.destroy();
-  tray = null;
   db?.close();
   db = null;
+  void safeProxy?.close();
+  safeProxy = null;
 });

@@ -1,3 +1,4 @@
+import { findDeno, jsRuntimeArgs } from "../core/js-runtime";
 import {
   findExecutableOnPath,
   spawnAndCapture,
@@ -22,6 +23,7 @@ export interface ProbeFormat {
   tbr: number | null;
   abr: number | null;
   note: string | null;
+  protocol: string | null;
 }
 
 export interface ProbeEntry {
@@ -47,22 +49,19 @@ const PROBE_TIMEOUT_MS = 60_000;
 const VERSION_TIMEOUT_MS = 10_000;
 const MAX_PROBE_OUTPUT_BYTES = 32 * 1024 * 1024;
 const MAX_VERSION_OUTPUT_BYTES = 64 * 1024;
+export const IMPERSONATION_ARGS = ["--impersonate", "chrome"] as const;
 
 export class YtdlpBin {
-  private cookiesFromBrowser: string | null = null;
   private resolved: Promise<YtdlpInfo> | null = null;
 
-  constructor(private readonly spawn?: ProcessSpawner) {}
-
-  setCookiesFromBrowser(browser: string | null): void {
-    this.cookiesFromBrowser = browser;
-  }
-
-  cookiesArgs(): string[] {
-    return this.cookiesFromBrowser
-      ? ["--cookies-from-browser", this.cookiesFromBrowser]
-      : [];
-  }
+  constructor(
+    private readonly spawn?: ProcessSpawner,
+    private readonly safeProxyUrlFor?: (
+      upstreamProxy: string,
+      tag?: string,
+    ) => string,
+    private readonly findJsRuntime: () => string | null = findDeno,
+  ) {}
 
   ensure(): Promise<YtdlpInfo> {
     if (!this.resolved) {
@@ -84,7 +83,9 @@ export class YtdlpBin {
         "--flat-playlist",
         "--no-warnings",
         "--no-playlist-reverse",
-        ...this.cookiesArgs(),
+        ...IMPERSONATION_ARGS,
+        ...this.runtimeArgs(),
+        ...this.proxyArgs(),
         url,
       ],
       {
@@ -94,6 +95,20 @@ export class YtdlpBin {
       },
     );
     return parseProbe(JSON.parse(stdout) as Record<string, unknown>, url);
+  }
+
+  // Resolved on every call so installing Deno takes effect without a restart.
+  runtimeArgs(): string[] {
+    return jsRuntimeArgs(this.findJsRuntime());
+  }
+
+  proxyUrl(override: string, tag?: string): string {
+    return this.safeProxyUrlFor?.(override.trim(), tag) ?? override.trim();
+  }
+
+  private proxyArgs(): string[] {
+    const proxy = this.proxyUrl("");
+    return proxy ? ["--proxy", proxy] : [];
   }
 }
 
@@ -128,6 +143,7 @@ function parseFormat(fmt: Record<string, unknown>): ProbeFormat | null {
     tbr: optionalNumber(fmt.tbr),
     abr: optionalNumber(fmt.abr),
     note: optionalString(fmt.format_note),
+    protocol: optionalString(fmt.protocol),
   };
 }
 
@@ -183,11 +199,43 @@ async function resolveBinary(spawn?: ProcessSpawner): Promise<YtdlpInfo> {
       "yt-dlp was not found on PATH. Install yt-dlp, add it to PATH, then restart Fetchlane.",
     );
   }
+  const [version, targets] = await Promise.all([
+    versionOf(binPath, spawn),
+    impersonationTargets(binPath, spawn),
+  ]);
+  if (!hasChromeImpersonation(targets)) {
+    throw new Error(
+      'yt-dlp does not have curl_cffi Chrome impersonation available. Install it with `python -m pip install "yt-dlp[default,curl-cffi]"`, then restart Fetchlane.',
+    );
+  }
   return {
     path: binPath,
-    version: await versionOf(binPath, spawn),
+    version,
     source: "system",
   };
+}
+
+function impersonationTargets(
+  path: string,
+  spawn?: ProcessSpawner,
+): Promise<string> {
+  return runCapture(path, ["--list-impersonate-targets"], {
+    timeoutMs: VERSION_TIMEOUT_MS,
+    maxBytes: MAX_VERSION_OUTPUT_BYTES,
+    spawn,
+  });
+}
+
+export function hasChromeImpersonation(output: string): boolean {
+  return output.split("\n").some((line) => {
+    const normalized = line.toLowerCase();
+    return (
+      normalized.includes("chrome") &&
+      normalized.includes("curl_cffi") &&
+      !normalized.includes("unavailable") &&
+      !normalized.includes("not available")
+    );
+  });
 }
 
 async function runCapture(

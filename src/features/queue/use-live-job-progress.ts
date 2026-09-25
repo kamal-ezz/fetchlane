@@ -1,16 +1,11 @@
-import { useEffect, useState } from "react";
-import type { Job, JobState } from "@/lib/types";
-
-interface ProgressClock {
-  nowMs: number;
-  anchorAtMs: number;
-  lastProgressAtMs: number;
-}
+import type { Job, JobState, Progress } from "@/lib/types";
 
 export interface LiveJobProgress {
   active: boolean;
   downloadedBytes: number | null;
   etaSeconds: number | null;
+  fragmentCount: number | null;
+  fragmentIndex: number | null;
   indeterminate: boolean;
   percent: number | null;
   processing: boolean;
@@ -37,140 +32,54 @@ export function progressColor(state: JobState): string {
   }
 }
 
-export function useLiveJobProgress(job: Job): LiveJobProgress {
-  const [clock, setClock] = useState<ProgressClock>(() => createClock());
+export function useLiveJobProgress(
+  job: Job,
+  currentProgress: Progress = job.progress,
+): LiveJobProgress {
   const {
     downloadedBytes,
     totalBytes,
     totalBytesEstimate,
     speedBps,
     etaSeconds,
-  } = job.progress;
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-anchors the clock whenever yt-dlp reports new progress
-  useEffect(() => {
-    const now = Date.now();
-    setClock((previous) => ({
-      nowMs: now,
-      anchorAtMs: now,
-      lastProgressAtMs:
-        job.state === "running" ? now : previous.lastProgressAtMs,
-    }));
-  }, [
-    downloadedBytes,
-    totalBytes,
-    totalBytesEstimate,
-    speedBps,
-    etaSeconds,
-    job.state,
-  ]);
-
-  useEffect(() => {
-    if (job.state !== "running") return;
-    const timer = window.setInterval(() => {
-      setClock((previous) => ({ ...previous, nowMs: Date.now() }));
-    }, 120);
-    return () => window.clearInterval(timer);
-  }, [job.state]);
+  } = currentProgress;
 
   const active = ["running", "pausing", "paused"].includes(job.state);
-  const stage = job.state === "running" ? (job.progress.stage ?? null) : null;
+  const stage =
+    job.state === "running" ? (currentProgress.stage ?? null) : null;
   const total = totalBytes ?? totalBytesEstimate;
-  const speed = projectedSpeed(job.state, speedBps, clock);
-  const downloaded = projectedBytes(
-    job.state,
-    downloadedBytes,
-    total,
-    speed,
-    clock,
-  );
-  const eta = projectedEta(
-    job.state,
-    etaSeconds,
-    total,
-    downloaded,
-    speed,
-    clock,
-  );
-  const percent = progressPercent(job, total, downloaded);
+  const percent = progressPercent(job, currentProgress, total);
 
   const indeterminate = percent === null && job.state !== "completed";
 
   return {
     active,
-    downloadedBytes: downloaded,
-    etaSeconds: eta,
+    downloadedBytes,
+    etaSeconds,
+    fragmentCount: currentProgress.fragmentCount ?? null,
+    fragmentIndex: currentProgress.fragmentIndex ?? null,
     indeterminate,
     percent,
     processing: stage === "processing",
     showBar:
       (active || job.state === "completed" || job.state === "queued") &&
       (percent !== null || job.state === "running"),
-    speedBps: speed,
+    speedBps,
     stage,
     totalBytes: total,
   };
 }
 
-function createClock(): ProgressClock {
-  const now = Date.now();
-  return { nowMs: now, anchorAtMs: now, lastProgressAtMs: now };
-}
-
-function projectedSpeed(
-  state: JobState,
-  speed: number | null,
-  clock: ProgressClock,
-): number | null {
-  if (state !== "running" || speed === null) return speed;
-  const idleMs = clock.nowMs - clock.lastProgressAtMs;
-  if (idleMs >= 6_000) return 0;
-  if (idleMs <= 1_500) return speed;
-  return Math.max(0, speed * (1 - (idleMs - 1_500) / 4_500));
-}
-
-function projectedBytes(
-  state: JobState,
-  downloaded: number | null,
-  total: number | null,
-  speed: number | null,
-  clock: ProgressClock,
-): number | null {
-  if (state !== "running" || downloaded === null || !speed) return downloaded;
-  const projected =
-    downloaded + ((clock.nowMs - clock.anchorAtMs) / 1_000) * speed;
-  return total === null
-    ? Math.max(downloaded, projected)
-    : Math.max(0, Math.min(total, projected));
-}
-
-function projectedEta(
-  state: JobState,
-  eta: number | null,
-  total: number | null,
-  downloaded: number | null,
-  speed: number | null,
-  clock: ProgressClock,
-): number | null {
-  if (state !== "running") return eta;
-  if (total !== null && downloaded !== null && speed && speed > 0) {
-    return Math.max(0, (total - downloaded) / speed);
-  }
-  return eta === null
-    ? null
-    : Math.max(0, eta - (clock.nowMs - clock.anchorAtMs) / 1_000);
-}
-
 function progressPercent(
   job: Job,
+  progress: Progress,
   total: number | null,
-  downloaded: number | null,
 ): number | null {
   if (job.state === "completed") return 100;
-  if (total !== null && total > 0 && downloaded !== null) {
-    return Math.max(0, Math.min(100, (downloaded / total) * 100));
+  if (total !== null && total > 0 && progress.downloadedBytes !== null) {
+    return Math.max(0, Math.min(100, (progress.downloadedBytes / total) * 100));
   }
-  return job.progress.percent == null
+  return progress.percent == null
     ? null
-    : Math.max(0, Math.min(100, job.progress.percent));
+    : Math.max(0, Math.min(100, progress.percent));
 }

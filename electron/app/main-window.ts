@@ -1,9 +1,9 @@
 import { BrowserWindow, screen } from "electron";
 import type { JobsDb } from "../services/db";
 import { isTrustedRendererUrl } from "../core/security";
+import { isVisibleOnAnyWorkArea } from "../core/window-bounds";
 
 const BOUNDS_PERSIST_DELAY_MS = 400;
-const MIN_VISIBLE_EDGE_PX = 80;
 
 export interface WindowState {
   width: number;
@@ -19,28 +19,18 @@ export interface MainWindowOptions {
   iconPath: string;
   preloadPath: string;
   db: JobsDb | null;
-  shouldHideOnClose: () => boolean;
+  canClose: () => boolean;
+  onCloseRequested: () => void;
 }
 
-export interface WorkArea {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export function isVisibleOnAnyWorkArea(
-  bounds: WorkArea,
-  workAreas: readonly WorkArea[],
-): boolean {
-  return workAreas.some((area) => {
-    const left = Math.max(bounds.x, area.x);
-    const top = Math.max(bounds.y, area.y);
-    const width = Math.min(bounds.x + bounds.width, area.x + area.width) - left;
-    const height =
-      Math.min(bounds.y + bounds.height, area.y + area.height) - top;
-    return width > MIN_VISIBLE_EDGE_PX && height > MIN_VISIBLE_EDGE_PX;
-  });
+export function handleWindowClose(
+  canClose: boolean,
+  preventDefault: () => void,
+  onCloseRequested: () => void,
+): void {
+  if (canClose) return;
+  preventDefault();
+  onCloseRequested();
 }
 
 function denySessionPermissions(targetSession: Electron.Session): void {
@@ -194,10 +184,11 @@ export class MainWindowController {
     window.on("close", (event) => {
       if (this.persistTimer) clearTimeout(this.persistTimer);
       flush();
-      if (this.options.shouldHideOnClose()) {
-        event.preventDefault();
-        window.hide();
-      }
+      handleWindowClose(
+        this.options.canClose(),
+        () => event.preventDefault(),
+        this.options.onCloseRequested,
+      );
     });
   }
 

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { validatePresets } from "../../core/validation/presets";
 import { validateSettings } from "../../core/validation/settings";
+import { restorePreference } from "../../ipc/register";
 
 const settings = {
   outputDir: "/tmp/downloads",
   recentOutputDirs: ["/tmp/downloads"],
   maxConcurrent: 4,
-  cookiesFromBrowser: null,
   rateLimit: "",
   retries: 10,
   concurrentFragments: 1,
@@ -66,5 +66,11 @@ describe("preset validation", () => {
       validatePresets([{ ...preset, extraArgs: ["-o/tmp/file"] }]),
     ).toThrow("disallowed yt-dlp option");
     expect(() => validatePresets([preset, preset])).toThrow("duplicate id");
+  });
+});
+
+describe("persisted preference restoration", () => {
+  it("ignores malformed stored presets", () => {
+    expect(restorePreference([{ id: "broken" }], validatePresets)).toBeNull();
   });
 });

@@ -42,7 +42,7 @@ describe("checkFfmpegDependency", () => {
       resolvePath: () => "/usr/bin/ffmpeg",
     });
     expect(spawn).toHaveBeenCalledWith(
-      "ffmpeg",
+      "/usr/bin/ffmpeg",
       ["-version"],
       expect.objectContaining({ shell: false }),
     );
