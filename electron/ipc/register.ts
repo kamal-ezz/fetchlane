@@ -119,6 +119,11 @@ export function registerIpcHandlers(
     const error = await shell.openPath(asPath(value, "path"));
     return error || null;
   });
+  ipcMain.handle("open-job-log", async (_, id) => {
+    const logPath = manager.logPath(asId(id));
+    if (!logPath) return "No log has been recorded for this download yet.";
+    return (await shell.openPath(logPath)) || null;
+  });
   ipcMain.handle("show-in-folder", (_, value) => {
     shell.showItemInFolder(asPath(value, "path"));
   });

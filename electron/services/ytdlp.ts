@@ -54,7 +54,10 @@ export class YtdlpBin {
 
   constructor(
     private readonly spawn?: ProcessSpawner,
-    private readonly safeProxyUrlFor?: (upstreamProxy: string) => string,
+    private readonly safeProxyUrlFor?: (
+      upstreamProxy: string,
+      tag?: string,
+    ) => string,
   ) {}
 
   ensure(): Promise<YtdlpInfo> {
@@ -90,8 +93,8 @@ export class YtdlpBin {
     return parseProbe(JSON.parse(stdout) as Record<string, unknown>, url);
   }
 
-  proxyUrl(override: string): string {
-    return this.safeProxyUrlFor?.(override.trim()) ?? override.trim();
+  proxyUrl(override: string, tag?: string): string {
+    return this.safeProxyUrlFor?.(override.trim(), tag) ?? override.trim();
   }
 
   private proxyArgs(): string[] {

@@ -229,6 +229,16 @@ describe("retry helpers", () => {
     ).toBe("temporary network issue");
   });
 
+  it("retries fragments that stayed unavailable after fragment retries", () => {
+    expect(
+      retryableFailureReason(
+        1,
+        "ERROR: fragment 12 not found, unable to continue",
+        [],
+      ),
+    ).toBe("temporary network issue");
+  });
+
   it("does not retry permanent extraction failures", () => {
     expect(
       retryableFailureReason(
@@ -247,6 +257,27 @@ describe("classifyDownloadFailure", () => {
       "ERROR: Postprocessing: ffmpeg and ffprobe not found",
       [],
       "FFmpeg is required to finish this download. Install FFmpeg and try again.",
+    ],
+    [
+      "FFmpeg is missing for a merge",
+      "ERROR: You have requested merging of multiple formats but ffmpeg is not installed. Aborting due to --abort-on-error",
+      [],
+      "FFmpeg is required to finish this download. Install FFmpeg and try again.",
+    ],
+    [
+      "a merge of corrupt media",
+      "ERROR: Postprocessing: Conversion failed!",
+      [
+        "[download] Got error: Failed to perform, curl: (7) CONNECT tunnel failed, response 502. Retrying (1/10)...",
+        '[Merger] Merging formats into "/downloads/video.mkv"',
+      ],
+      "Merging or converting the downloaded media failed. The downloaded files may be incomplete; retry to download them again from scratch.",
+    ],
+    [
+      "an unavailable fragment",
+      "ERROR: fragment 12 not found, unable to continue",
+      [],
+      "A temporary network problem interrupted the download. Check your connection and try again.",
     ],
     [
       "login or cookies are required",
@@ -726,6 +757,7 @@ describe("Manager queue and history APIs", () => {
     expect(args).toContain("--retries");
     expect(args[args.indexOf("--retries") + 1]).toBe("7");
     expect(args[args.indexOf("--fragment-retries") + 1]).toBe("7");
+    expect(args).toContain("--abort-on-unavailable-fragments");
     expect(args).toContain("http://job-proxy");
     expect(args[args.indexOf("-N") + 1]).toBe("2");
   });

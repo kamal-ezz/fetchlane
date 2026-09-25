@@ -23,6 +23,7 @@ declare global {
       resume: (id: string) => Promise<unknown>;
       cancel: (id: string) => Promise<unknown>;
       remove: (id: string) => Promise<unknown>;
+      openJobLog: (id: string) => Promise<unknown>;
       listJobs: () => Promise<unknown>;
       storageCheck: (
         directory: string,
@@ -93,6 +94,7 @@ export const api = {
   resume: (id: string) => bridge.resume(id) as Promise<void>,
   cancel: (id: string) => bridge.cancel(id) as Promise<void>,
   remove: (id: string) => bridge.remove(id) as Promise<void>,
+  openJobLog: (id: string) => bridge.openJobLog(id) as Promise<string | null>,
   listJobs: () => bridge.listJobs() as Promise<Job[]>,
   storageCheck: (directory: string, requiredBytes: number | null = null) =>
     bridge.storageCheck(directory, requiredBytes) as Promise<StorageCheck>,

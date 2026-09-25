@@ -19,9 +19,15 @@ function sponsorBlockArgs(config: SponsorBlockConfig | null | undefined) {
   ];
 }
 
+export interface DownloadArgOptions {
+  // Ignore files from earlier attempts instead of resuming from them.
+  forceOverwrites?: boolean;
+}
+
 export function buildDownloadArgs(
   spec: JobSpec,
   network: NetworkOptions,
+  { forceOverwrites = false }: DownloadArgOptions = {},
 ): string[] {
   const args: string[] = [
     "--ignore-config",
@@ -48,6 +54,9 @@ export function buildDownloadArgs(
   }
   args.push("--retries", String(network.retries));
   args.push("--fragment-retries", String(network.retries));
+  // Skipped fragments leave a corrupt file that only fails later at merge time.
+  args.push("--abort-on-unavailable-fragments");
+  if (forceOverwrites) args.push("--force-overwrites");
   if (network.concurrentFragments > 1) {
     args.push("-N", String(network.concurrentFragments));
   }

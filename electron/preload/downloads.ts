@@ -11,6 +11,7 @@ export const downloadsBridge = {
   resume: (id: string) => invoke("resume", id),
   cancel: (id: string) => invoke("cancel", id),
   remove: (id: string) => invoke("remove", id),
+  openJobLog: (id: string) => invoke("open-job-log", id),
   listJobs: () => invoke("list-jobs"),
   reorderQueue: (ids: string[]) => invoke("reorder-queue", ids),
   clearTerminalHistory: () => invoke("clear-terminal-history"),

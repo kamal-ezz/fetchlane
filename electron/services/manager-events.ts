@@ -1,4 +1,5 @@
 import type { JobsDb } from "./db";
+import type { JobLogFiles } from "./job-log";
 import { isTerminal, type Job, type JobState } from "./manager.types";
 
 const LOG_TAIL_MAX = 200;
@@ -17,6 +18,7 @@ export class ManagerEvents {
     private readonly jobs: Map<string, Job>,
     private readonly emit: Emit,
     private readonly db: JobsDb | null,
+    private readonly logFiles: JobLogFiles | null = null,
   ) {}
 
   emitProgress(id: string): void {
@@ -52,6 +54,7 @@ export class ManagerEvents {
     const job = this.jobs.get(id);
     if (!job) return;
     job.logTail.push(line);
+    this.logFiles?.append(id, line);
     if (job.logTail.length > LOG_TAIL_MAX) {
       job.logTail.splice(0, job.logTail.length - LOG_TAIL_MAX);
     }
@@ -66,6 +69,7 @@ export class ManagerEvents {
       job.finishedAt = isTerminal(state) ? Date.now() : null;
       this.db?.upsert(job);
     }
+    if (isTerminal(state) || state === "paused") void this.logFiles?.close(id);
     this.emitState(id, state, error);
   }
 

@@ -22,12 +22,14 @@ import { buildDownloadArgs } from "./ytdlp-args";
 import { runYtdlpAttempt, type AttemptResult } from "./job-runner";
 import { terminateProcessTree, type TerminationSignal } from "./process-tree";
 import {
+  MERGE_FAILURE_MESSAGE,
   automaticRetryAttempts,
   classifyDownloadFailure,
   retryDelayMs,
   retryableFailureReason,
 } from "./download-failure";
 import { ManagerEvents } from "./manager-events";
+import type { JobLogFiles } from "./job-log";
 import { parseProxyUrl } from "../core/proxy-url";
 import type { RunningJob } from "./manager-runtime.types";
 
@@ -42,6 +44,11 @@ interface JobRunPreparation {
   network: NetworkOptions;
   retryLimit: number;
   binPath: string;
+}
+
+interface BuildArgsOptions {
+  jobId?: string;
+  forceOverwrites?: boolean;
 }
 
 interface JobRunOutcome {
@@ -92,6 +99,28 @@ function sanitizedProxy(value: unknown, fallback: string): string {
   }
 }
 
+const OWN_LOG_PREFIX = "[fetchlane] ";
+
+// Fetchlane's own notes quote yt-dlp arguments, which must not be mistaken
+// for yt-dlp output when deciding whether a failure is worth retrying.
+function ytdlpLines(lines: readonly string[]): string[] {
+  return lines.filter((line) => !line.startsWith(OWN_LOG_PREFIX));
+}
+
+function redactProxyCredentials(args: readonly string[]): string[] {
+  return args.map((arg, index) => {
+    if (args[index - 1] !== "--proxy") return arg;
+    try {
+      const url = new URL(arg);
+      if (url.username) url.username = "***";
+      if (url.password) url.password = "***";
+      return url.toString();
+    } catch {
+      return "***";
+    }
+  });
+}
+
 export class Manager {
   private jobs = new Map<string, Job>();
   private running = new Map<string, RunningJob>();
@@ -103,17 +132,21 @@ export class Manager {
   private db: JobsDb | null;
   private updates: ManagerEvents;
   private network: NetworkOptions = { ...DEFAULT_NETWORK_OPTIONS };
+  private freshRestarts = new Set<string>();
+  private logFiles: JobLogFiles | null;
 
   constructor(
     ytdlp: YtdlpBin,
     maxConcurrent: number,
     emit: Emit,
     db: JobsDb | null = null,
+    logFiles: JobLogFiles | null = null,
   ) {
     this.ytdlp = ytdlp;
     this.maxConcurrent = maxConcurrent;
     this.db = db;
-    this.updates = new ManagerEvents(this.jobs, emit, db);
+    this.logFiles = logFiles;
+    this.updates = new ManagerEvents(this.jobs, emit, db, logFiles);
     if (db) {
       const restoredQueue: Job[] = [];
       for (const j of db.loadAll()) {
@@ -263,17 +296,40 @@ export class Manager {
   }
 
   // Retrying in place keeps the job ID and output path, which is what lets
-  // yt-dlp continue from the partial file it already wrote.
+  // yt-dlp continue from the partial file it already wrote. After a failed
+  // merge those files are the problem, so that retry starts from scratch.
   retry(id: string): void {
     const job = this.jobs.get(id);
-    if (job?.state !== "failed") return;
+    if (job?.state !== "failed" && job?.state !== "cancelled") return;
+    const fresh = job.error === MERGE_FAILURE_MESSAGE;
+    if (fresh) this.freshRestarts.add(id);
+    this.log(
+      id,
+      fresh
+        ? "retry requested; re-downloading from scratch because the previous merge failed"
+        : `retry requested after ${job.state} job; resuming from any partial files`,
+    );
     this.requeue(id, job);
   }
 
   resume(id: string): void {
     const job = this.jobs.get(id);
     if (job?.state !== "paused") return;
+    this.log(id, "resume requested");
     this.requeue(id, job);
+  }
+
+  // Diagnostics from outside the job's own process, such as the safe proxy.
+  recordDiagnostic(id: string, message: string): void {
+    if (this.running.has(id)) this.log(id, message);
+  }
+
+  logPath(id: string): string | null {
+    return this.logFiles?.existingPath(id) ?? null;
+  }
+
+  private log(id: string, message: string): void {
+    this.updates.appendLog(id, `${OWN_LOG_PREFIX}${message}`);
   }
 
   private requeue(id: string, job: Job): void {
@@ -290,6 +346,7 @@ export class Manager {
   cancel(id: string): void {
     const rj = this.running.get(id);
     if (rj) {
+      if (!rj.cancelRequested) this.log(id, "cancel requested");
       rj.cancelRequested = true;
       if (rj.retryTimer) {
         clearTimeout(rj.retryTimer);
@@ -324,8 +381,10 @@ export class Manager {
     this.cancel(id);
     this.updates.flushProgress(id);
     this.jobs.delete(id);
+    this.freshRestarts.delete(id);
     this.persistQueuePositions();
     this.db?.delete(id);
+    this.logFiles?.remove(id);
   }
 
   clearTerminalHistory(): number {
@@ -333,7 +392,7 @@ export class Manager {
       .filter((job) => isTerminal(job.state))
       .map((job) => job.id);
     this.db?.deleteTerminalJobs();
-    for (const id of terminalIds) this.jobs.delete(id);
+    for (const id of terminalIds) this.forget(id);
     return terminalIds.length;
   }
 
@@ -350,8 +409,14 @@ export class Manager {
       )
       .map((job) => job.id);
     this.db?.deleteTerminalJobsBefore(cutoffMs);
-    for (const id of terminalIds) this.jobs.delete(id);
+    for (const id of terminalIds) this.forget(id);
     return terminalIds.length;
+  }
+
+  private forget(id: string): void {
+    this.jobs.delete(id);
+    this.freshRestarts.delete(id);
+    this.logFiles?.remove(id);
   }
 
   private tick(): void {
@@ -409,16 +474,17 @@ export class Manager {
       wakeRetryWait: null,
       forceKillTimer: null,
       attempt: 0,
+      forceOverwrites: this.freshRestarts.delete(id),
       tracker: newStreamTracker(),
     };
     this.running.set(id, runningJob);
     this.updates.setState(id, "running", null);
-    return {
-      runningJob,
-      network,
-      retryLimit: automaticRetryAttempts(network.retries),
-      binPath,
-    };
+    const retryLimit = automaticRetryAttempts(network.retries);
+    this.log(
+      id,
+      `run started: ${job.spec.url} (yt-dlp ${binPath}, up to ${retryLimit + 1} attempts)`,
+    );
+    return { runningJob, network, retryLimit, binPath };
   }
 
   private async runWithRetries(
@@ -433,8 +499,16 @@ export class Manager {
     try {
       for (let attempt = 0; ; attempt++) {
         runningJob.attempt = attempt + 1;
+        this.log(id, `attempt ${attempt + 1}/${retryLimit + 1} started`);
         const { exitCode, lastStderrLine, recentStderrLines } =
           await this.runAttempt(id, binPath, runningJob, network);
+        runningJob.forceOverwrites = false;
+        this.log(
+          id,
+          exitCode === null
+            ? `attempt ${attempt + 1} ended without an exit code (killed or crashed)`
+            : `attempt ${attempt + 1} exited with code ${exitCode}`,
+        );
         if (runningJob.cancelRequested) {
           state = "cancelled";
           error = null;
@@ -459,17 +533,23 @@ export class Manager {
             ? retryableFailureReason(
                 exitCode,
                 lastStderrLine,
-                job?.logTail ?? [],
+                ytdlpLines(job?.logTail ?? []),
               )
             : null;
         if (!retryReason) {
+          this.log(
+            id,
+            attempt < retryLimit
+              ? "not retrying automatically: the failure does not look temporary"
+              : "not retrying automatically: attempts exhausted",
+          );
           state = "failed";
           break;
         }
         const delay = retryDelayMs(attempt + 1);
-        this.updates.appendLog(
+        this.log(
           id,
-          `[fetchlane] ${retryReason}; retrying in ${Math.round(delay / 1000)}s (attempt ${attempt + 2}/${retryLimit + 1})`,
+          `${retryReason}; retrying in ${Math.round(delay / 1000)}s (attempt ${attempt + 2}/${retryLimit + 1})`,
         );
         if (!(await this.waitForRetryDelay(runningJob, delay))) {
           state = runningJob.pauseRequested ? "paused" : "cancelled";
@@ -492,18 +572,25 @@ export class Manager {
             outcome.lastExitCode,
           )
         : outcome.error;
+    if (outcome.state === "failed") {
+      this.log(id, `run failed: ${error}`);
+      this.log(id, `last yt-dlp error: ${outcome.lastFailureLine ?? "(none)"}`);
+    } else {
+      this.log(id, `run ended: ${outcome.state}`);
+    }
     this.updates.setState(id, outcome.state, error);
   }
 
   private async buildArgs(
     spec: JobSpec,
     network: NetworkOptions = this.networkForSpec(spec),
+    { jobId, forceOverwrites = false }: BuildArgsOptions = {},
   ): Promise<string[]> {
     const effectiveNetwork = {
       ...network,
-      proxy: this.ytdlp.proxyUrl(network.proxy),
+      proxy: this.ytdlp.proxyUrl(network.proxy, jobId),
     };
-    return buildDownloadArgs(spec, effectiveNetwork);
+    return buildDownloadArgs(spec, effectiveNetwork, { forceOverwrites });
   }
 
   private async runAttempt(
@@ -521,9 +608,14 @@ export class Manager {
       };
     }
     rj.tracker = newStreamTracker();
+    const args = await this.buildArgs(job.spec, network, {
+      jobId: id,
+      forceOverwrites: rj.forceOverwrites,
+    });
+    this.log(id, `command: yt-dlp ${redactProxyCredentials(args).join(" ")}`);
     const result = await runYtdlpAttempt({
       binPath,
-      args: await this.buildArgs(job.spec, network),
+      args,
       onSpawn: (proc) => {
         rj.proc = proc;
       },

@@ -4,7 +4,11 @@ import * as net from "node:net";
 import type { LookupFunction } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { createSafeLookup } from "../services/safe-network";
-import { startSafeProxy, type SafeProxy } from "../services/safe-proxy";
+import {
+  startSafeProxy,
+  type ProxyFailure,
+  type SafeProxy,
+} from "../services/safe-proxy";
 
 const proxies: SafeProxy[] = [];
 
@@ -25,6 +29,35 @@ describe("safe proxy", () => {
     await expect(
       proxyConnectStatus(proxy.url, "blocked.example"),
     ).resolves.toBe(502);
+  });
+
+  it("reports why a tagged tunnel failed instead of only answering 502", async () => {
+    const failures: ProxyFailure[] = [];
+    const proxy = await startSafeProxy(
+      createSafeLookup(resolvedLookup([{ address: "127.0.0.1", family: 4 }])),
+      (failure) => failures.push(failure),
+    );
+    proxies.push(proxy);
+
+    await expect(
+      proxyConnectStatus(proxy.urlFor("", "job-1"), "blocked.example"),
+    ).resolves.toBe(502);
+
+    expect(failures).toEqual([
+      {
+        tag: "job-1",
+        target: "blocked.example:443",
+        reason: expect.stringContaining("Blocked private network address"),
+      },
+    ]);
+  });
+
+  it("keeps untagged direct routes credential-free", async () => {
+    const proxy = await startSafeProxy();
+    proxies.push(proxy);
+
+    expect(proxy.urlFor("")).toBe(proxy.url);
+    expect(new URL(proxy.urlFor("", "../bad tag")).username).toBe("");
   });
 
   it("pins an upstream proxy request to the resolved public target", async () => {

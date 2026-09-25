@@ -9,17 +9,34 @@ import { createSafeLookup } from "./safe-network";
 
 export interface SafeProxy {
   url: string;
-  urlFor(upstreamProxy: string): string;
+  urlFor(upstreamProxy: string, tag?: string): string;
   close(): Promise<void>;
 }
+
+// The proxy answers failed connections with a bare 502, so yt-dlp never sees
+// why; failures are reported here instead, tagged with the requesting job.
+export interface ProxyFailure {
+  tag: string | null;
+  target: string;
+  reason: string;
+}
+
+export type ProxyFailureListener = (failure: ProxyFailure) => void;
 
 interface ProxyRoute {
   upstream: URL | null;
   valid: boolean;
+  tag: string | null;
+  fail: (target: string, reason: unknown) => void;
 }
+
+// Routes without an upstream proxy still need credentials to carry a tag.
+const DIRECT_ROUTE_TOKEN = "direct";
+const ROUTE_TAG_RE = /^[A-Za-z0-9-]{1,64}$/;
 
 export async function startSafeProxy(
   lookup: LookupFunction = createSafeLookup(),
+  onFailure: ProxyFailureListener = () => {},
 ): Promise<SafeProxy> {
   const httpAgent = new http.Agent({ lookup });
   const httpsAgent = new https.Agent({ lookup });
@@ -29,7 +46,7 @@ export async function startSafeProxy(
     void forwardRequest(
       request,
       response,
-      routeForRequest(request, upstreamByToken),
+      routeForRequest(request, upstreamByToken, onFailure),
       lookup,
       httpAgent,
       httpsAgent,
@@ -40,7 +57,7 @@ export async function startSafeProxy(
       request,
       socket,
       head,
-      routeForRequest(request, upstreamByToken),
+      routeForRequest(request, upstreamByToken, onFailure),
       lookup,
       httpAgent,
       httpsAgent,
@@ -58,19 +75,21 @@ export async function startSafeProxy(
   const url = `http://127.0.0.1:${address.port}`;
   return {
     url,
-    urlFor(upstreamProxy) {
+    urlFor(upstreamProxy, tag) {
       const upstream = parseProxyUrl(upstreamProxy);
-      if (!upstream) return url;
-      const key = upstream.toString();
-      let token = tokenByUpstream.get(key);
-      if (!token) {
-        token = randomBytes(24).toString("base64url");
+      const routeTag = tag && ROUTE_TAG_RE.test(tag) ? tag : null;
+      if (!upstream && !routeTag) return url;
+      let token = DIRECT_ROUTE_TOKEN;
+      if (upstream) {
+        const key = upstream.toString();
+        token =
+          tokenByUpstream.get(key) ?? randomBytes(24).toString("base64url");
         tokenByUpstream.set(key, token);
         upstreamByToken.set(token, upstream);
       }
       const routedUrl = new URL(url);
       routedUrl.username = token;
-      routedUrl.password = "route";
+      routedUrl.password = routeTag ?? "route";
       return routedUrl.toString();
     },
     close: () =>
@@ -108,10 +127,15 @@ async function forwardRequest(
   let transport = target.protocol === "https:" ? https : http;
   let agent = target.protocol === "https:" ? httpsAgent : httpAgent;
   if (route.upstream) {
+    let lookupError: unknown = null;
     const address = await resolvePublicAddress(target.hostname, lookup).catch(
-      () => null,
+      (error: unknown) => {
+        lookupError = error;
+        return null;
+      },
     );
     if (!address) {
+      route.fail(target.host, lookupError);
       respondWithError(response, 502, "Proxy target was blocked.");
       return;
     }
@@ -140,7 +164,8 @@ async function forwardRequest(
       upstreamResponse.pipe(response);
     },
   );
-  upstreamRequest.on("error", () => {
+  upstreamRequest.on("error", (error) => {
+    route.fail(target.host, error);
     if (!response.headersSent) {
       respondWithError(response, 502, "Proxy request failed.");
     } else {
@@ -169,16 +194,24 @@ async function tunnelRequest(
     socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
     return;
   }
+  const targetLabel = `${target.host}:${target.port}`;
   if (!route.upstream) {
     const upstream = net.createConnection({ ...target, lookup });
-    connectTunnel(socket, head, upstream);
+    connectTunnel(socket, head, upstream, (error) =>
+      route.fail(targetLabel, error),
+    );
     return;
   }
 
+  let lookupError: unknown = null;
   const address = await resolvePublicAddress(target.host, lookup).catch(
-    () => null,
+    (error: unknown) => {
+      lookupError = error;
+      return null;
+    },
   );
   if (!address) {
+    route.fail(targetLabel, lookupError);
     socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
     return;
   }
@@ -194,6 +227,10 @@ async function tunnelRequest(
   });
   proxyRequest.on("connect", (proxyResponse, upstream, upstreamHead) => {
     if (proxyResponse.statusCode !== 200) {
+      route.fail(
+        targetLabel,
+        `upstream proxy answered ${proxyResponse.statusCode} ${proxyResponse.statusMessage ?? ""}`.trim(),
+      );
       upstream.destroy();
       socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
       return;
@@ -205,21 +242,28 @@ async function tunnelRequest(
     socket.pipe(upstream);
     socket.once("error", () => upstream.destroy());
   });
-  proxyRequest.once("error", () => {
+  proxyRequest.once("error", (error) => {
+    route.fail(targetLabel, error);
     socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
   });
   socket.once("error", () => proxyRequest.destroy());
   proxyRequest.end();
 }
 
-function connectTunnel(socket: Duplex, head: Buffer, upstream: net.Socket) {
+function connectTunnel(
+  socket: Duplex,
+  head: Buffer,
+  upstream: net.Socket,
+  onError: (error: Error) => void,
+) {
   upstream.once("connect", () => {
     socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
     if (head.length > 0) upstream.write(head);
     upstream.pipe(socket);
     socket.pipe(upstream);
   });
-  upstream.once("error", () => {
+  upstream.once("error", (error) => {
+    onError(error);
     socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
   });
   socket.once("error", () => upstream.destroy());
@@ -228,24 +272,59 @@ function connectTunnel(socket: Duplex, head: Buffer, upstream: net.Socket) {
 function routeForRequest(
   request: http.IncomingMessage,
   upstreamByToken: ReadonlyMap<string, URL>,
+  onFailure: ProxyFailureListener,
 ): ProxyRoute {
+  const route = (
+    upstream: URL | null,
+    valid: boolean,
+    tag: string | null = null,
+  ): ProxyRoute => ({
+    upstream,
+    valid,
+    tag,
+    fail: (target, reason) =>
+      onFailure({ tag, target, reason: failureReason(reason) }),
+  });
   const authorization = request.headers["proxy-authorization"];
-  if (!authorization) return { upstream: null, valid: true };
-  const token = basicUsername(authorization);
-  const upstream = token ? upstreamByToken.get(token) : undefined;
-  return upstream
-    ? { upstream, valid: true }
-    : { upstream: null, valid: false };
+  if (!authorization) return route(null, true);
+  const credentials = basicCredentials(authorization);
+  if (!credentials) return route(null, false);
+  const tag = ROUTE_TAG_RE.test(credentials.password)
+    ? credentials.password
+    : null;
+  if (credentials.username === DIRECT_ROUTE_TOKEN)
+    return route(null, true, tag);
+  const upstream = upstreamByToken.get(credentials.username);
+  return upstream ? route(upstream, true, tag) : route(null, false);
 }
 
-function basicUsername(authorization: string): string | null {
+function basicCredentials(
+  authorization: string,
+): { username: string; password: string } | null {
   const match = /^Basic\s+([A-Za-z0-9+/]+=*)$/i.exec(authorization);
   if (!match) return null;
   try {
-    return Buffer.from(match[1], "base64").toString("utf8").split(":", 1)[0];
+    const decoded = Buffer.from(match[1], "base64").toString("utf8");
+    const separator = decoded.indexOf(":");
+    return separator < 0
+      ? { username: decoded, password: "" }
+      : {
+          username: decoded.slice(0, separator),
+          password: decoded.slice(separator + 1),
+        };
   } catch {
     return null;
   }
+}
+
+function failureReason(reason: unknown): string {
+  if (reason instanceof Error) {
+    const code = (reason as NodeJS.ErrnoException).code;
+    return code && !reason.message.includes(code)
+      ? `${code}: ${reason.message}`
+      : reason.message;
+  }
+  return reason ? String(reason) : "unknown error";
 }
 
 function forwardedHeaders(

@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  FileText,
   Folder,
   Info,
   Pause,
@@ -60,6 +61,16 @@ export default function QueueItemActions({
     onError(null);
     try {
       await retryJob(job);
+    } catch (error) {
+      onError(errorMessage(error));
+    }
+  }
+
+  async function openLog(): Promise<void> {
+    onError(null);
+    try {
+      const failure = await api.openJobLog(job.id);
+      if (failure) onError(failure);
     } catch (error) {
       onError(errorMessage(error));
     }
@@ -188,6 +199,13 @@ export default function QueueItemActions({
               <Folder size={16} strokeWidth={1.8} aria-hidden="true" />
             </ActionButton>
           )}
+          <ActionButton
+            onClick={() => void openLog()}
+            title="Open log"
+            aria-label="Open download log"
+          >
+            <FileText size={16} strokeWidth={1.8} aria-hidden="true" />
+          </ActionButton>
           {job.state === "failed" && logTail.length > 0 && (
             <ActionButton
               onClick={() => void copyDiagnostics()}

@@ -28,6 +28,7 @@ import { Manager } from "./services/manager";
 import { DEFAULT_NETWORK_OPTIONS } from "./services/manager.types";
 import { YtdlpBin } from "./services/ytdlp";
 import { JobsDb } from "./services/db";
+import { JobLogFiles } from "./services/job-log";
 import { checkFfmpegDependency } from "./core/dependencies";
 import { ExtractionPipeline } from "./extract/pipeline";
 import { isHistoryRetentionDays } from "./core/preferences.types";
@@ -188,9 +189,13 @@ function desktopNotificationsFromSettings(): boolean {
 
 async function initializeRuntime(): Promise<boolean> {
   const appDataDir = app.getPath("userData");
-  safeProxy = await startSafeProxy();
-  ytdlp = new YtdlpBin(undefined, (upstreamProxy) =>
-    safeProxy!.urlFor(upstreamProxy),
+  safeProxy = await startSafeProxy(undefined, ({ tag, target, reason }) => {
+    const message = `network: connection to ${target} failed (${reason})`;
+    if (tag) manager?.recordDiagnostic(tag, message);
+    else console.error(`[safe-proxy] ${message}`);
+  });
+  ytdlp = new YtdlpBin(undefined, (upstreamProxy, tag) =>
+    safeProxy!.urlFor(upstreamProxy, tag),
   );
   extractionPipeline = new ExtractionPipeline(ytdlp);
   try {
@@ -207,7 +212,13 @@ async function initializeRuntime(): Promise<boolean> {
     persisted.maxConcurrent <= MAX_CONCURRENT_LIMIT
       ? Math.floor(persisted.maxConcurrent)
       : DEFAULT_MAX_CONCURRENT;
-  manager = new Manager(ytdlp, initialMax, emitManagerEvent, db);
+  let logFiles: JobLogFiles | null = null;
+  try {
+    logFiles = new JobLogFiles(path.join(appDataDir, "logs", "jobs"));
+  } catch (error) {
+    console.error("Failed to create job log directory:", error);
+  }
+  manager = new Manager(ytdlp, initialMax, emitManagerEvent, db, logFiles);
   manager.setNetworkOptions({
     rateLimit: persisted?.rateLimit ?? DEFAULT_NETWORK_OPTIONS.rateLimit,
     retries: persisted?.retries ?? DEFAULT_NETWORK_OPTIONS.retries,
