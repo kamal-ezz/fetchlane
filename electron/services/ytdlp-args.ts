@@ -22,12 +22,22 @@ function sponsorBlockArgs(config: SponsorBlockConfig | null | undefined) {
 export interface DownloadArgOptions {
   // Ignore files from earlier attempts instead of resuming from them.
   forceOverwrites?: boolean;
+  runtimeArgs?: readonly string[];
 }
+
+// Without a pause, yt-dlp spends every retry within milliseconds, so a DNS
+// hiccup of a second or two is enough to exhaust them. Back off up to 30s.
+const RETRY_SLEEP_ARGS = [
+  "--retry-sleep",
+  "http:exp=1:30",
+  "--retry-sleep",
+  "fragment:exp=1:30",
+] as const;
 
 export function buildDownloadArgs(
   spec: JobSpec,
   network: NetworkOptions,
-  { forceOverwrites = false }: DownloadArgOptions = {},
+  { forceOverwrites = false, runtimeArgs = [] }: DownloadArgOptions = {},
 ): string[] {
   const args: string[] = [
     "--ignore-config",
@@ -38,6 +48,7 @@ export function buildDownloadArgs(
     PROGRESS_TEMPLATE,
     "--no-simulate",
     ...IMPERSONATION_ARGS,
+    ...runtimeArgs,
     "-P",
     spec.outputDir,
   ];
@@ -54,6 +65,7 @@ export function buildDownloadArgs(
   }
   args.push("--retries", String(network.retries));
   args.push("--fragment-retries", String(network.retries));
+  args.push(...RETRY_SLEEP_ARGS);
   // Skipped fragments leave a corrupt file that only fails later at merge time.
   args.push("--abort-on-unavailable-fragments");
   if (forceOverwrites) args.push("--force-overwrites");

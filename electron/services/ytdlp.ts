@@ -1,3 +1,4 @@
+import { findDeno, jsRuntimeArgs } from "../core/js-runtime";
 import {
   findExecutableOnPath,
   spawnAndCapture,
@@ -22,6 +23,7 @@ export interface ProbeFormat {
   tbr: number | null;
   abr: number | null;
   note: string | null;
+  protocol: string | null;
 }
 
 export interface ProbeEntry {
@@ -58,6 +60,7 @@ export class YtdlpBin {
       upstreamProxy: string,
       tag?: string,
     ) => string,
+    private readonly findJsRuntime: () => string | null = findDeno,
   ) {}
 
   ensure(): Promise<YtdlpInfo> {
@@ -81,6 +84,7 @@ export class YtdlpBin {
         "--no-warnings",
         "--no-playlist-reverse",
         ...IMPERSONATION_ARGS,
+        ...this.runtimeArgs(),
         ...this.proxyArgs(),
         url,
       ],
@@ -91,6 +95,11 @@ export class YtdlpBin {
       },
     );
     return parseProbe(JSON.parse(stdout) as Record<string, unknown>, url);
+  }
+
+  // Resolved on every call so installing Deno takes effect without a restart.
+  runtimeArgs(): string[] {
+    return jsRuntimeArgs(this.findJsRuntime());
   }
 
   proxyUrl(override: string, tag?: string): string {
@@ -134,6 +143,7 @@ function parseFormat(fmt: Record<string, unknown>): ProbeFormat | null {
     tbr: optionalNumber(fmt.tbr),
     abr: optionalNumber(fmt.abr),
     note: optionalString(fmt.format_note),
+    protocol: optionalString(fmt.protocol),
   };
 }
 

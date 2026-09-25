@@ -590,7 +590,10 @@ export class Manager {
       ...network,
       proxy: this.ytdlp.proxyUrl(network.proxy, jobId),
     };
-    return buildDownloadArgs(spec, effectiveNetwork, { forceOverwrites });
+    return buildDownloadArgs(spec, effectiveNetwork, {
+      forceOverwrites,
+      runtimeArgs: this.ytdlp.runtimeArgs(),
+    });
   }
 
   private async runAttempt(

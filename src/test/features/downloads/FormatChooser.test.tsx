@@ -18,6 +18,7 @@ function format(
     tbr: null,
     abr: null,
     note: null,
+    protocol: "https",
     ...patch,
   };
 }

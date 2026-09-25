@@ -30,6 +30,7 @@ const baseSpec = {
 function testYtdlp(): YtdlpBin {
   return {
     proxyUrl: (override: string) => override,
+    runtimeArgs: () => [],
     ensure: async () => ({ path: "yt-dlp", version: "test" }),
   } as unknown as YtdlpBin;
 }
@@ -451,6 +452,7 @@ describe("Manager shutdown helpers", () => {
     let ensureCalls = 0;
     const ytdlp = {
       proxyUrl: (override: string) => override,
+      runtimeArgs: () => [],
       ensure: () => {
         ensureCalls++;
         return new Promise(() => {});
@@ -491,6 +493,7 @@ describe("Manager shutdown helpers", () => {
     );
     const ytdlp = {
       proxyUrl: (override: string) => override,
+      runtimeArgs: () => [],
       ensure: () => ensureReady,
     } as unknown as YtdlpBin;
     const manager = new Manager(ytdlp, 1, () => {});
@@ -565,6 +568,7 @@ describe("Manager shutdown helpers", () => {
     );
     const ytdlp = {
       proxyUrl: (override: string) => override,
+      runtimeArgs: () => [],
       ensure: () => ensureReady,
     } as unknown as YtdlpBin;
     const manager = new Manager(ytdlp, 1, () => {});
@@ -758,6 +762,7 @@ describe("Manager queue and history APIs", () => {
     expect(args[args.indexOf("--retries") + 1]).toBe("7");
     expect(args[args.indexOf("--fragment-retries") + 1]).toBe("7");
     expect(args).toContain("--abort-on-unavailable-fragments");
+    expect(args).toContain("fragment:exp=1:30");
     expect(args).toContain("http://job-proxy");
     expect(args[args.indexOf("-N") + 1]).toBe("2");
   });

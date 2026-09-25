@@ -89,10 +89,22 @@ export function isCompatible(format: ProbeFormat): boolean {
   );
 }
 
+// Segmented streams (HLS, DASH fragments) download as hundreds of separate
+// requests, so a short network blip can fail them, and some YouTube HLS
+// streams carry frames without timestamps that break the final merge.
+const SEGMENTED_PROTOCOL_RE = /m3u8|dash|ism|f4m/i;
+
+export function isSegmented(format: ProbeFormat): boolean {
+  return SEGMENTED_PROTOCOL_RE.test(format.protocol ?? "");
+}
+
 export function preferFormat(a: ProbeFormat, b: ProbeFormat): boolean {
   const aCombined = hasVideo(a) && hasAudio(a);
   const bCombined = hasVideo(b) && hasAudio(b);
   if (aCombined !== bCombined) return aCombined;
+  // HLS advertises peak bitrate and direct files their average, so bitrate
+  // alone would always pick the segmented variant of the same quality.
+  if (isSegmented(a) !== isSegmented(b)) return !isSegmented(a);
   return (
     (a.tbr ?? a.abr ?? bestSize(a) ?? 0) > (b.tbr ?? b.abr ?? bestSize(b) ?? 0)
   );

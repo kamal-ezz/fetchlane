@@ -1,3 +1,4 @@
+import { findDeno } from "../core/js-runtime";
 import { findExecutableOnPath } from "../core/process-utils";
 
 export interface RuntimeDependencyInfo {
@@ -15,7 +16,7 @@ export function runtimeInfo(): RuntimeInfo {
     dependencies: [
       dependency("ytDlp", "yt-dlp + curl_cffi", "yt-dlp"),
       dependency("ffmpeg", "FFmpeg + ffprobe", "ffmpeg"),
-      dependency("deno", "Deno", "deno"),
+      { id: "deno", name: "Deno", path: findDeno() },
     ],
   };
 }
