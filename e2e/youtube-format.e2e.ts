@@ -6,6 +6,7 @@ import {
   launchFetchlane,
   probe,
   probeInApp,
+  ProbeFailure,
   waitForFinishedJob,
   type Fetchlane,
 } from "./app";
@@ -16,6 +17,11 @@ import {
 // bitrate; some of those streams carry frames without timestamps, and the
 // download then failed at the final FFmpeg merge.
 const SHORT_VIDEO = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
+
+// YouTube asks shared cloud IPs (CI runners) to sign in before it serves
+// anything. That says nothing about Fetchlane, so the test is skipped, with
+// YouTube's message, instead of failing; any other probe failure still fails.
+const YOUTUBE_BOT_WALL = /confirm you(?:'|’)?re not a bot|sign in to confirm/i;
 
 let fetchlane: Fetchlane;
 
@@ -30,7 +36,14 @@ test.afterEach(async () => {
 test("downloads a YouTube video through a direct format and merges it", async () => {
   const { page } = fetchlane;
 
-  await probe(page, SHORT_VIDEO);
+  try {
+    await probe(page, SHORT_VIDEO);
+  } catch (error) {
+    if (error instanceof ProbeFailure && YOUTUBE_BOT_WALL.test(error.details)) {
+      test.skip(true, `YouTube blocked this network: ${error.details}`);
+    }
+    throw error;
+  }
   await clickDownload(page);
   const job = await waitForFinishedJob(page);
   expect(job.state, jobLog(fetchlane, job)).toBe("completed");

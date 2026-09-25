@@ -72,6 +72,15 @@ function desktopLikePath(): string {
     .join(path.delimiter);
 }
 
+export class ProbeFailure extends Error {
+  constructor(
+    readonly url: string,
+    readonly details: string,
+  ) {
+    super(`Probe of ${url} failed: ${details}`);
+  }
+}
+
 export async function probe(page: Page, url: string): Promise<void> {
   await page.getByLabel("Video URL").fill(url);
   await page.getByRole("button", { name: "Probe", exact: true }).click();
@@ -79,7 +88,8 @@ export async function probe(page: Page, url: string): Promise<void> {
   const result = page.getByRole("region", { name: "Probe result" });
   await expect(download.or(result).first()).toBeVisible({ timeout: 90_000 });
   if (!(await download.isVisible())) {
-    throw new Error(`Probe of ${url} failed: ${await result.innerText()}`);
+    // textContent includes the collapsed "Technical details" (yt-dlp's error).
+    throw new ProbeFailure(url, (await result.textContent()) ?? "");
   }
   await expect(download).toBeEnabled();
 }
