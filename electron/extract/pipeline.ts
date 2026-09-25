@@ -1,17 +1,27 @@
 import type { ExtractionResult } from "./types";
 import { ExtractionFailure } from "./types";
 import { classifyYtdlpError } from "./classify-ytdlp";
+import { scanPage, type PageScan } from "./page-scan";
 import { assertSafeProbeUrl } from "../core/url-security";
-import type { YtdlpBin } from "../services/ytdlp";
+import { fetchHtmlPage } from "../services/page-fetch";
+import type { ProbeResult, YtdlpBin } from "../services/ytdlp";
 
 type UrlGuard = (url: string) => Promise<string>;
+type PageScanner = (url: string) => Promise<PageScan>;
 
-// yt-dlp is the only extractor Fetchlane supports; a URL it cannot handle is
-// reported as a classified capability rather than a raw process error.
+const MAX_SCANNED_CANDIDATES = 4;
+
+// yt-dlp probes every URL first. When it has no extractor for the site,
+// Fetchlane scans the page itself for a stream and hands that stream back to
+// yt-dlp, which downloads HLS, DASH, and plain files through its generic
+// extractor. Anything still unresolved is reported as a classified capability
+// rather than a raw process error.
 export class ExtractionPipeline {
   constructor(
     private readonly ytdlp: YtdlpBin,
     private readonly guardUrl: UrlGuard = assertSafeProbeUrl,
+    private readonly scanner: PageScanner = (url) =>
+      scanPage(url, fetchHtmlPage),
   ) {}
 
   async probe(url: string): Promise<ExtractionResult> {
@@ -24,14 +34,88 @@ export class ExtractionPipeline {
         warnings: [],
       };
     } catch (error) {
-      const failure =
-        error instanceof ExtractionFailure ? error : classifyYtdlpError(error);
-      return {
-        requestedUrl: safeUrl,
-        capability: failure.capability,
-        probe: null,
-        warnings: [`yt-dlp probe failed: ${failure.message}`],
-      };
+      const failure = asFailure(error);
+      if (failure.capability.kind === "unsupported") {
+        const scanned = await this.probeScannedPage(safeUrl);
+        if (scanned) return scanned;
+      }
+      return failedResult(safeUrl, failure);
     }
   }
+
+  private async probeScannedPage(
+    pageUrl: string,
+  ): Promise<ExtractionResult | null> {
+    let scan: PageScan;
+    try {
+      scan = await this.scanner(pageUrl);
+    } catch {
+      return null;
+    }
+    for (const candidate of scan.media.slice(0, MAX_SCANNED_CANDIDATES)) {
+      let mediaUrl: string;
+      try {
+        mediaUrl = await this.guardUrl(candidate.url);
+      } catch {
+        continue;
+      }
+      try {
+        const probe = await this.ytdlp.probeUrl(mediaUrl, {
+          referer: candidate.pageUrl,
+        });
+        if (looksLikeAdCreative(probe)) continue;
+        return {
+          requestedUrl: pageUrl,
+          capability: { kind: "supported", reason: null },
+          probe: {
+            ...probe,
+            title: scan.title ?? probe.title,
+            referer: candidate.pageUrl,
+          },
+          warnings: [
+            `yt-dlp does not support this site; found a ${candidate.kind.toUpperCase()} stream by scanning the page.`,
+          ],
+        };
+      } catch (error) {
+        const failure = asFailure(error);
+        // A protected stream settles it: the other candidates are the same
+        // media, and Fetchlane does not bypass content protection.
+        if (failure.capability.kind === "drm") {
+          return failedResult(pageUrl, failure);
+        }
+      }
+    }
+    return null;
+  }
+}
+
+// Pages often carry video ads in the same markup as the real player. A banner
+// shape or a tiny frame gives a creative away; real video is never either.
+export function looksLikeAdCreative(probe: ProbeResult): boolean {
+  const frames = probe.formats
+    .filter((format) => format.vcodec !== "none")
+    .map((format) => /^(\d+)x(\d+)$/.exec(format.resolution ?? ""))
+    .filter((match): match is RegExpExecArray => match !== null)
+    .map((match) => ({ width: Number(match[1]), height: Number(match[2]) }))
+    .filter(({ width, height }) => width > 0 && height > 0);
+  if (!frames.length) return false;
+  return frames.every(
+    ({ width, height }) => width / height >= 4 || height < 120,
+  );
+}
+
+function asFailure(error: unknown): ExtractionFailure {
+  return error instanceof ExtractionFailure ? error : classifyYtdlpError(error);
+}
+
+function failedResult(
+  requestedUrl: string,
+  failure: ExtractionFailure,
+): ExtractionResult {
+  return {
+    requestedUrl,
+    capability: failure.capability,
+    probe: null,
+    warnings: [`yt-dlp probe failed: ${failure.message}`],
+  };
 }

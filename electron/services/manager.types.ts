@@ -66,6 +66,8 @@ export interface JobSpec {
   extraArgs: string[];
   title: string | null;
   playlistItems: string | null;
+  // The page a scanned stream was found on, sent as Referer when downloading.
+  referer?: string | null;
   networkOptions?: Partial<NetworkOptions> | null;
   collection?: CollectionContext | null;
   sponsorblock?: SponsorBlockConfig | null;

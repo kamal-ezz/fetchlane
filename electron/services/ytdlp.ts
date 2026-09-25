@@ -43,6 +43,13 @@ export interface ProbeResult {
   formats: ProbeFormat[];
   entries: ProbeEntry[];
   originalUrl: string;
+  // Set when the media was found by scanning a page yt-dlp does not support;
+  // the host expects it as Referer on every request.
+  referer?: string | null;
+}
+
+export interface ProbeOptions {
+  referer?: string | null;
 }
 
 const PROBE_TIMEOUT_MS = 60_000;
@@ -73,7 +80,10 @@ export class YtdlpBin {
     return this.resolved;
   }
 
-  async probeUrl(url: string): Promise<ProbeResult> {
+  async probeUrl(
+    url: string,
+    { referer = null }: ProbeOptions = {},
+  ): Promise<ProbeResult> {
     const info = await this.ensure();
     const stdout = await runCapture(
       info.path,
@@ -86,6 +96,7 @@ export class YtdlpBin {
         ...IMPERSONATION_ARGS,
         ...this.runtimeArgs(),
         ...this.proxyArgs(),
+        ...refererArgs(referer),
         url,
       ],
       {
@@ -94,7 +105,11 @@ export class YtdlpBin {
         spawn: this.spawn,
       },
     );
-    return parseProbe(JSON.parse(stdout) as Record<string, unknown>, url);
+    const probe = parseProbe(
+      JSON.parse(stdout) as Record<string, unknown>,
+      url,
+    );
+    return referer ? { ...probe, referer } : probe;
   }
 
   // Resolved on every call so installing Deno takes effect without a restart.
@@ -110,6 +125,10 @@ export class YtdlpBin {
     const proxy = this.proxyUrl("");
     return proxy ? ["--proxy", proxy] : [];
   }
+}
+
+export function refererArgs(referer: string | null | undefined): string[] {
+  return referer ? ["--add-headers", `Referer:${referer}`] : [];
 }
 
 function optionalString(value: unknown): string | null {

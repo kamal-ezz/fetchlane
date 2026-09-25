@@ -22,6 +22,7 @@ const JOB_SPEC_KEYS = new Set([
   "extraArgs",
   "title",
   "playlistItems",
+  "referer",
   "networkOptions",
   "collection",
   "sponsorblock",
@@ -45,6 +46,9 @@ export function validateJobSpec(value: unknown): JobSpec {
     title: asLimitedOptionalString(raw.title, "title", 4 * 1024),
     playlistItems: asPlaylistItems(raw.playlistItems),
   };
+  if (raw.referer !== undefined && raw.referer !== null) {
+    spec.referer = asHttpUrl(raw.referer, "referer");
+  }
   if (raw.networkOptions !== undefined) {
     spec.networkOptions = validatePartialNetworkOptions(raw.networkOptions);
   }

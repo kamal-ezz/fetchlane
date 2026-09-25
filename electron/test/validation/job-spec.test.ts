@@ -118,6 +118,17 @@ describe("job spec validation", () => {
     expect(() => validateJobSpec({ ...spec, networkOptions })).toThrow();
   });
 
+  it("accepts an HTTP referer and rejects any other scheme", () => {
+    expect(
+      validateJobSpec({ ...spec, referer: "https://player.example/e/1" })
+        .referer,
+    ).toBe("https://player.example/e/1");
+    expect(validateJobSpec({ ...spec, referer: null }).referer).toBeUndefined();
+    expect(() =>
+      validateJobSpec({ ...spec, referer: "file:///etc/passwd" }),
+    ).toThrow("referer must use http or https");
+  });
+
   it("rejects unknown top-level fields", () => {
     expect(() => validateJobSpec({ ...spec, unexpected: true })).toThrow(
       "jobSpec.unexpected is not supported",

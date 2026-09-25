@@ -164,6 +164,7 @@ function ProbeSession({ probe, onClear }: Props) {
         extraArgs: [],
         title: probeData.title,
         playlistItems: null,
+        referer: probeData.referer ?? null,
         collection: null,
       };
       await enqueueJob(spec);
@@ -191,6 +192,7 @@ function ProbeSession({ probe, onClear }: Props) {
         extraArgs: [],
         title: probeData.title,
         playlistItems: null,
+        referer: probeData.referer ?? null,
         collection: null,
       };
       await enqueueJob(spec, requiredBytes);

@@ -6,6 +6,8 @@ TypeScript.
 ## Features
 
 - Probe videos and playlists before downloading.
+- Fall back to scanning the page, and its embedded players, for HLS, DASH, or
+  video file streams when `yt-dlp` does not support a site.
 - Batch-import multiple URLs with one preset.
 - Queue downloads with configurable concurrency, drag reordering, and searchable history.
 - Validate output folders and available disk space before queueing.
