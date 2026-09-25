@@ -190,3 +190,16 @@ export function recommendedFormatId(
   if (mp4.length) return mp4[0].formatId;
   return [...video].sort(byHeightDesc)[0].formatId;
 }
+
+// yt-dlp's selector for a chosen format. Video-only formats need an audio
+// track; pairing MP4 video with AAC (m4a) lets yt-dlp merge into a plain MP4
+// that plays everywhere, where its "best" audio (Opus) would force MKV. When
+// no matching audio exists, any audio is better than failing.
+export function formatSelector(format: ProbeFormat): string {
+  const id = format.formatId;
+  if (!hasVideo(format) || hasAudio(format)) return id;
+  const audioExt = { mp4: "m4a", webm: "webm" }[format.ext ?? ""];
+  return audioExt
+    ? `${id}+bestaudio[ext=${audioExt}]/${id}+bestaudio/${id}`
+    : `${id}+bestaudio/${id}`;
+}

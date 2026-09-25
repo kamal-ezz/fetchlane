@@ -66,11 +66,12 @@ test("downloads a YouTube video through a direct format and merges it", async ()
   expect(log).not.toContain("No supported JavaScript runtime");
   expect(log).toContain("--js-runtimes deno:");
 
+  // MP4 with AAC is the default: it plays everywhere, unlike Opus in MKV.
+  expect(job.outputFile).toMatch(/\.mp4$/);
   const streams = ffprobeStreams(job.outputFile!);
-  expect(streams.map((stream) => stream.codec_type).sort()).toEqual([
-    "audio",
-    "video",
-  ]);
+  expect(
+    streams.map((stream) => `${stream.codec_type}:${stream.codec_name}`).sort(),
+  ).toEqual(["audio:aac", "video:h264"]);
   expect(ffprobeDuration(job.outputFile!)).toBeGreaterThan(18);
 });
 
@@ -86,14 +87,26 @@ function youtubeBotWall(): string | null {
   return result.status !== 0 && error ? error.trim() : null;
 }
 
-function ffprobeStreams(file: string): Array<{ codec_type: string }> {
+interface Stream {
+  codec_type: string;
+  codec_name: string;
+}
+
+function ffprobeStreams(file: string): Stream[] {
   const output = execFileSync(
     "ffprobe",
-    ["-v", "error", "-show_entries", "stream=codec_type", "-of", "json", file],
+    [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_type,codec_name",
+      "-of",
+      "json",
+      file,
+    ],
     { encoding: "utf8" },
   );
-  return (JSON.parse(output) as { streams: Array<{ codec_type: string }> })
-    .streams;
+  return (JSON.parse(output) as { streams: Stream[] }).streams;
 }
 
 function ffprobeDuration(file: string): number {

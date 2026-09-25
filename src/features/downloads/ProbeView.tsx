@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import {
   bestSize,
   distinctFormats,
+  formatSelector,
   hasAudio,
   hasVideo,
   recommendedFormatId,
@@ -180,10 +181,7 @@ function ProbeSession({ probe, onClear }: Props) {
           filesizeApprox: null,
         },
       );
-      const needsAudio = selected && hasVideo(selected) && !hasAudio(selected);
-      const formatString = needsAudio
-        ? `${activeFormat}+bestaudio/${activeFormat}`
-        : activeFormat;
+      const formatString = selected ? formatSelector(selected) : activeFormat;
       const spec: JobSpec = {
         url: downloadUrl(),
         format: formatString,
