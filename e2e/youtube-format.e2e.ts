@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import {
   clickDownload,
@@ -19,8 +19,10 @@ import {
 const SHORT_VIDEO = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
 
 // YouTube asks shared cloud IPs (CI runners) to sign in before it serves
-// anything. That says nothing about Fetchlane, so the test is skipped, with
-// YouTube's message, instead of failing; any other probe failure still fails.
+// anything. Fetchlane only reports that as "needs an authenticated session",
+// so when it does, plain yt-dlp is asked directly: if YouTube bot-walls it
+// too, the problem is the network, not Fetchlane, and the test is skipped
+// with YouTube's message. Any other failure still fails.
 const YOUTUBE_BOT_WALL = /confirm you(?:'|’)?re not a bot|sign in to confirm/i;
 
 let fetchlane: Fetchlane;
@@ -39,9 +41,8 @@ test("downloads a YouTube video through a direct format and merges it", async ()
   try {
     await probe(page, SHORT_VIDEO);
   } catch (error) {
-    if (error instanceof ProbeFailure && YOUTUBE_BOT_WALL.test(error.details)) {
-      test.skip(true, `YouTube blocked this network: ${error.details}`);
-    }
+    const wall = error instanceof ProbeFailure ? youtubeBotWall() : null;
+    test.skip(wall !== null, `YouTube blocked this network: ${wall}`);
     throw error;
   }
   await clickDownload(page);
@@ -72,6 +73,18 @@ test("downloads a YouTube video through a direct format and merges it", async ()
   ]);
   expect(ffprobeDuration(job.outputFile!)).toBeGreaterThan(18);
 });
+
+function youtubeBotWall(): string | null {
+  const result = spawnSync(
+    "yt-dlp",
+    ["--ignore-config", "--impersonate", "chrome", "-J", SHORT_VIDEO],
+    { encoding: "utf8", timeout: 60_000 },
+  );
+  const error = result.stderr
+    .split("\n")
+    .find((line) => YOUTUBE_BOT_WALL.test(line));
+  return result.status !== 0 && error ? error.trim() : null;
+}
 
 function ffprobeStreams(file: string): Array<{ codec_type: string }> {
   const output = execFileSync(
