@@ -1,21 +1,19 @@
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Download, History, List, type LucideIcon } from "lucide-react";
+import { List, Plus, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 
-export type AppView = "download" | "queue" | "history";
+export type AppView = "download" | "downloads";
 
 interface Props {
   view: AppView;
   activeCount: number;
-  historyCount: number;
   onChange: (view: AppView) => void;
 }
 
 export default function PrimaryNavigation({
   view,
   activeCount,
-  historyCount,
   onChange,
 }: Props) {
   return (
@@ -27,28 +25,20 @@ export default function PrimaryNavigation({
         <TabsList className="flex flex-wrap">
           <NavigationTab
             value="download"
-            icon={Download}
+            icon={Plus}
             active={view === "download"}
           >
-            Download
+            New
           </NavigationTab>
-          <NavigationTab value="queue" icon={List} active={view === "queue"}>
-            Queue
+          <NavigationTab
+            value="downloads"
+            icon={List}
+            active={view === "downloads"}
+          >
+            Downloads
             {activeCount > 0 && (
               <Badge className="min-w-[18px] text-micro" variant="default">
                 {activeCount}
-              </Badge>
-            )}
-          </NavigationTab>
-          <NavigationTab
-            value="history"
-            icon={History}
-            active={view === "history"}
-          >
-            History
-            {historyCount > 0 && (
-              <Badge className="min-w-[18px] text-micro" variant="secondary">
-                {historyCount}
               </Badge>
             )}
           </NavigationTab>

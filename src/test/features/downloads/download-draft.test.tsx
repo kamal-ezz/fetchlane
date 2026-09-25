@@ -32,7 +32,7 @@ function renderDownloadView() {
     <DownloadView
       activeDownloadCount={0}
       onOpenBatchImport={() => {}}
-      onShowQueue={() => {}}
+      onShowDownloads={() => {}}
     />,
   );
 }

@@ -9,13 +9,13 @@ const ProbeView = lazy(() => import("@/features/downloads/ProbeView"));
 interface DownloadViewProps {
   activeDownloadCount: number;
   onOpenBatchImport: () => void;
-  onShowQueue: () => void;
+  onShowDownloads: () => void;
 }
 
 export default function DownloadView({
   activeDownloadCount,
   onOpenBatchImport,
-  onShowQueue,
+  onShowDownloads,
 }: DownloadViewProps) {
   const { probe } = useStore(downloadDraft);
 
@@ -41,10 +41,10 @@ export default function DownloadView({
         <Button
           variant="accent"
           className="mt-4 px-[0.9rem] py-2 text-compact"
-          onClick={onShowQueue}
+          onClick={onShowDownloads}
         >
           {activeDownloadCount} active download
-          {activeDownloadCount === 1 ? "" : "s"} — view queue →
+          {activeDownloadCount === 1 ? "" : "s"} — view downloads →
         </Button>
       )}
     </>

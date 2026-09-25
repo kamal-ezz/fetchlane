@@ -4,12 +4,12 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
 import type { Job } from "@/lib/types";
 import type { QueueReorder } from "@/app/use-queue-reorder";
-import { historyDayLabel } from "@/app/job-workspace-model";
+import { jobSectionLabel } from "@/app/job-workspace-model";
 
 interface JobRowProps {
   job: Job;
   draggable: boolean;
-  dayLabel: boolean;
+  sectionLabel: boolean;
   reorder: QueueReorder;
   onDownloadAgain?: (job: Job) => void;
 }
@@ -17,17 +17,17 @@ interface JobRowProps {
 export default function JobRow({
   job,
   draggable,
-  dayLabel,
+  sectionLabel,
   reorder,
   onDownloadAgain,
 }: JobRowProps) {
   return (
     <Fragment>
-      {dayLabel && (
+      {sectionLabel && (
         <TableRow className="hover:!bg-transparent">
           <TableCell>
             <h3 className="sticky top-0 z-1 m-0 border-b border-border bg-[color-mix(in_srgb,var(--bg)_94%,transparent)] py-[0.55rem] text-mini tracking-[0.08em] text-muted uppercase backdrop-blur-[8px]">
-              {historyDayLabel(job)}
+              {jobSectionLabel(job)}
             </h3>
           </TableCell>
         </TableRow>

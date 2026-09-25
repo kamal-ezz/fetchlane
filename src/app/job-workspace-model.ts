@@ -4,24 +4,18 @@ import {
   type Job,
   type JobState,
 } from "@/lib/types";
-import type { AppView } from "@/app/PrimaryNavigation";
 
-export type QueueFilter = "all" | "running" | "queued" | "paused";
-export type HistoryFilter = "all" | "completed" | "failed" | "cancelled";
+export type JobFilter = "all" | "active" | "finished";
 
 const ACTIVE_STATES: JobState[] = ["running", "pausing", "paused", "queued"];
 const STATE_ORDER: JobState[] = [...ACTIVE_STATES, ...TERMINAL_JOB_STATES];
 
 export interface JobCounts {
   active: number;
-  running: number;
   queued: number;
   pausable: number;
   paused: number;
   done: number;
-  completed: number;
-  failed: number;
-  cancelled: number;
   recovered: number;
 }
 
@@ -51,31 +45,23 @@ export function historyJobs(jobMap: ReadonlyMap<string, Job>): Job[] {
 }
 
 export function filterJobs({
-  view,
   active,
   history,
-  queueFilter,
-  historyFilter,
+  filter,
   query,
 }: {
-  view: AppView;
   active: readonly Job[];
   history: readonly Job[];
-  queueFilter: QueueFilter;
-  historyFilter: HistoryFilter;
+  filter: JobFilter;
   query: string;
 }): Job[] {
-  const source = view === "history" ? history : active;
-  return source.filter((job) => {
-    if (view === "history") {
-      if (historyFilter !== "all" && job.state !== historyFilter) return false;
-    } else if (queueFilter === "running") {
-      if (job.state !== "running" && job.state !== "pausing") return false;
-    } else if (queueFilter !== "all" && job.state !== queueFilter) {
-      return false;
-    }
-    return matchesQuery(job, query);
-  });
+  const source =
+    filter === "active"
+      ? active
+      : filter === "finished"
+        ? history
+        : [...active, ...history];
+  return source.filter((job) => matchesQuery(job, query));
 }
 
 export function countJobs(
@@ -84,29 +70,19 @@ export function countJobs(
 ): JobCounts {
   const counts: JobCounts = {
     active: active.length,
-    running: 0,
     queued: 0,
     pausable: 0,
     paused: 0,
     done: history.length,
-    completed: 0,
-    failed: 0,
-    cancelled: 0,
     recovered: 0,
   };
   for (const job of active) {
-    if (job.state === "running" || job.state === "pausing") counts.running++;
     if (job.state === "queued") counts.queued++;
     if (job.state === "running" || job.state === "queued") counts.pausable++;
     if (job.state !== "paused") continue;
     counts.paused++;
     if (job.error?.startsWith("Interrupted before completion"))
       counts.recovered++;
-  }
-  for (const job of history) {
-    if (job.state === "completed") counts.completed++;
-    else if (job.state === "failed") counts.failed++;
-    else if (job.state === "cancelled") counts.cancelled++;
   }
   return counts;
 }
@@ -118,8 +94,15 @@ export function queuedJobIds(active: readonly Job[]): string[] {
     .map((job) => job.id);
 }
 
-export function historyDayKey(job: Job): string {
-  return new Date(jobTime(job)).toDateString();
+// Active jobs share one section; finished jobs are grouped by the day they ended.
+export function jobSectionKey(job: Job): string {
+  return isTerminal(job.state)
+    ? new Date(jobTime(job)).toDateString()
+    : "active";
+}
+
+export function jobSectionLabel(job: Job): string {
+  return isTerminal(job.state) ? historyDayLabel(job) : "Active";
 }
 
 const dayFormatter = new Intl.DateTimeFormat(undefined, {
@@ -134,7 +117,7 @@ const datedDayFormatter = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
 });
 
-export function historyDayLabel(job: Job): string {
+function historyDayLabel(job: Job): string {
   const date = new Date(jobTime(job));
   const today = new Date();
   const yesterday = new Date(today);

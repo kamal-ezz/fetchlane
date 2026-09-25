@@ -11,7 +11,7 @@ TypeScript.
 - Validate output folders and available disk space before queueing.
 - Use presets for video, audio, subtitles, SponsorBlock, and post-processing.
 - Group playlists with explicit folders and indexed file templates.
-- Keep a separate, filterable History view with retention controls and “download again” options.
+- Track active and finished downloads in one Downloads view, with retention controls and “download again” options.
 - Snapshot network behavior per job so later Settings changes do not alter queued work.
 - Persist settings, window state, and terminal job history in SQLite.
 - Recover interrupted and queued downloads after an app restart.
