@@ -12,15 +12,13 @@ import PlaylistPanel from "@/features/downloads/PlaylistPanel";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import {
-  audioCodecLabel,
   bestSize,
+  distinctFormats,
   hasAudio,
   hasVideo,
-  isCompatible,
-  preferFormat,
+  recommendedFormatId,
   resolutionHeight as resHeight,
   summarizeUrl,
-  videoCodecLabel,
 } from "@/features/downloads/probe-format";
 import FormatChooser, {
   type FormatFilter,
@@ -78,35 +76,14 @@ function ProbeSession({ probe, onClear }: Props) {
     if (probe.capability.kind === "unsupported") return "Media unavailable";
     return "Download needs attention";
   }
-  const visibleFormats = useMemo(() => {
-    const all = probeData?.formats ?? [];
-    const eligible = all.filter((f) => {
-      if (f.ext === "mhtml") return false;
-      return all.length > 1 ? hasVideo(f) || hasAudio(f) : true;
-    });
-    const byKey = new Map<string, ProbeFormat>();
-    for (const f of eligible) {
-      const key = hasVideo(f)
-        ? `v|${resHeight(f.resolution)}|${f.ext}|${videoCodecLabel(f)}|${f.fps ?? ""}`
-        : `a|${f.ext}|${audioCodecLabel(f)}`;
-      const current = byKey.get(key);
-      if (!current || preferFormat(f, current)) byKey.set(key, f);
-    }
-    return [...byKey.values()];
-  }, [probeData]);
-  const recommendedId = useMemo(() => {
-    const video = visibleFormats.filter(hasVideo);
-    if (!video.length) return visibleFormats[0]?.formatId ?? null;
-    const byHeightDesc = (a: ProbeFormat, b: ProbeFormat) =>
-      resHeight(b.resolution) - resHeight(a.resolution);
-    const compat1080 = video
-      .filter((f) => isCompatible(f) && resHeight(f.resolution) <= 1080)
-      .sort(byHeightDesc);
-    if (compat1080.length) return compat1080[0].formatId;
-    const mp4 = video.filter((f) => f.ext === "mp4").sort(byHeightDesc);
-    if (mp4.length) return mp4[0].formatId;
-    return [...video].sort(byHeightDesc)[0].formatId;
-  }, [visibleFormats]);
+  const visibleFormats = useMemo(
+    () => distinctFormats(probeData?.formats ?? []),
+    [probeData],
+  );
+  const recommendedId = useMemo(
+    () => recommendedFormatId(visibleFormats),
+    [visibleFormats],
+  );
   function toggleSort(col: "resolution" | "size") {
     if (sortCol === col) setSortAsc((prev) => !prev);
     else {

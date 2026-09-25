@@ -29,11 +29,13 @@
     "test": "cross-env ELECTRON_RUN_AS_NODE=1 electron ./node_modules/vitest/vitest.mjs run",
     "test:smoke": "cross-env ELECTRON_RUN_AS_NODE=1 electron ./node_modules/vitest/vitest.mjs run --config vitest.smoke.config.ts",
     "check:smoke": "tsc -p electron/tsconfig.smoke.json --noEmit",
+    "test:e2e": "bun run build && playwright test",
     "check:watch": "tsc --noEmit --watch --preserveWatchOutput"
   },
   "license": "MIT",
   "devDependencies": {
     "@biomejs/biome": "^2.5.6",
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",

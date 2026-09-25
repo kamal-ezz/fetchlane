@@ -47,6 +47,14 @@ bun run test
 bun run build
 ```
 
+End-to-end tests build the app, then drive it with Playwright against real
+sites (network required; each run uses a throwaway profile and Downloads
+folder):
+
+```sh
+bun run test:e2e
+```
+
 ## Package
 
 ```sh

@@ -8,3 +8,5 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 /electron-dist
 /dist-release
+/test-results
+/playwright-report

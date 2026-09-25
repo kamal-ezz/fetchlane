@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isSegmented, preferFormat } from "@/features/downloads/probe-format";
+import {
+  distinctFormats,
+  isSegmented,
+  preferFormat,
+  recommendedFormatId,
+} from "@/features/downloads/probe-format";
 import type { ProbeFormat } from "@/lib/types";
+import youtubeFormats from "../../fixtures/youtube-hls-and-dash-formats.json";
 
 function format(patch: Partial<ProbeFormat>): ProbeFormat {
   return {
@@ -41,5 +47,27 @@ describe("preferFormat", () => {
     expect(isSegmented(format({ protocol: "http_dash_segments" }))).toBe(true);
     expect(isSegmented(direct)).toBe(false);
     expect(isSegmented(format({ protocol: null }))).toBe(false);
+  });
+});
+
+// Real `yt-dlp -J` formats for a video whose HLS 360p stream (230) has frames
+// without timestamps: choosing it made every download fail at the merge.
+describe("format choice for a real YouTube probe", () => {
+  const formats = youtubeFormats as ProbeFormat[];
+
+  it("offers the direct 360p file instead of its HLS twin", () => {
+    const ids = distinctFormats(formats).map((f) => f.formatId);
+
+    expect(ids).toContain("134");
+    expect(ids).not.toContain("230");
+  });
+
+  it("recommends the direct file", () => {
+    expect(recommendedFormatId(distinctFormats(formats))).toBe("134");
+  });
+
+  it("never lists a segmented format when a direct twin exists", () => {
+    const visible = distinctFormats(formats);
+    expect(visible.filter(isSegmented).map((f) => f.formatId)).toEqual([]);
   });
 });
