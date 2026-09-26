@@ -24,6 +24,7 @@ if (process.platform === "linux") {
   app.disableHardwareAcceleration();
 }
 import * as path from "path";
+import { desktopPath } from "./core/desktop-path";
 import { Manager } from "./services/manager";
 import { DEFAULT_NETWORK_OPTIONS } from "./services/manager.types";
 import { YtdlpBin } from "./services/ytdlp";
@@ -38,6 +39,9 @@ import { createJobNotifier, type JobNotifier } from "./app/notifications";
 import { startManagerAfterDependencies } from "./app/startup";
 import { startSafeProxy, type SafeProxy } from "./services/safe-proxy";
 import { runtimeInfo } from "./services/runtime-info";
+
+const launchPath = desktopPath();
+if (launchPath) process.env.PATH = launchPath;
 
 const isDev = process.env.NODE_ENV === "development";
 const DEV_ORIGIN = "http://localhost:1420";
