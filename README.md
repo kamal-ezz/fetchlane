@@ -34,6 +34,34 @@ TypeScript.
 - Bun for development.
 - `yt-dlp[default,curl-cffi]`, `ffmpeg`, and `deno` on your PATH.
 
+### macOS setup
+
+```sh
+brew install ffmpeg deno uv
+uv tool install "yt-dlp[default,curl-cffi]"
+```
+
+Don't use Homebrew's `yt-dlp`: it ships without `curl_cffi`, and Fetchlane
+refuses to start without it. If you have it, run `brew uninstall yt-dlp`
+first. Update the uv install with `uv tool upgrade yt-dlp`.
+
+Check that impersonation is available (Chrome targets should not say
+`unavailable`):
+
+```sh
+yt-dlp --list-impersonate-targets
+```
+
+Fetchlane reads your login shell's PATH at startup, so tools that work in
+your terminal are found when it is opened from Finder or the Dock.
+
+The app is not signed, so macOS blocks the first launch. Right-click it in
+Applications and choose Open, or run:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Fetchlane.app
+```
+
 ## Develop
 
 ```sh
