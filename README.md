@@ -63,7 +63,7 @@ bun run test:e2e
 bun run dist
 ```
 
-Build outputs are written to `dist-release/`.
+Build outputs are written to `dist-release.noindex/` (the suffix keeps Spotlight from listing the built app next to the installed one).
 
 ## Security
 

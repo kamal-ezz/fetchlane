@@ -7,6 +7,6 @@ node_modules
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 /electron-dist
-/dist-release
+/dist-release.noindex
 /test-results
 /playwright-report

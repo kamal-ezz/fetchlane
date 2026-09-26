@@ -1,7 +1,7 @@
 appId: app.fetchlane.desktop
 productName: Fetchlane
 directories:
-  output: dist-release
+  output: dist-release.noindex
   buildResources: src/assets
 files:
   - build/**/*

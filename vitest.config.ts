@@ -18,7 +18,7 @@ export default defineConfig({
       "**/node_modules/**",
       "**/build/**",
       "**/electron-dist/**",
-      "**/dist-release/**",
+      "**/dist-release.noindex/**",
     ],
   },
 });
