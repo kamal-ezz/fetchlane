@@ -36,14 +36,18 @@ TypeScript.
 
 ### macOS setup
 
+Don't use Homebrew's `yt-dlp`: it ships without `curl_cffi`, and Fetchlane
+refuses to start without it. If you have it, uninstall it first; Homebrew also
+removes FFmpeg if it was only installed for `yt-dlp`, so the install below
+brings it back.
+
 ```sh
+brew uninstall yt-dlp   # only if installed
 brew install ffmpeg deno uv
 uv tool install "yt-dlp[default,curl-cffi]"
 ```
 
-Don't use Homebrew's `yt-dlp`: it ships without `curl_cffi`, and Fetchlane
-refuses to start without it. If you have it, run `brew uninstall yt-dlp`
-first. Update the uv install with `uv tool upgrade yt-dlp`.
+Update yt-dlp later with `uv tool upgrade yt-dlp`.
 
 Check that impersonation is available (Chrome targets should not say
 `unavailable`):
