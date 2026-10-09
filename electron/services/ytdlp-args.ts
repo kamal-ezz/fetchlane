@@ -2,7 +2,7 @@ import { PROGRESS_TEMPLATE } from "./download-progress";
 import { isYouTubeUrl } from "../core/youtube";
 import type { SponsorBlockConfig } from "../core/preferences.types";
 import type { JobSpec, NetworkOptions } from "./manager.types";
-import { IMPERSONATION_ARGS } from "./ytdlp";
+import { IMPERSONATION_ARGS, refererArgs } from "./ytdlp";
 
 function sponsorBlockArgs(config: SponsorBlockConfig | null | undefined) {
   if (!config || config.action === "none" || !config.categories.length) {
@@ -25,6 +25,12 @@ export interface DownloadArgOptions {
   runtimeArgs?: readonly string[];
 }
 
+// yt-dlp otherwise prints a progress line for every chunk it reads, which is
+// hundreds of lines a second on a fast connection. The manager only forwards
+// progress every 150ms, so anything faster is parsed and thrown away.
+// Available since 2024.04.09, the same release that added --impersonate.
+const PROGRESS_DELTA_SECONDS = "0.1";
+
 // Without a pause, yt-dlp spends every retry within milliseconds, so a DNS
 // hiccup of a second or two is enough to exhaust them. Back off up to 30s.
 const RETRY_SLEEP_ARGS = [
@@ -46,6 +52,8 @@ export function buildDownloadArgs(
     "--progress",
     "--progress-template",
     PROGRESS_TEMPLATE,
+    "--progress-delta",
+    PROGRESS_DELTA_SECONDS,
     "--no-simulate",
     ...IMPERSONATION_ARGS,
     ...runtimeArgs,
@@ -75,6 +83,7 @@ export function buildDownloadArgs(
   if (isYouTubeUrl(spec.url)) {
     args.push(...sponsorBlockArgs(spec.sponsorblock));
   }
+  args.push(...refererArgs(spec.referer));
   args.push(...spec.extraArgs);
   args.push(spec.url);
   return args;

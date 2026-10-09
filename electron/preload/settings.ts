@@ -6,6 +6,10 @@ export const settingsBridge = {
   openPath: (path: string) => invoke("open-path", path),
   showInFolder: (path: string) => invoke("show-in-folder", path),
   settingsLoad: () => invoke("settings-load"),
+  chooseExecutable: (id: string, reset: boolean) =>
+    invoke("choose-executable", id, reset),
+  openDataFolder: () => invoke("open-data-folder"),
+  restartApp: () => invoke("restart-app"),
   runtimeInfo: () => invoke("runtime-info"),
   settingsSave: (value: unknown) => invoke("settings-save", value),
   presetsLoad: () => invoke("presets-load"),

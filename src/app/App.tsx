@@ -1,8 +1,10 @@
 import { lazy, Suspense, useMemo, useState } from "react";
+import { useHistory } from "@/features/history/use-history";
+import RuntimeStatus from "./RuntimeStatus";
+import BulkActions from "./BulkActions";
+import { useBulkActions } from "./use-bulk-actions";
 import AppHeader from "@/components/AppHeader";
 import DownloadView from "@/features/downloads/DownloadView";
-import QueueView from "@/features/queue/QueueView";
-import HistoryView from "@/features/history/HistoryView";
 
 const JobRow = lazy(() => import("@/features/queue/JobRow"));
 const JobTable = lazy(() => import("@/features/queue/JobTable"));
@@ -22,83 +24,69 @@ const DuplicateDownloadDialog = lazy(
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { api } from "@/lib/api";
-import { clearTerminalHistory, historyJobs, jobs } from "@/stores/jobs";
+import { clearTerminalHistory, jobs } from "@/stores/jobs";
 import { useStore } from "@/stores/store";
 import { errorMessage } from "@/lib/errors";
-import type { Job } from "@/lib/types";
+import { isTerminal, type Job } from "@/lib/types";
 import { useDesktopWindow } from "@/app/use-desktop-window";
 import PrimaryNavigation, { type AppView } from "@/app/PrimaryNavigation";
-import {
-  HistoryToolbar,
-  QueueToolbar,
-  WorkspaceSearch,
-} from "@/app/WorkspaceToolbar";
+import { WorkspaceSearch, WorkspaceToolbar } from "@/app/WorkspaceToolbar";
 import { useQueueReorder } from "@/app/use-queue-reorder";
 import { useDuplicateDownloadPrompt } from "@/lib/duplicate-download";
 import {
   activeJobs as selectActiveJobs,
   countJobs,
   filterJobs,
-  historyDayKey,
+  jobSectionKey,
   orderJobs,
   queuedJobIds,
-  type HistoryFilter,
-  type QueueFilter,
+  type JobFilter,
 } from "@/app/job-workspace-model";
 
 const VIEW_KEY = "fetchlane-view";
 
 function EmptyWorkspace({
-  view,
-  hasHistory,
-  hasActive,
+  hasJobs,
   onShowDownload,
 }: {
-  view: AppView;
-  hasHistory: boolean;
-  hasActive: boolean;
+  hasJobs: boolean;
   onShowDownload: () => void;
 }) {
-  if (view === "history") {
-    return hasHistory
-      ? "No history matches these filters."
-      : "Finished downloads will appear here.";
-  }
-  if (hasActive) return "No downloads match these filters.";
+  if (hasJobs) return "No downloads match these filters.";
   return (
     <>
-      No active downloads. Switch to{" "}
+      No downloads yet. Start a{" "}
       <Button
         variant="link"
         className="h-auto p-0 text-accent underline"
         onClick={onShowDownload}
       >
-        Download
-      </Button>{" "}
-      to add one.
+        new download
+      </Button>
+      .
     </>
   );
 }
 
 export default function App() {
   const jobMap = useStore(jobs);
-  const history = useStore(historyJobs);
   const duplicatePrompt = useDuplicateDownloadPrompt();
   const { isMaximized, platform, startupError } = useDesktopWindow();
   const [showSettings, setShowSettings] = useState(false);
   const [showBatchImport, setShowBatchImport] = useState(false);
   const [optionsJob, setOptionsJob] = useState<Job | null>(null);
-  const [queueFilter, setQueueFilter] = useState<QueueFilter>("all");
-  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
+  const [filter, setFilter] = useState<JobFilter>("all");
   const [queueQuery, setQueueQuery] = useState("");
   const [queueActionError, setQueueActionError] = useState<string | null>(null);
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
   const [view, setViewState] = useState<AppView>(() => {
     const storedView = localStorage.getItem(VIEW_KEY);
-    return storedView === "download" ||
+    if (storedView === "download") return storedView;
+    // "queue" and "history" were separate views before they merged.
+    return storedView === "downloads" ||
       storedView === "queue" ||
       storedView === "history"
-      ? storedView
+      ? "downloads"
       : "download";
   });
 
@@ -108,23 +96,33 @@ export default function App() {
     localStorage.setItem(VIEW_KEY, next);
   }
 
+  const historyPage = useHistory(queueQuery);
+  const history = historyPage.jobs;
   const ordered = useMemo(() => orderJobs(jobMap), [jobMap]);
   const activeJobs = useMemo(() => selectActiveJobs(ordered), [ordered]);
   const filtered = useMemo(
     () =>
       filterJobs({
-        view,
         active: activeJobs,
-        history: history,
-        queueFilter,
-        historyFilter,
+        history,
+        filter,
         query: queueQuery,
       }),
-    [activeJobs, historyFilter, history, queueFilter, queueQuery, view],
+    [activeJobs, filter, history, queueQuery],
   );
+  const [activePage, setActivePage] = useState(0);
+  const filteredActive = filtered.filter((job) => !isTerminal(job.state));
+  const visibleActive = filteredActive.slice(
+    activePage * 25,
+    (activePage + 1) * 25,
+  );
+  const bulk = useBulkActions([
+    ...visibleActive,
+    ...(filter === "active" ? [] : history),
+  ]);
   const counts = useMemo(
-    () => countJobs(activeJobs, history),
-    [activeJobs, history],
+    () => ({ ...countJobs(activeJobs, []), done: historyPage.total }),
+    [activeJobs, historyPage.total],
   );
   const queuedIds = useMemo(() => queuedJobIds(activeJobs), [activeJobs]);
   const reorder = useQueueReorder(queuedIds, jobMap, setQueueActionError);
@@ -161,8 +159,6 @@ export default function App() {
     }
   }
 
-  const JobWorkspace = view === "queue" ? QueueView : HistoryView;
-
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       <AppHeader
@@ -174,11 +170,11 @@ export default function App() {
       <PrimaryNavigation
         view={view}
         activeCount={counts.active}
-        historyCount={counts.done}
         onChange={setView}
       />
 
       <main className="mx-auto min-h-0 w-full max-w-[900px] flex-1 overflow-y-auto p-5">
+        <RuntimeStatus />
         {startupError && (
           <Alert variant="danger" layout="split" className="mb-4">
             <div className="grid min-w-0 gap-[0.2rem]">
@@ -199,34 +195,34 @@ export default function App() {
           <DownloadView
             activeDownloadCount={counts.active}
             onOpenBatchImport={() => setShowBatchImport(true)}
-            onShowQueue={() => setView("queue")}
+            onShowDownloads={() => setView("downloads")}
           />
         ) : (
-          <JobWorkspace>
-            {view === "queue" ? (
-              <QueueToolbar
-                filter={queueFilter}
-                counts={counts}
-                onFilterChange={setQueueFilter}
-                onPauseAll={() => void pauseAll()}
-                onResumePaused={() => void resumePaused()}
-              />
-            ) : (
-              <HistoryToolbar
-                filter={historyFilter}
-                counts={counts}
-                onFilterChange={setHistoryFilter}
-                onClearHistory={() => setConfirmClearHistory(true)}
-              />
-            )}
-            {(view === "queue" ? activeJobs.length : history.length) > 0 && (
+          <section className="mt-0" aria-label="Downloads">
+            <WorkspaceToolbar
+              filter={filter}
+              counts={counts}
+              onFilterChange={(next) => {
+                bulk.clear();
+                setActivePage(0);
+                setFilter(next);
+              }}
+              onPauseAll={() => void pauseAll()}
+              onResumePaused={() => void resumePaused()}
+              onClearHistory={() => setConfirmClearHistory(true)}
+            />
+            {activeJobs.length + historyPage.total > 0 && (
               <WorkspaceSearch
                 value={queueQuery}
-                isHistory={view === "history"}
-                onChange={setQueueQuery}
+                onChange={(next) => {
+                  bulk.clear();
+                  setActivePage(0);
+                  setQueueQuery(next);
+                }}
               />
             )}
-            {view === "queue" && counts.queued > 1 && (
+            {filtered.length > 0 && <BulkActions bulk={bulk} />}
+            {counts.queued > 1 && (
               <p className="mt-[-0.25rem] mb-[0.7rem] text-mini text-muted">
                 Drag queued downloads to reorder them, or use their move
                 buttons.
@@ -242,7 +238,7 @@ export default function App() {
                 </AlertDescription>
               </Alert>
             )}
-            {view === "queue" && counts.recovered > 0 && (
+            {counts.recovered > 0 && (
               <Alert
                 variant="warn"
                 layout="split"
@@ -269,12 +265,18 @@ export default function App() {
                 </Button>
               </Alert>
             )}
-            {filtered.length === 0 ? (
+            {historyPage.error && (
+              <Alert variant="danger">
+                <AlertDescription>{historyPage.error}</AlertDescription>
+                <Button onClick={historyPage.retry}>
+                  Retry loading history
+                </Button>
+              </Alert>
+            )}
+            {filtered.length === 0 && !historyPage.loading ? (
               <div className="px-4 py-12 text-center text-muted">
                 <EmptyWorkspace
-                  view={view}
-                  hasHistory={history.length > 0}
-                  hasActive={activeJobs.length > 0}
+                  hasJobs={activeJobs.length + historyPage.total > 0}
                   onShowDownload={() => setView("download")}
                 />
               </div>
@@ -287,33 +289,71 @@ export default function App() {
                 }
               >
                 <JobTable
-                  jobs={filtered}
-                  paginationKey={`${view}:${queueFilter}:${historyFilter}:${queueQuery}`}
+                  jobs={visibleActive}
+                  serverPagination={{
+                    page: activePage,
+                    total: filteredActive.length,
+                    onPageChange: (page) => {
+                      bulk.clear();
+                      setActivePage(page);
+                    },
+                  }}
+                  paginationKey={`${filter}:${queueQuery}`}
                   renderRow={(job, index, firstOnPage) => (
                     <JobRow
                       key={job.id}
                       job={job}
+                      selected={bulk.selected.has(job.id)}
+                      selectionDisabled={bulk.busy}
+                      onSelect={(checked) => bulk.toggle(job.id, checked)}
                       reorder={reorder}
                       draggable={
-                        view === "queue" &&
-                        job.state === "queued" &&
-                        job.queuePosition !== null
+                        job.state === "queued" && job.queuePosition !== null
                       }
-                      dayLabel={
-                        view === "history" &&
-                        (firstOnPage ||
-                          historyDayKey(filtered[index - 1]) !==
-                            historyDayKey(job))
-                      }
+                      sectionLabel={firstOnPage || index === 0}
                       onDownloadAgain={
-                        view === "history" ? setOptionsJob : undefined
+                        isTerminal(job.state) ? setOptionsJob : undefined
                       }
                     />
                   )}
                 />
+                {filter !== "active" &&
+                  (historyPage.loading ? (
+                    <p role="status">Loading history…</p>
+                  ) : (
+                    <JobTable
+                      jobs={history}
+                      paginationKey={queueQuery}
+                      serverPagination={{
+                        page: historyPage.page,
+                        total: historyPage.matched,
+                        onPageChange: (page) => {
+                          bulk.clear();
+                          historyPage.setPage(page);
+                        },
+                      }}
+                      renderRow={(job, index, firstOnPage) => (
+                        <JobRow
+                          key={job.id}
+                          job={job}
+                          reorder={reorder}
+                          draggable={false}
+                          selected={bulk.selected.has(job.id)}
+                          selectionDisabled={bulk.busy}
+                          onSelect={(checked) => bulk.toggle(job.id, checked)}
+                          sectionLabel={
+                            firstOnPage ||
+                            jobSectionKey(history[index - 1]) !==
+                              jobSectionKey(job)
+                          }
+                          onDownloadAgain={setOptionsJob}
+                        />
+                      )}
+                    />
+                  ))}
               </Suspense>
             )}
-          </JobWorkspace>
+          </section>
         )}
       </main>
 
@@ -332,14 +372,14 @@ export default function App() {
         {showBatchImport && (
           <BatchImportModal
             onClose={() => setShowBatchImport(false)}
-            onQueued={() => setView("queue")}
+            onQueued={() => setView("downloads")}
           />
         )}
         {optionsJob && (
           <JobOptionsModal
             job={optionsJob}
             onClose={() => setOptionsJob(null)}
-            onQueued={() => setView("queue")}
+            onQueued={() => setView("downloads")}
           />
         )}
       </Suspense>

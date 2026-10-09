@@ -38,9 +38,9 @@ export function QueueItem({
     jobProgress,
     (progressByJob) => progressByJob.get(job.id) ?? job.progress,
   );
-  const logTail = useStore(
-    jobLogs,
-    (logsByJob) => logsByJob.get(job.id) ?? job.logTail,
+  // New log lines only re-render the row while its log is open.
+  const logTail = useStore(jobLogs, (logsByJob) =>
+    logVisible ? (logsByJob.get(job.id) ?? job.logTail) : job.logTail,
   );
   const progress = useLiveJobProgress(job, currentProgress);
   const timestampLabel = jobTimeFormatter.format(
@@ -51,12 +51,12 @@ export function QueueItem({
     job.error?.startsWith("Interrupted before completion");
 
   return (
-    <div className="flex flex-col gap-[0.55rem] border-b border-border py-[0.85rem]">
+    <div className="flex min-w-0 flex-1 flex-col gap-3 py-[0.85rem]">
       <div className="flex items-start justify-between gap-4 max-sm:flex-col">
         <div className="min-w-0 flex-1">
           <div
             className={cn(
-              "truncate font-semibold",
+              "truncate text-left font-semibold leading-6",
               job.state === "completed" && "text-muted",
             )}
             dir="auto"
@@ -64,7 +64,7 @@ export function QueueItem({
             {job.spec.title ?? job.spec.url}
           </div>
 
-          <div className="mt-[0.2rem] flex flex-wrap gap-3 text-compact text-muted">
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-compact text-muted">
             <span
               className="font-medium"
               style={{ color: progressColor(job.state) }}
@@ -119,7 +119,6 @@ export function QueueItem({
 
         <QueueItemActions
           job={job}
-          logTail={logTail}
           logVisible={logVisible}
           detailsVisible={detailsVisible}
           onDownloadAgain={onDownloadAgain}

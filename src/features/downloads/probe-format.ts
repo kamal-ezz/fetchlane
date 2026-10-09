@@ -40,7 +40,9 @@ export function videoCodecLabel(format: ProbeFormat): string | null {
     ["av0", "AV1"],
     ["av1", "AV1"],
     ["vp9", "VP9"],
+    ["vp09", "VP9"],
     ["vp8", "VP8"],
+    ["vp08", "VP8"],
   ]);
 }
 
@@ -139,4 +141,65 @@ export function displaySourceLabel(url: string): string {
   } catch {
     return url;
   }
+}
+
+// One entry per visibly different option; among equivalent ones (for example
+// the HLS and direct variants of the same YouTube quality) keep the better.
+export function distinctFormats(all: readonly ProbeFormat[]): ProbeFormat[] {
+  const eligible = all.filter((f) => {
+    if (f.ext === "mhtml") return false;
+    return all.length > 1 ? hasVideo(f) || hasAudio(f) : true;
+  });
+  const byKey = new Map<string, ProbeFormat>();
+  for (const f of eligible) {
+    const key = hasVideo(f)
+      ? `v|${resolutionHeight(f.resolution)}|${f.ext}|${videoCodecLabel(f)}|${f.fps ?? ""}`
+      : `a|${f.ext}|${audioCodecLabel(f)}`;
+    const current = byKey.get(key);
+    if (!current || preferFormat(f, current)) byKey.set(key, f);
+  }
+  const distinct = [...byKey.values()];
+  // A segmented stream is also redundant when a direct file of the same
+  // quality exists in another container (YouTube's VP9 HLS in mp4 vs webm).
+  const directQualities = new Set(
+    distinct.filter((f) => !isSegmented(f)).map(qualityKey),
+  );
+  return distinct.filter(
+    (f) => !isSegmented(f) || !directQualities.has(qualityKey(f)),
+  );
+}
+
+function qualityKey(format: ProbeFormat): string {
+  return hasVideo(format)
+    ? `v|${resolutionHeight(format.resolution)}|${videoCodecLabel(format)}|${format.fps ?? ""}`
+    : `a|${audioCodecLabel(format)}`;
+}
+
+export function recommendedFormatId(
+  formats: readonly ProbeFormat[],
+): string | null {
+  const video = formats.filter(hasVideo);
+  if (!video.length) return formats[0]?.formatId ?? null;
+  const byHeightDesc = (a: ProbeFormat, b: ProbeFormat) =>
+    resolutionHeight(b.resolution) - resolutionHeight(a.resolution);
+  const compat1080 = video
+    .filter((f) => isCompatible(f) && resolutionHeight(f.resolution) <= 1080)
+    .sort(byHeightDesc);
+  if (compat1080.length) return compat1080[0].formatId;
+  const mp4 = video.filter((f) => f.ext === "mp4").sort(byHeightDesc);
+  if (mp4.length) return mp4[0].formatId;
+  return [...video].sort(byHeightDesc)[0].formatId;
+}
+
+// yt-dlp's selector for a chosen format. Video-only formats need an audio
+// track; pairing MP4 video with AAC (m4a) lets yt-dlp merge into a plain MP4
+// that plays everywhere, where its "best" audio (Opus) would force MKV. When
+// no matching audio exists, any audio is better than failing.
+export function formatSelector(format: ProbeFormat): string {
+  const id = format.formatId;
+  if (!hasVideo(format) || hasAudio(format)) return id;
+  const audioExt = { mp4: "m4a", webm: "webm" }[format.ext ?? ""];
+  return audioExt
+    ? `${id}+bestaudio[ext=${audioExt}]/${id}+bestaudio/${id}`
+    : `${id}+bestaudio/${id}`;
 }

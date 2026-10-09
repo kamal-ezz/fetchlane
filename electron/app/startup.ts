@@ -1,16 +1,16 @@
 interface StartupDependencies {
   dependenciesReady: Promise<boolean>;
   startManager: () => void;
-  quit: () => void;
+  showSetup: () => void;
 }
 
 export async function startManagerAfterDependencies({
   dependenciesReady,
   startManager,
-  quit,
+  showSetup,
 }: StartupDependencies): Promise<void> {
   if (!(await dependenciesReady)) {
-    quit();
+    showSetup();
     return;
   }
   startManager();

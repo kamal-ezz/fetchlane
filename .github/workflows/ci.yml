@@ -43,3 +43,83 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check:smoke
       - run: bun run test:smoke
+
+  # Drives the built Electron app against a real site: a short YouTube video
+  # (format choice + merge).
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.10
+      - name: Install media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y ffmpeg xvfb unzip
+          install -d "$RUNNER_TEMP/bin"
+          # The standalone build bundles curl_cffi, which impersonation needs.
+          curl --fail --location --retry 3 \
+            https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux \
+            --output "$RUNNER_TEMP/bin/yt-dlp"
+          chmod +x "$RUNNER_TEMP/bin/yt-dlp"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # Installed where Deno's installer puts it but deliberately left off
+      # PATH, like a desktop launch: the app has to find it on its own.
+      - name: Install Deno
+        run: |
+          install -d "$HOME/.deno/bin"
+          curl --fail --location --retry 3 \
+            https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip \
+            --output "$RUNNER_TEMP/deno.zip"
+          unzip -o "$RUNNER_TEMP/deno.zip" -d "$HOME/.deno/bin"
+      # Ubuntu 24.04 blocks the unprivileged user namespaces Chromium's
+      # sandbox needs, which stops Electron from starting.
+      - name: Allow the Electron sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: bun install --frozen-lockfile
+      - run: xvfb-run --auto-servernum bun run test:e2e:live
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.10
+      - run: bun install --frozen-lockfile
+      - name: Prepare Linux display and sandbox
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y xvfb
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: bun run build
+      - name: Exercise desktop workflows (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum bunx playwright test desktop.offline.e2e.ts
+      - name: Exercise desktop workflows (Windows and macOS)
+        if: runner.os != 'Linux'
+        run: bunx playwright test desktop.offline.e2e.ts
+      - name: Verify unpacked distribution
+        run: bunx electron-builder --dir
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-traces-${{ runner.os }}
+          path: test-results/
+          retention-days: 7

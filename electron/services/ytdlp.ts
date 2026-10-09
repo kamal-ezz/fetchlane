@@ -43,6 +43,13 @@ export interface ProbeResult {
   formats: ProbeFormat[];
   entries: ProbeEntry[];
   originalUrl: string;
+  // Set when the media was found by scanning a page yt-dlp does not support;
+  // the host expects it as Referer on every request.
+  referer?: string | null;
+}
+
+export interface ProbeOptions {
+  referer?: string | null;
 }
 
 const PROBE_TIMEOUT_MS = 60_000;
@@ -61,19 +68,35 @@ export class YtdlpBin {
       tag?: string,
     ) => string,
     private readonly findJsRuntime: () => string | null = findDeno,
+    private readonly executablePaths: () => {
+      ytDlp?: string;
+      ffmpeg?: string;
+    } = () => ({}),
+    // Settles once the login shell's PATH is applied, so lookups never miss
+    // tools installed through it.
+    private readonly pathReady: Promise<unknown> = Promise.resolve(),
   ) {}
+
+  reset(): void {
+    this.resolved = null;
+  }
 
   ensure(): Promise<YtdlpInfo> {
     if (!this.resolved) {
-      this.resolved = resolveBinary(this.spawn).catch((error: unknown) => {
-        this.resolved = null;
-        throw error;
-      });
+      this.resolved = this.pathReady
+        .then(() => resolveBinary(this.spawn, this.executablePaths().ytDlp))
+        .catch((error: unknown) => {
+          this.resolved = null;
+          throw error;
+        });
     }
     return this.resolved;
   }
 
-  async probeUrl(url: string): Promise<ProbeResult> {
+  async probeUrl(
+    url: string,
+    { referer = null }: ProbeOptions = {},
+  ): Promise<ProbeResult> {
     const info = await this.ensure();
     const stdout = await runCapture(
       info.path,
@@ -86,6 +109,7 @@ export class YtdlpBin {
         ...IMPERSONATION_ARGS,
         ...this.runtimeArgs(),
         ...this.proxyArgs(),
+        ...refererArgs(referer),
         url,
       ],
       {
@@ -94,12 +118,21 @@ export class YtdlpBin {
         spawn: this.spawn,
       },
     );
-    return parseProbe(JSON.parse(stdout) as Record<string, unknown>, url);
+    const probe = parseProbe(
+      JSON.parse(stdout) as Record<string, unknown>,
+      url,
+    );
+    return referer ? { ...probe, referer } : probe;
   }
 
   // Resolved on every call so installing Deno takes effect without a restart.
   runtimeArgs(): string[] {
-    return jsRuntimeArgs(this.findJsRuntime());
+    return [
+      ...jsRuntimeArgs(this.findJsRuntime()),
+      ...(this.executablePaths().ffmpeg
+        ? ["--ffmpeg-location", this.executablePaths().ffmpeg!]
+        : []),
+    ];
   }
 
   proxyUrl(override: string, tag?: string): string {
@@ -110,6 +143,10 @@ export class YtdlpBin {
     const proxy = this.proxyUrl("");
     return proxy ? ["--proxy", proxy] : [];
   }
+}
+
+export function refererArgs(referer: string | null | undefined): string[] {
+  return referer ? ["--add-headers", `Referer:${referer}`] : [];
 }
 
 function optionalString(value: unknown): string | null {
@@ -192,8 +229,11 @@ export function parseProbe(
   };
 }
 
-async function resolveBinary(spawn?: ProcessSpawner): Promise<YtdlpInfo> {
-  const binPath = findExecutableOnPath("yt-dlp");
+async function resolveBinary(
+  spawn?: ProcessSpawner,
+  override?: string,
+): Promise<YtdlpInfo> {
+  const binPath = override ?? findExecutableOnPath("yt-dlp");
   if (!binPath) {
     throw new Error(
       "yt-dlp was not found on PATH. Install yt-dlp, add it to PATH, then restart Fetchlane.",

@@ -1,6 +1,5 @@
 import {
   app,
-  dialog,
   ipcMain as unsafeIpcMain,
   Menu,
   type IpcMainInvokeEvent,
@@ -8,6 +7,9 @@ import {
 
 app.setName("Fetchlane");
 Menu.setApplicationMenu(null);
+
+const profileDirectory = app.commandLine.getSwitchValue("user-data-dir");
+if (profileDirectory) app.setPath("userData", profileDirectory);
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
@@ -24,20 +26,35 @@ if (process.platform === "linux") {
   app.disableHardwareAcceleration();
 }
 import * as path from "path";
+import { desktopPath } from "./core/desktop-path";
 import { Manager } from "./services/manager";
 import { DEFAULT_NETWORK_OPTIONS } from "./services/manager.types";
 import { YtdlpBin } from "./services/ytdlp";
 import { JobsDb } from "./services/db";
 import { JobLogFiles } from "./services/job-log";
-import { checkFfmpegDependency } from "./core/dependencies";
+import { findDeno } from "./core/js-runtime";
 import { ExtractionPipeline } from "./extract/pipeline";
 import { isHistoryRetentionDays } from "./core/preferences.types";
 import { registerIpcHandlers } from "./ipc/register";
 import { MainWindowController } from "./app/main-window";
 import { createJobNotifier, type JobNotifier } from "./app/notifications";
-import { startManagerAfterDependencies } from "./app/startup";
 import { startSafeProxy, type SafeProxy } from "./services/safe-proxy";
-import { runtimeInfo } from "./services/runtime-info";
+import { startManagerAfterDependencies } from "./app/startup";
+import {
+  checkRuntime,
+  type RuntimeInfo,
+  type ExecutablePaths,
+} from "./services/runtime-info";
+
+// Resolved in the background while Electron starts; anything that looks up
+// executables waits for it.
+const launchPathReady = desktopPath()
+  .then((launchPath) => {
+    if (launchPath) process.env.PATH = launchPath;
+  })
+  .catch((error: unknown) => {
+    console.error("Failed to read the login shell's PATH:", error);
+  });
 
 const isDev = process.env.NODE_ENV === "development";
 const DEV_ORIGIN = "http://localhost:1420";
@@ -101,36 +118,27 @@ function emitManagerEvent(channel: string, data: unknown) {
   if (channel === "job://state") notifier?.notifyStateChange(data);
 }
 
-function friendlyError(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
-
-async function verifyRequiredDependencies(): Promise<boolean> {
-  const [ytResult, ffmpeg] = await Promise.all([
-    ytdlp.ensure().then(
-      () => null,
-      (error: unknown) => friendlyError(error),
-    ),
-    checkFfmpegDependency(),
-  ]);
-  const problems = [
-    ytResult,
-    ffmpeg.status === "ready"
-      ? null
-      : `${ffmpeg.message} ${ffmpeg.installationGuidance}`,
-  ].filter((problem): problem is string => Boolean(problem));
-
-  if (problems.length === 0) return true;
-  dialog.showErrorBox(
-    "Fetchlane cannot start",
-    [
-      "Fetchlane requires system-installed yt-dlp with curl_cffi and FFmpeg on PATH.",
-      ...problems.map((problem) => `• ${problem}`),
-      "Install the missing dependency, ensure it is on PATH, then restart Fetchlane.",
-    ].join("\n\n"),
-  );
-  return false;
+let persistenceError: string | null = null;
+let executablePaths: ExecutablePaths = {};
+let choosingExecutable = false;
+let runtimeCheck: Promise<RuntimeInfo> | null = null;
+function refreshRuntime(): Promise<RuntimeInfo> {
+  if (!runtimeCheck) {
+    runtimeCheck = launchPathReady
+      .then(() => checkRuntime(ytdlp, executablePaths, persistenceError))
+      .then(async (info) => {
+        await startManagerAfterDependencies({
+          dependenciesReady: Promise.resolve(info.ready),
+          startManager: () => manager?.setReady(!choosingExecutable),
+          showSetup: () => manager?.setReady(false),
+        });
+        return info;
+      })
+      .finally(() => {
+        runtimeCheck = null;
+      });
+  }
+  return runtimeCheck;
 }
 
 async function requestQuit(): Promise<void> {
@@ -150,7 +158,7 @@ async function startApplication(): Promise<void> {
   const initializedManager = manager;
   if (!initializedManager) return;
 
-  const dependenciesReady = verifyRequiredDependencies();
+  initializedManager.setReady(false);
 
   notifier = createJobNotifier({
     window: mainWindow,
@@ -165,7 +173,50 @@ async function startApplication(): Promise<void> {
     db,
     getWindow: () => mainWindow.current,
     setDesktopNotifications: (enabled) => notifier?.setEnabled(enabled),
-    runtimeInfo,
+    runtimeInfo: refreshRuntime,
+    async chooseExecutable(id, reset) {
+      if (choosingExecutable)
+        throw new Error("Finish choosing the current executable first.");
+      choosingExecutable = true;
+      initializedManager.setReady(false);
+      let refreshed: RuntimeInfo;
+      try {
+        if (runtimeCheck) await runtimeCheck;
+        if (
+          initializedManager
+            .listJobs()
+            .some((job) => job.state === "running" || job.state === "pausing")
+        ) {
+          throw new Error(
+            "Pause active downloads before changing executables.",
+          );
+        }
+        const next = { ...executablePaths };
+        if (reset) delete next[id];
+        else {
+          const window = mainWindow.current;
+          if (!window) throw new Error("The main window is not available");
+          const { dialog } = await import("electron");
+          const result = await dialog.showOpenDialog(window, {
+            title: `Choose ${id} executable`,
+            properties: ["openFile"],
+          });
+          if (!result.canceled && result.filePaths[0])
+            next[id] = result.filePaths[0];
+        }
+        db?.kvSet("executables", next);
+        executablePaths = next;
+      } finally {
+        if (runtimeCheck) await runtimeCheck;
+        choosingExecutable = false;
+        refreshed = await refreshRuntime();
+      }
+      return refreshed;
+    },
+    restartApp: () => {
+      app.relaunch();
+      void requestQuit();
+    },
   });
 
   if (!isDev) registerAppProtocol(path.resolve(__dirname, "..", "build"));
@@ -173,14 +224,7 @@ async function startApplication(): Promise<void> {
 
   app.on("activate", () => mainWindow.show());
 
-  await startManagerAfterDependencies({
-    dependenciesReady,
-    startManager: () => initializedManager.start(),
-    quit: () => {
-      quitAllowed = true;
-      app.quit();
-    },
-  });
+  await refreshRuntime();
 }
 
 function desktopNotificationsFromSettings(): boolean {
@@ -194,8 +238,12 @@ async function initializeRuntime(): Promise<boolean> {
     if (tag) manager?.recordDiagnostic(tag, message);
     else console.error(`[safe-proxy] ${message}`);
   });
-  ytdlp = new YtdlpBin(undefined, (upstreamProxy, tag) =>
-    safeProxy!.urlFor(upstreamProxy, tag),
+  ytdlp = new YtdlpBin(
+    undefined,
+    (upstreamProxy, tag) => safeProxy!.urlFor(upstreamProxy, tag),
+    () => executablePaths.deno ?? findDeno(),
+    () => executablePaths,
+    launchPathReady,
   );
   extractionPipeline = new ExtractionPipeline(ytdlp);
   try {
@@ -203,8 +251,20 @@ async function initializeRuntime(): Promise<boolean> {
   } catch (error) {
     console.error("Failed to open jobs db, history will not persist:", error);
     db = null;
+    persistenceError =
+      "Fetchlane could not open its database. Settings and download history will not be saved. Check the data folder permissions and available disk space, then restart the app.";
   }
 
+  const storedPaths = db?.kvGet<ExecutablePaths>("executables");
+  for (const id of ["ytDlp", "ffmpeg", "deno"] as const) {
+    const value = storedPaths?.[id];
+    if (
+      typeof value === "string" &&
+      path.isAbsolute(value) &&
+      !value.includes("\0")
+    )
+      executablePaths[id] = value;
+  }
   const persisted = db?.kvGet<PersistedSettings>("settings") ?? null;
   const initialMax =
     typeof persisted?.maxConcurrent === "number" &&

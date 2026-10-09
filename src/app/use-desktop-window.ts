@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, events, type UnlistenFn } from "@/lib/api";
+import { refreshRuntime } from "@/stores/runtime";
 import { initJobs } from "@/stores/jobs";
 import { initSettings } from "@/stores/settings";
 import { errorMessage } from "@/lib/errors";
@@ -34,6 +35,7 @@ export function useDesktopWindow(): DesktopWindowState {
         api.windowIsMaximized(),
         initSettings(),
         initJobs(),
+        refreshRuntime(),
       ]);
       if (cancelled) return;
       setPlatform(nextPlatform);

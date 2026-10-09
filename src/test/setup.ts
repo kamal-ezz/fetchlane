@@ -22,6 +22,9 @@ if (typeof window !== "undefined" && !("PointerEvent" in window)) {
 if (typeof window !== "undefined") {
   const defaults: Record<string, unknown> = {
     listJobs: [],
+    completedDuplicateCounts: [],
+    historyPage: { jobs: [], total: 0, matched: 0 },
+    runtimeInfo: { dependencies: [], ready: true, persistenceError: null },
     settingsLoad: null,
     presetsLoad: null,
     getDownloadsDir: "/tmp",

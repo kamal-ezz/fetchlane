@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { countJobs } from "@/app/job-workspace-model";
+import {
+  countJobs,
+  filterJobs,
+  jobSectionKey,
+  jobSectionLabel,
+} from "@/app/job-workspace-model";
 import type { Job, JobState } from "@/lib/types";
 
 function job(state: JobState, error: string | null = null): Job {
@@ -52,14 +57,10 @@ describe("countJobs", () => {
 
     expect(countJobs(active, history)).toEqual({
       active: 6,
-      running: 3,
       queued: 1,
       pausable: 3,
       paused: 2,
       done: 4,
-      completed: 2,
-      failed: 1,
-      cancelled: 1,
       recovered: 1,
     });
   });
@@ -80,15 +81,50 @@ describe("countJobs", () => {
   it("returns zeroed buckets for an empty workspace", () => {
     expect(countJobs([], [])).toEqual({
       active: 0,
-      running: 0,
       queued: 0,
       pausable: 0,
       paused: 0,
       done: 0,
-      completed: 0,
-      failed: 0,
-      cancelled: 0,
       recovered: 0,
     });
+  });
+});
+
+describe("filterJobs", () => {
+  const active = [job("running"), job("pausing"), job("queued")];
+  const history = [job("completed"), job("failed")];
+
+  it("lists active downloads before finished ones", () => {
+    expect(
+      filterJobs({ active, history, filter: "all", query: "" }).map(
+        (item) => item.state,
+      ),
+    ).toEqual(["running", "pausing", "queued", "completed", "failed"]);
+  });
+
+  it("narrows to active or finished downloads", () => {
+    expect(
+      filterJobs({ active, history, filter: "active", query: "" }),
+    ).toEqual(active);
+    expect(
+      filterJobs({ active, history, filter: "finished", query: "" }),
+    ).toEqual(history);
+  });
+
+  it("finds downloads by state through search", () => {
+    expect(
+      filterJobs({ active, history, filter: "all", query: "failed" }),
+    ).toEqual([history[1]]);
+  });
+});
+
+describe("job sections", () => {
+  it("groups active downloads apart from finished ones", () => {
+    const finished = { ...job("completed"), finishedAt: Date.now() };
+
+    expect(jobSectionKey(job("queued"))).toBe(jobSectionKey(job("paused")));
+    expect(jobSectionKey(finished)).not.toBe(jobSectionKey(job("queued")));
+    expect(jobSectionLabel(job("running"))).toBe("Active");
+    expect(jobSectionLabel(finished)).toBe("Today");
   });
 });

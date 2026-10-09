@@ -24,6 +24,12 @@ declare global {
       cancel: (id: string) => Promise<unknown>;
       remove: (id: string) => Promise<unknown>;
       openJobLog: (id: string) => Promise<unknown>;
+      historyPage: (
+        query: string,
+        offset: number,
+        limit: number,
+      ) => Promise<unknown>;
+      completedDuplicateCounts: (specs: JobSpec[]) => Promise<unknown>;
       listJobs: () => Promise<unknown>;
       storageCheck: (
         directory: string,
@@ -43,6 +49,9 @@ declare global {
       openPath: (path: string) => Promise<unknown>;
       showInFolder: (path: string) => Promise<unknown>;
       settingsLoad: () => Promise<unknown>;
+      chooseExecutable: (id: string, reset: boolean) => Promise<unknown>;
+      openDataFolder: () => Promise<unknown>;
+      restartApp: () => Promise<unknown>;
       runtimeInfo: () => Promise<unknown>;
       settingsSave: (value: unknown) => Promise<unknown>;
       presetsLoad: () => Promise<unknown>;
@@ -95,6 +104,12 @@ export const api = {
   cancel: (id: string) => bridge.cancel(id) as Promise<void>,
   remove: (id: string) => bridge.remove(id) as Promise<void>,
   openJobLog: (id: string) => bridge.openJobLog(id) as Promise<string | null>,
+  historyPage: (query: string, offset: number, limit = 25) =>
+    bridge.historyPage(query, offset, limit) as Promise<
+      import("../../electron/services/db").HistoryPage
+    >,
+  completedDuplicateCounts: (specs: JobSpec[]) =>
+    bridge.completedDuplicateCounts(specs) as Promise<number[]>,
   listJobs: () => bridge.listJobs() as Promise<Job[]>,
   storageCheck: (directory: string, requiredBytes: number | null = null) =>
     bridge.storageCheck(directory, requiredBytes) as Promise<StorageCheck>,
@@ -114,6 +129,12 @@ export const api = {
   openPath: (p: string) => bridge.openPath(p) as Promise<string | null>,
   showInFolder: (p: string) => bridge.showInFolder(p) as Promise<void>,
   settingsLoad: <T>() => bridge.settingsLoad() as Promise<T | null>,
+  chooseExecutable: (id: string, reset = false) =>
+    bridge.chooseExecutable(id, reset) as Promise<
+      import("@/lib/types").RuntimeInfo
+    >,
+  openDataFolder: () => bridge.openDataFolder() as Promise<string>,
+  restartApp: () => bridge.restartApp() as Promise<void>,
   runtimeInfo: () =>
     bridge.runtimeInfo() as Promise<import("@/lib/types").RuntimeInfo>,
   settingsSave: <T>(v: T) => bridge.settingsSave(v) as Promise<void>,
@@ -146,8 +167,7 @@ export interface StateEvt {
   finishedAt: number | null;
 }
 export interface LogEvt {
-  id: string;
-  line: string;
+  logs: Array<{ id: string; lines: string[] }>;
 }
 export interface PositionsEvt {
   positions: Array<[string, number | null]>;

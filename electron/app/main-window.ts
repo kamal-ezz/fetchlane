@@ -97,7 +97,7 @@ export class MainWindowController {
       frame: false,
       titleBarStyle: isMac ? "hiddenInset" : "hidden",
       trafficLightPosition: isMac ? { x: 14, y: 14 } : undefined,
-      backgroundColor: "#1a1a1d",
+      backgroundColor: "#191724",
       webPreferences: {
         preload: this.options.preloadPath,
         sandbox: true,

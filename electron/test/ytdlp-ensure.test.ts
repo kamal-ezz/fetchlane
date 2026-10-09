@@ -48,6 +48,27 @@ describe("YtdlpBin.ensure", () => {
     expect(spawnAndCapture).toHaveBeenCalledTimes(2);
   });
 
+  it("rechecks a chosen executable and passes custom runtime and FFmpeg paths", async () => {
+    availableYtdlp("test");
+    let executable = "/chosen/yt-dlp";
+    const ytdlp = new YtdlpBin(
+      undefined,
+      undefined,
+      () => "/chosen/deno",
+      () => ({ ytDlp: executable, ffmpeg: "/chosen/ffmpeg" }),
+    );
+    expect((await ytdlp.ensure()).path).toBe(executable);
+    executable = "/new/yt-dlp";
+    ytdlp.reset();
+    expect((await ytdlp.ensure()).path).toBe(executable);
+    expect(ytdlp.runtimeArgs()).toEqual([
+      "--js-runtimes",
+      "deno:/chosen/deno",
+      "--ffmpeg-location",
+      "/chosen/ffmpeg",
+    ]);
+  });
+
   it("shares one lookup between concurrent callers", async () => {
     findExecutableOnPath.mockReturnValue("/usr/bin/yt-dlp");
     availableYtdlp("2025.01.01");

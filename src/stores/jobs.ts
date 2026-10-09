@@ -1,19 +1,39 @@
 import { api, events, type StateEvt } from "@/lib/api";
-import { historyJobs as selectHistoryJobs } from "@/app/job-workspace-model";
 import { isTerminal, type Job, type Progress } from "@/lib/types";
 import { createStore } from "@/stores/store";
 
-export const jobs = createStore<Map<string, Job>>(new Map());
+export const historyRevision = createStore(0);
+export function invalidateHistory(): void {
+  historyRevision.update((value) => value + 1);
+}
 
-export const historyJobs = createStore<Job[]>([]);
+const HISTORY_REFRESH_INTERVAL_MS = 300;
+let historyRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+let historyRefreshQueued = false;
+
+// A playlist finishes one job after another. Reload history right away for
+// the first, then at most once per interval while more keep finishing.
+function scheduleHistoryRefresh(): void {
+  if (historyRefreshTimer) {
+    historyRefreshQueued = true;
+    return;
+  }
+  invalidateHistory();
+  historyRefreshTimer = setTimeout(() => {
+    historyRefreshTimer = null;
+    if (!historyRefreshQueued) return;
+    historyRefreshQueued = false;
+    scheduleHistoryRefresh();
+  }, HISTORY_REFRESH_INTERVAL_MS);
+}
+
+export const jobs = createStore<Map<string, Job>>(new Map());
 
 export const jobProgress = createStore<Map<string, Progress>>(new Map());
 
 export const jobLogs = createStore<Map<string, string[]>>(new Map());
 
-function refreshHistory(): void {
-  historyJobs.set(selectHistoryJobs(jobs.getSnapshot()));
-}
+const LOG_TAIL_MAX = 200;
 
 let initPromise: Promise<void> | null = null;
 
@@ -29,17 +49,26 @@ export function initJobs(): Promise<void> {
 
 function patchJob(id: string, patch: Partial<Job> | ((job: Job) => Job)): void {
   let touchedHistory = false;
+  let terminal = false;
   jobs.update((current) => {
     const job = current.get(id);
-    if (!job) return current;
+    if (!job) {
+      touchedHistory = true;
+      return current;
+    }
     const updated =
       typeof patch === "function" ? patch(job) : { ...job, ...patch };
-    touchedHistory = isTerminal(job.state) || isTerminal(updated.state);
+    terminal = isTerminal(updated.state);
+    touchedHistory = isTerminal(job.state) || terminal;
     const next = new Map(current);
-    next.set(id, updated);
+    if (isTerminal(updated.state)) next.delete(id);
+    else next.set(id, updated);
     return next;
   });
-  if (touchedHistory) refreshHistory();
+  if (touchedHistory) {
+    scheduleHistoryRefresh();
+    if (terminal) deleteLiveJobs(new Set([id]));
+  }
 }
 
 export function applyJobState(job: Job, event: StateEvt): Job {
@@ -68,15 +97,6 @@ function applyQueuePositions(
   });
 }
 
-function applyProgress(id: string, progress: Progress): void {
-  jobProgress.update((current) => {
-    if (!current.has(id)) return current;
-    const next = new Map(current);
-    next.set(id, progress);
-    return next;
-  });
-}
-
 function appendLogs(linesByJob: ReadonlyMap<string, readonly string[]>): void {
   jobLogs.update((current) => {
     let next: Map<string, string[]> | null = null;
@@ -84,7 +104,7 @@ function appendLogs(linesByJob: ReadonlyMap<string, readonly string[]>): void {
       const existing = current.get(id);
       if (!existing || !lines.length) continue;
       next ??= new Map(current);
-      next.set(id, [...existing, ...lines].slice(-200));
+      next.set(id, [...existing, ...lines].slice(-LOG_TAIL_MAX));
     }
     return next ?? current;
   });
@@ -99,17 +119,24 @@ async function initialize(): Promise<void> {
   };
 
   const unlisten: Array<() => void> = [];
+  // Progress and log lines are applied once per frame, so several running
+  // jobs cost one store update per frame instead of one per event. While the
+  // window is hidden no frames run and they wait until it is shown again.
   const pendingProgress = new Map<string, Progress>();
   const pendingLogs = new Map<string, string[]>();
   let rendererVisible = document.visibilityState !== "hidden";
+  let flushScheduled = false;
   const flushLiveUpdates = () => {
+    flushScheduled = false;
     if (pendingProgress.size) {
       jobProgress.update((current) => {
-        const next = new Map(current);
+        let next: Map<string, Progress> | null = null;
         for (const [id, progress] of pendingProgress) {
-          if (next.has(id)) next.set(id, progress);
+          if (!current.has(id)) continue;
+          next ??= new Map(current);
+          next.set(id, progress);
         }
-        return next;
+        return next ?? current;
       });
       pendingProgress.clear();
     }
@@ -118,6 +145,11 @@ async function initialize(): Promise<void> {
       pendingLogs.clear();
     }
   };
+  const scheduleLiveUpdates = () => {
+    if (!rendererVisible || flushScheduled) return;
+    flushScheduled = true;
+    requestAnimationFrame(flushLiveUpdates);
+  };
   const onVisibilityChange = () => {
     rendererVisible = document.visibilityState !== "hidden";
     if (rendererVisible) flushLiveUpdates();
@@ -125,13 +157,22 @@ async function initialize(): Promise<void> {
   document.addEventListener("visibilitychange", onVisibilityChange);
   try {
     unlisten.push(
-      events.onAdded(({ jobs: added }) => afterSnapshot(() => addJobs(added))),
+      events.onAdded(({ jobs: added }) =>
+        afterSnapshot(() => {
+          // The added job's log tail already includes any buffered lines.
+          for (const job of added) {
+            pendingProgress.delete(job.id);
+            pendingLogs.delete(job.id);
+          }
+          addJobs(added);
+        }),
+      ),
     );
     unlisten.push(
       events.onProgress(({ id, progress }) => {
         afterSnapshot(() => {
-          if (rendererVisible) applyProgress(id, progress);
-          else pendingProgress.set(id, progress);
+          pendingProgress.set(id, progress);
+          scheduleLiveUpdates();
         });
       }),
     );
@@ -159,24 +200,32 @@ async function initialize(): Promise<void> {
       ),
     );
     unlisten.push(
-      events.onLog(({ id, line }) => {
+      events.onLog(({ logs }) => {
         afterSnapshot(() => {
-          if (rendererVisible) appendLogs(new Map([[id, [line]]]));
-          else {
-            const lines = pendingLogs.get(id) ?? [];
-            lines.push(line);
-            if (lines.length > 200) lines.splice(0, lines.length - 200);
-            pendingLogs.set(id, lines);
+          for (const { id, lines } of logs) {
+            const pending = pendingLogs.get(id) ?? [];
+            pending.push(...lines);
+            if (pending.length > LOG_TAIL_MAX) {
+              pending.splice(0, pending.length - LOG_TAIL_MAX);
+            }
+            pendingLogs.set(id, pending);
           }
+          scheduleLiveUpdates();
         });
       }),
     );
 
     const list = await api.listJobs();
-    jobs.set(new Map(list.map((job) => [job.id, job])));
+    jobs.set(
+      new Map(
+        list
+          .filter((job) => !isTerminal(job.state))
+          .map((job) => [job.id, job]),
+      ),
+    );
     jobProgress.set(new Map(list.map((job) => [job.id, job.progress])));
     jobLogs.set(new Map(list.map((job) => [job.id, job.logTail])));
-    refreshHistory();
+    invalidateHistory();
     snapshotApplied = true;
     for (const apply of buffered) apply();
     buffered.length = 0;
@@ -189,16 +238,13 @@ async function initialize(): Promise<void> {
 
 export async function removeJob(id: string): Promise<void> {
   await api.remove(id);
-  let removedTerminal = false;
   jobs.update((current) => {
-    const job = current.get(id);
-    if (!job) return current;
-    removedTerminal = isTerminal(job.state);
+    if (!current.has(id)) return current;
     const next = new Map(current);
     next.delete(id);
     return next;
   });
-  if (removedTerminal) refreshHistory();
+  invalidateHistory();
   deleteLiveJobs(new Set([id]));
 }
 
@@ -246,10 +292,13 @@ function removeTerminalJobs(shouldRemove: (job: Job) => boolean): void {
     return next;
   });
   deleteLiveJobs(removed);
-  refreshHistory();
+  invalidateHistory();
 }
 
 function addJobs(added: readonly Job[]): void {
+  // New jobs are unfinished and not in history. A retried history job is the
+  // exception: it moves from history back into the active list.
+  if (added.some((job) => isTerminal(job.state))) scheduleHistoryRefresh();
   jobs.update((current) => {
     if (added.every((job) => current.has(job.id))) return current;
     const next = new Map(current);

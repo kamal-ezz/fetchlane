@@ -5,7 +5,7 @@ import * as net from "node:net";
 import type { AddressInfo, LookupFunction } from "node:net";
 import type { Duplex } from "node:stream";
 import { parseProxyUrl } from "../core/proxy-url";
-import { createSafeLookup } from "./safe-network";
+import { CONNECT_OPTIONS, createSafeLookup } from "./safe-network";
 
 export interface SafeProxy {
   url: string;
@@ -38,8 +38,8 @@ export async function startSafeProxy(
   lookup: LookupFunction = createSafeLookup(),
   onFailure: ProxyFailureListener = () => {},
 ): Promise<SafeProxy> {
-  const httpAgent = new http.Agent({ lookup });
-  const httpsAgent = new https.Agent({ lookup });
+  const httpAgent = new http.Agent({ lookup, ...CONNECT_OPTIONS });
+  const httpsAgent = new https.Agent({ lookup, ...CONNECT_OPTIONS });
   const upstreamByToken = new Map<string, URL>();
   const tokenByUpstream = new Map<string, string>();
   const server = http.createServer((request, response) => {
@@ -196,7 +196,11 @@ async function tunnelRequest(
   }
   const targetLabel = `${target.host}:${target.port}`;
   if (!route.upstream) {
-    const upstream = net.createConnection({ ...target, lookup });
+    const upstream = net.createConnection({
+      ...target,
+      lookup,
+      ...CONNECT_OPTIONS,
+    });
     connectTunnel(socket, head, upstream, (error) =>
       route.fail(targetLabel, error),
     );
@@ -318,6 +322,18 @@ function basicCredentials(
 }
 
 function failureReason(reason: unknown): string {
+  // Node reports a connection that ran out of addresses to try as an
+  // ETIMEDOUT with an empty message; the per-address errors are nested.
+  if (reason instanceof AggregateError && reason.errors.length) {
+    return reason.errors.map(failureReason).join("; ");
+  }
+  if (reason instanceof Error && !reason.message) {
+    const { code, address, port } = reason as NodeJS.ErrnoException & {
+      address?: string;
+      port?: number;
+    };
+    return `${code ?? "error"}${address ? ` connecting to ${address}${port ? `:${port}` : ""}` : ""}`;
+  }
   if (reason instanceof Error) {
     const code = (reason as NodeJS.ErrnoException).code;
     return code && !reason.message.includes(code)

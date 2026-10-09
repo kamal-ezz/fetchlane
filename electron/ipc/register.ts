@@ -26,7 +26,7 @@ import type { JobsDb } from "../services/db";
 import type { Manager } from "../services/manager";
 import { checkOutputStorage } from "../services/storage";
 import { loadThumbnailDataUrl } from "../services/thumbnail";
-import type { RuntimeInfo } from "../services/runtime-info";
+import type { DependencyId, RuntimeInfo } from "../services/runtime-info";
 
 const MAX_ENQUEUE_BATCH = 500;
 const ENQUEUE_VALIDATION_CONCURRENCY = 8;
@@ -44,7 +44,9 @@ interface Dependencies {
   db: JobsDb | null;
   getWindow: () => BrowserWindow | null;
   setDesktopNotifications: (enabled: boolean) => void;
-  runtimeInfo: () => RuntimeInfo;
+  runtimeInfo: () => Promise<RuntimeInfo>;
+  chooseExecutable: (id: DependencyId, reset: boolean) => Promise<RuntimeInfo>;
+  restartApp: () => void;
 }
 
 export function registerIpcHandlers(
@@ -84,7 +86,27 @@ export function registerIpcHandlers(
   ipcMain.handle("resume", (_, id) => manager.resume(asId(id)));
   ipcMain.handle("cancel", (_, id) => manager.cancel(asId(id)));
   ipcMain.handle("remove", (_, id) => manager.remove(asId(id)));
-  ipcMain.handle("list-jobs", () => manager.listJobs());
+  ipcMain.handle("list-jobs", () => manager.listActiveJobs());
+  ipcMain.handle("history-page", (_, query, offset, limit) => {
+    if (typeof query !== "string" || query.length > 2000)
+      throw new Error("Invalid history search");
+    if (
+      typeof offset !== "number" ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0
+    )
+      throw new Error("Invalid history offset");
+    return manager.historyPage(
+      query,
+      offset,
+      asPositiveInt(limit, "page size", 100),
+    );
+  });
+  ipcMain.handle("completed-duplicate-counts", (_, specs) => {
+    if (!Array.isArray(specs) || specs.length > MAX_ENQUEUE_BATCH)
+      throw new Error("Invalid duplicate batch");
+    return manager.completedDuplicateCounts(specs.map(validateJobSpec));
+  });
   ipcMain.handle("storage-check", (_, directory, requiredBytes) =>
     checkOutputStorage(
       asPath(directory, "outputDir"),
@@ -131,17 +153,27 @@ export function registerIpcHandlers(
     restorePreference(db?.kvGet("settings"), validateSettings),
   );
   ipcMain.handle("runtime-info", () => dependencies.runtimeInfo());
+  ipcMain.handle("choose-executable", (_, id, reset) => {
+    if (id !== "ytDlp" && id !== "ffmpeg" && id !== "deno")
+      throw new Error("Unknown dependency");
+    if (typeof reset !== "boolean") throw new Error("Invalid reset option");
+    return dependencies.chooseExecutable(id, reset);
+  });
+  ipcMain.handle("open-data-folder", () =>
+    shell.openPath(app.getPath("userData")),
+  );
+  ipcMain.handle("restart-app", () => dependencies.restartApp());
   ipcMain.handle("settings-save", (_, value) => {
-    db?.kvSet("settings", validateSettings(value));
+    requireDb(db).kvSet("settings", validateSettings(value));
   });
   ipcMain.handle("presets-load", () =>
     restorePreference(db?.kvGet("presets"), validatePresets),
   );
   ipcMain.handle("presets-save", (_, value) => {
-    db?.kvSet("presets", validatePresets(value));
+    requireDb(db).kvSet("presets", validatePresets(value));
   });
   ipcMain.handle("preferences-save", (_, settings, presets) => {
-    db?.kvSetMany([
+    requireDb(db).kvSetMany([
       ["settings", validateSettings(settings)],
       ["presets", validatePresets(presets)],
     ]);
@@ -259,4 +291,12 @@ export function sanitizeOpenDialogOptions(value: unknown) {
         : undefined,
     properties: dialogProperties,
   };
+}
+
+function requireDb(db: JobsDb | null): JobsDb {
+  if (!db)
+    throw new Error(
+      "Settings cannot be saved because the database is unavailable.",
+    );
+  return db;
 }

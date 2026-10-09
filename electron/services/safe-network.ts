@@ -5,6 +5,16 @@ import { isPublicIpAddress } from "../core/host-security";
 
 type DnsLookup = typeof dnsLookup;
 
+// Node tries a host's addresses one at a time and abandons each after 250ms
+// by default. A handshake slower than that (a distant server, a congested
+// link) is then dropped in favour of the next address, and on machines
+// without IPv6 routing that one fails at once, so the whole connection
+// errors with ETIMEDOUT even though IPv4 was about to connect.
+export const CONNECT_OPTIONS = {
+  autoSelectFamily: true,
+  autoSelectFamilyAttemptTimeout: 2_000,
+} as const;
+
 export function createSafeLookup(
   lookup: DnsLookup = dnsLookup,
 ): LookupFunction {
@@ -41,7 +51,9 @@ export function createSafeLookup(
 }
 
 export function createSafeDispatcher(): Dispatcher {
-  return new Agent({ connect: { lookup: createSafeLookup() } });
+  return new Agent({
+    connect: { lookup: createSafeLookup(), ...CONNECT_OPTIONS },
+  });
 }
 
 function blockedAddressError(hostname: string): NodeJS.ErrnoException {

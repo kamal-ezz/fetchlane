@@ -1,33 +1,40 @@
 import { Fragment } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import QueueItem from "@/features/queue/QueueItem";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
 import type { Job } from "@/lib/types";
 import type { QueueReorder } from "@/app/use-queue-reorder";
-import { historyDayLabel } from "@/app/job-workspace-model";
+import { jobSectionLabel } from "@/app/job-workspace-model";
 
 interface JobRowProps {
   job: Job;
+  selected?: boolean;
+  selectionDisabled?: boolean;
+  onSelect?: (checked: boolean) => void;
   draggable: boolean;
-  dayLabel: boolean;
+  sectionLabel: boolean;
   reorder: QueueReorder;
   onDownloadAgain?: (job: Job) => void;
 }
 
 export default function JobRow({
   job,
+  selected,
+  selectionDisabled,
+  onSelect,
   draggable,
-  dayLabel,
+  sectionLabel,
   reorder,
   onDownloadAgain,
 }: JobRowProps) {
   return (
     <Fragment>
-      {dayLabel && (
-        <TableRow className="hover:!bg-transparent">
+      {sectionLabel && (
+        <TableRow className="border-0 hover:!bg-transparent">
           <TableCell>
-            <h3 className="sticky top-0 z-1 m-0 border-b border-border bg-[color-mix(in_srgb,var(--bg)_94%,transparent)] py-[0.55rem] text-mini tracking-[0.08em] text-muted uppercase backdrop-blur-[8px]">
-              {historyDayLabel(job)}
+            <h3 className="sticky top-0 z-1 m-0 border-b border-border bg-bg py-[0.55rem] text-mini tracking-[0.08em] text-muted uppercase">
+              {jobSectionLabel(job)}
             </h3>
           </TableCell>
         </TableRow>
@@ -54,20 +61,31 @@ export default function JobRow({
         onDragEnd={reorder.endDrag}
       >
         <TableCell>
-          <QueueItem
-            job={job}
-            onDownloadAgain={onDownloadAgain}
-            onMoveUp={
-              draggable && reorder.canMoveUp(job.id)
-                ? () => reorder.move(job.id, -1)
-                : undefined
-            }
-            onMoveDown={
-              draggable && reorder.canMoveDown(job.id)
-                ? () => reorder.move(job.id, 1)
-                : undefined
-            }
-          />
+          <div className="flex items-start gap-3">
+            {onSelect && (
+              <Checkbox
+                className="mt-[1.15rem]"
+                checked={selected}
+                disabled={selectionDisabled}
+                onCheckedChange={onSelect}
+                aria-label={`Select ${job.spec.title || job.spec.url}`}
+              />
+            )}
+            <QueueItem
+              job={job}
+              onDownloadAgain={onDownloadAgain}
+              onMoveUp={
+                draggable && reorder.canMoveUp(job.id)
+                  ? () => reorder.move(job.id, -1)
+                  : undefined
+              }
+              onMoveDown={
+                draggable && reorder.canMoveDown(job.id)
+                  ? () => reorder.move(job.id, 1)
+                  : undefined
+              }
+            />
+          </div>
         </TableCell>
       </TableRow>
     </Fragment>

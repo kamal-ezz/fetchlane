@@ -2,11 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Search } from "lucide-react";
-import type {
-  JobCounts,
-  HistoryFilter,
-  QueueFilter,
-} from "@/app/job-workspace-model";
+import type { JobCounts, JobFilter } from "@/app/job-workspace-model";
 
 function FilterGroup<Value extends string>({
   label,
@@ -41,18 +37,20 @@ function FilterGroup<Value extends string>({
   );
 }
 
-export function QueueToolbar({
+export function WorkspaceToolbar({
   filter,
   counts,
   onFilterChange,
   onPauseAll,
   onResumePaused,
+  onClearHistory,
 }: {
-  filter: QueueFilter;
+  filter: JobFilter;
   counts: JobCounts;
-  onFilterChange: (filter: QueueFilter) => void;
+  onFilterChange: (filter: JobFilter) => void;
   onPauseAll: () => void;
   onResumePaused: () => void;
+  onClearHistory: () => void;
 }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -61,13 +59,12 @@ export function QueueToolbar({
         value={filter}
         onChange={onFilterChange}
         options={[
-          { key: "all", label: "All", count: counts.active },
-          { key: "running", label: "Running", count: counts.running },
-          { key: "queued", label: "Queued", count: counts.queued },
-          { key: "paused", label: "Paused", count: counts.paused },
+          { key: "all", label: "All", count: counts.active + counts.done },
+          { key: "active", label: "Active", count: counts.active },
+          { key: "finished", label: "Finished", count: counts.done },
         ]}
       />
-      <div className="flex flex-[1_1_220px] flex-wrap items-center justify-end gap-[0.35rem]">
+      <div className="flex flex-wrap items-center justify-end gap-[0.35rem]">
         {counts.pausable > 0 && (
           <Button variant="subtle" size="toolbar" onClick={onPauseAll}>
             Pause all
@@ -78,36 +75,6 @@ export function QueueToolbar({
             Resume paused
           </Button>
         )}
-      </div>
-    </div>
-  );
-}
-
-export function HistoryToolbar({
-  filter,
-  counts,
-  onFilterChange,
-  onClearHistory,
-}: {
-  filter: HistoryFilter;
-  counts: JobCounts;
-  onFilterChange: (filter: HistoryFilter) => void;
-  onClearHistory: () => void;
-}) {
-  return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-      <FilterGroup
-        label="Filter history"
-        value={filter}
-        onChange={onFilterChange}
-        options={[
-          { key: "all", label: "All", count: counts.done },
-          { key: "completed", label: "Completed", count: counts.completed },
-          { key: "failed", label: "Failed", count: counts.failed },
-          { key: "cancelled", label: "Cancelled", count: counts.cancelled },
-        ]}
-      />
-      <div className="flex flex-[1_1_220px] flex-wrap items-center justify-end gap-[0.35rem]">
         {counts.done > 0 && (
           <Button
             variant="subtle"
@@ -125,17 +92,11 @@ export function HistoryToolbar({
 
 export function WorkspaceSearch({
   value,
-  isHistory,
   onChange,
 }: {
   value: string;
-  isHistory: boolean;
   onChange: (value: string) => void;
 }) {
-  const label = isHistory
-    ? "Search download history"
-    : "Search active downloads";
-
   return (
     <div className="my-3 grid min-h-10 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.55rem] rounded-lg border border-border bg-input px-[0.7rem] text-muted focus-within:border-accent">
       <Search size={16} strokeWidth={1.8} aria-hidden="true" />
@@ -145,8 +106,8 @@ export function WorkspaceSearch({
         dir="auto"
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}
-        placeholder={label}
-        aria-label={isHistory ? label : "Search download queue"}
+        placeholder="Search downloads"
+        aria-label="Search downloads"
       />
       {value && (
         <Button

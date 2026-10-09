@@ -37,6 +37,8 @@ function testYtdlp(): YtdlpBin {
 
 function fakeDb(overrides: Partial<JobsDb> = {}): JobsDb {
   return {
+    get: () => undefined,
+    terminalIds: () => [],
     loadAll: () => [],
     upsert: () => {},
     upsertMany: () => {},
@@ -396,6 +398,24 @@ describe("Manager shutdown helpers", () => {
     expect(manager.listJobs()[0]?.state).toBe("cancelled");
   });
 
+  it("holds queue dispatch until dependency setup succeeds", () => {
+    let calls = 0;
+    const ytdlp = {
+      ensure: () => {
+        calls++;
+        return new Promise(() => {});
+      },
+    } as unknown as YtdlpBin;
+    const manager = new Manager(ytdlp, 1, () => {});
+    manager.setReady(false);
+    manager.enqueue(baseSpec);
+    manager.setMaxConcurrent(2);
+    manager.start();
+    expect(calls).toBe(0);
+    manager.setReady(true);
+    expect(calls).toBe(1);
+  });
+
   it("restores unfinished persisted jobs as paused", () => {
     const saved: Job[] = [];
     const db = fakeDb({
@@ -640,6 +660,72 @@ describe("Manager queue and history APIs", () => {
     ).toHaveLength(20);
   });
 
+  it("starts a job without renumbering or rewriting the rest of the queue", () => {
+    const events: Array<{ channel: string; data: unknown }> = [];
+    const saved: Job[] = [];
+    const savedBatches: Job[][] = [];
+    const ytdlp = {
+      proxyUrl: (override: string) => override,
+      runtimeArgs: () => [],
+      ensure: () => new Promise(() => {}),
+    } as unknown as YtdlpBin;
+    const manager = new Manager(
+      ytdlp,
+      0,
+      (channel, data) => events.push({ channel, data }),
+      fakeDb({
+        upsert: (job: Job) => saved.push(cloneJob(job)),
+        upsertMany: (jobs: Job[]) => savedBatches.push(jobs.map(cloneJob)),
+      }),
+    );
+    const ids = manager.enqueueMany(
+      Array.from({ length: 5 }, () => ({ ...baseSpec, extraArgs: [] })),
+    );
+    events.length = 0;
+    saved.length = 0;
+    savedBatches.length = 0;
+
+    manager.setMaxConcurrent(1);
+
+    expect(manager.queuedIds()).toEqual(ids.slice(1));
+    expect(manager.listJobs().map((job) => job.queuePosition)).toEqual([
+      null,
+      1,
+      2,
+      3,
+      4,
+    ]);
+    expect(saved).toEqual([]);
+    expect(savedBatches).toEqual([]);
+    expect(events).toEqual([
+      { channel: "job://positions", data: { positions: [[ids[0], null]] } },
+    ]);
+
+    const later = manager.enqueue({ ...baseSpec, extraArgs: [] });
+    expect(
+      manager.listJobs().find((job) => job.id === later)?.queuePosition,
+    ).toBe(5);
+  });
+
+  it("requeues after the last queued job even when positions have gaps", () => {
+    const manager = new Manager(testYtdlp(), 0, () => {});
+    const [first, second, third] = manager.enqueueMany(
+      Array.from({ length: 3 }, () => ({ ...baseSpec, extraArgs: [] })),
+    );
+    manager.pause(first!);
+    manager.pause(second!);
+
+    manager.resume(first!);
+
+    expect(manager.queuedIds()).toEqual([third, first]);
+    const positions = new Map(
+      manager.listJobs().map((job) => [job.id, job.queuePosition]),
+    );
+    expect(positions.get(third!)).toBe(2);
+    expect(positions.get(first!)).toBe(3);
+    expect(positions.get(second!)).toBeNull();
+  });
+
   it("reorders exactly the queued set and persists authoritative positions", () => {
     const savedOrders: string[][] = [];
     const saved: Job[] = [];
@@ -713,6 +799,8 @@ describe("Manager queue and history APIs", () => {
         jobFixture({ id: "queued", state: "queued", queuePosition: 0 }),
       ],
       upsert: () => {},
+      terminalIds: (cutoff) =>
+        cutoff === undefined ? ["done-new"] : ["done-old"],
       deleteTerminalJobs: () => {
         dbCalls.clear++;
         return 2;

@@ -84,8 +84,20 @@ export async function enqueueJobs(
   );
 
   const duplicateCounts = new Map<string, number>();
+  const completedCounts = await api.completedDuplicateCounts(resolved);
+  resolved.forEach((spec, index) => {
+    duplicateCounts.set(
+      duplicateDownloadKey(spec),
+      completedCounts[index] ?? 0,
+    );
+  });
   for (const job of jobs.getSnapshot().values()) {
-    if (job.state === "failed" || job.state === "cancelled") continue;
+    if (
+      job.state === "failed" ||
+      job.state === "cancelled" ||
+      job.state === "completed"
+    )
+      continue;
     const key = duplicateDownloadKey(job.spec);
     duplicateCounts.set(key, (duplicateCounts.get(key) ?? 0) + 1);
   }

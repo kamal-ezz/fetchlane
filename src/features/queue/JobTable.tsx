@@ -28,12 +28,18 @@ interface JobTableProps {
   jobs: Job[];
   renderRow: (job: Job, index: number, firstOnPage: boolean) => ReactNode;
   paginationKey: string;
+  serverPagination?: {
+    page: number;
+    total: number;
+    onPageChange: (page: number) => void;
+  };
 }
 
 export default function JobTable({
   jobs,
   renderRow,
   paginationKey,
+  serverPagination,
 }: JobTableProps) {
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
@@ -54,8 +60,22 @@ export default function JobTable({
     getRowId: (job) => job.id,
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
-    onPaginationChange: setPagination,
-    state: { pagination },
+    manualPagination: Boolean(serverPagination),
+    rowCount: serverPagination?.total,
+    onPaginationChange: serverPagination
+      ? (updater) => {
+          const current = { pageIndex: serverPagination.page, pageSize: 25 };
+          serverPagination.onPageChange(
+            (typeof updater === "function" ? updater(current) : updater)
+              .pageIndex,
+          );
+        }
+      : setPagination,
+    state: {
+      pagination: serverPagination
+        ? { pageIndex: serverPagination.page, pageSize: 25 }
+        : pagination,
+    },
   });
   const pageCount = table.getPageCount();
   const pageIndex = table.getState().pagination.pageIndex;
@@ -88,7 +108,7 @@ export default function JobTable({
 
   return (
     <div className="grid gap-4">
-      <Table aria-label="Downloads">
+      <Table aria-label="Downloads" className="table-fixed">
         <TableHeader className="sr-only">
           <TableRow>
             <TableHead>Download</TableHead>

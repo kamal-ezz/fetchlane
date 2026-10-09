@@ -160,6 +160,41 @@ describe("download workflow smoke test", () => {
   });
 });
 
+describe("page scan smoke test", () => {
+  it("finds a Referer-protected stream inside an embedded player and downloads it", async () => {
+    const pageUrl = `${fixture.baseUrl}/episode.html`;
+
+    const result = await probe(pageUrl);
+
+    expect(result.capability.kind).toBe("supported");
+    expect(result.probe).toMatchObject({
+      title: "Scan smoke episode",
+      originalUrl: `${fixture.baseUrl}/hls/playlist.m3u8`,
+      referer: `${fixture.baseUrl}/player.html`,
+    });
+    expect(result.probe?.formats.length).toBeGreaterThan(0);
+
+    const manager = new Manager(ytdlp, 1, () => {});
+    activeManager = manager;
+    manager.setNetworkOptions({
+      rateLimit: "",
+      retries: 0,
+      concurrentFragments: 1,
+      proxy: "",
+    });
+    const id = manager.enqueue({
+      ...baseSpec(result.probe?.originalUrl ?? ""),
+      outputTemplate: "scanned.%(ext)s",
+      referer: result.probe?.referer ?? null,
+    });
+
+    const [job] = await waitForJobs(manager, [id]);
+    expect((await stat(requiredOutputPath(job as Job))).size).toBeGreaterThan(
+      0,
+    );
+  });
+});
+
 async function probe(url: string): Promise<ExtractionResult> {
   return new ExtractionPipeline(ytdlp, allowFixtureUrl).probe(url);
 }
@@ -318,6 +353,29 @@ function serveFixture(
   files: ReadonlyMap<string, Buffer>,
 ): void {
   const pathname = new URL(request.url ?? "/", "http://fixture.test").pathname;
+  const origin = `http://${request.headers.host}`;
+  const scanPages: Record<string, string> = {
+    "/episode.html":
+      '<!doctype html><title>Scan smoke episode</title><div class="player"><iframe src="/player.html" allowfullscreen></iframe></div>',
+    // The stream URL only appears as escaped JSON inside a script, the way
+    // many embedded players receive their configuration.
+    "/player.html": `<!doctype html><div id="p"></div><script>window.__player = ${JSON.stringify(
+      { sources: [{ file: `${origin}/hls/playlist.m3u8` }] },
+    ).replace(/\//g, "\\/")};</script>`,
+  };
+  const scanPage = scanPages[pathname];
+  if (scanPage) {
+    sendBuffer(request, response, Buffer.from(scanPage), "text/html");
+    return;
+  }
+  if (pathname.startsWith("/hls/")) {
+    if (request.headers.referer !== `${origin}/player.html`) {
+      response.writeHead(403).end();
+      return;
+    }
+    sendFile(request, response, files, pathname.slice("/hls".length));
+    return;
+  }
   if (pathname === "/ytdlp.html" || pathname === "/empty.html") {
     const html = Buffer.from(
       pathname === "/ytdlp.html"
@@ -327,6 +385,15 @@ function serveFixture(
     sendBuffer(request, response, html, "text/html; charset=utf-8");
     return;
   }
+  sendFile(request, response, files, pathname);
+}
+
+function sendFile(
+  request: http.IncomingMessage,
+  response: http.ServerResponse,
+  files: ReadonlyMap<string, Buffer>,
+  pathname: string,
+): void {
   const body = files.get(pathname);
   if (!body) {
     response.writeHead(404).end();

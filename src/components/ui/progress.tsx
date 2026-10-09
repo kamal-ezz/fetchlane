@@ -25,14 +25,9 @@ function Progress({
         <ProgressPrimitive.Indicator
           data-slot="progress-indicator"
           className={cn(
-            "size-full flex-1 bg-primary transition-transform",
+            "h-full bg-primary transition-[width]",
             indicatorClassName,
           )}
-          style={
-            value == null
-              ? undefined
-              : { transform: `translateX(-${100 - value}%)` }
-          }
         />
       </ProgressPrimitive.Track>
     </ProgressPrimitive.Root>

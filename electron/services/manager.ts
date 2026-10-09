@@ -1,5 +1,7 @@
 import { randomUUID } from "crypto";
 import type { YtdlpBin } from "./ytdlp";
+import { duplicateDownloadKey } from "../core/duplicate-download";
+import type { HistoryPage } from "./db";
 import type { JobsDb } from "./db";
 import {
   DEFAULT_NETWORK_OPTIONS,
@@ -128,6 +130,12 @@ export class Manager {
   private queue: string[] = [];
   private maxConcurrent: number;
   private activeCount = 0;
+  private ready = true;
+
+  setReady(ready: boolean): void {
+    this.ready = ready;
+    if (ready) this.tick();
+  }
   private ytdlp: YtdlpBin;
   private db: JobsDb | null;
   private updates: ManagerEvents;
@@ -149,7 +157,9 @@ export class Manager {
     this.updates = new ManagerEvents(this.jobs, emit, db, logFiles);
     if (db) {
       const restoredQueue: Job[] = [];
-      for (const j of db.loadAll()) {
+      for (const j of db.loadAll(false)) {
+        // Invalid saved active specs are restored as failures and belong in history.
+        if (isTerminal(j.state)) db.upsert(j);
         const wasQueued = j.state === "queued";
         if (!isTerminal(j.state) && !wasQueued) {
           j.state = "paused";
@@ -189,6 +199,67 @@ export class Manager {
 
   listJobs(): Job[] {
     return [...this.jobs.values()];
+  }
+
+  listActiveJobs(): Job[] {
+    this.trimHistoryCache();
+    return this.listJobs().filter((job) => !isTerminal(job.state));
+  }
+
+  private trimHistoryCache(): void {
+    if (!this.db) return;
+    const terminal = this.listJobs().filter(
+      (job) => isTerminal(job.state) && !this.jobRuns.has(job.id),
+    );
+    for (const job of terminal.slice(0, Math.max(0, terminal.length - 100)))
+      this.jobs.delete(job.id);
+  }
+
+  private lookupJob(id: string): Job | undefined {
+    const job = this.jobs.get(id) ?? this.db?.get(id);
+    if (job) this.jobs.set(id, job);
+    return job;
+  }
+
+  historyPage(query: string, offset: number, limit: number): HistoryPage {
+    this.trimHistoryCache();
+    if (this.db) return this.db.historyPage(query, offset, limit);
+    const history = this.listJobs().filter((job) => isTerminal(job.state));
+    const search = query.trim().toLocaleLowerCase();
+    const matching = history
+      .filter((job) =>
+        [
+          job.spec.title,
+          job.spec.url,
+          job.spec.presetId,
+          job.spec.collection?.title,
+          job.error,
+          job.outputFile,
+          job.state,
+        ].some((value) => value?.toLocaleLowerCase().includes(search)),
+      )
+      .sort(
+        (a, b) =>
+          (b.finishedAt ?? b.createdAt) - (a.finishedAt ?? a.createdAt) ||
+          b.id.localeCompare(a.id),
+      );
+    return {
+      jobs: matching.slice(offset, offset + limit),
+      total: history.length,
+      matched: matching.length,
+    };
+  }
+
+  completedDuplicateCounts(specs: JobSpec[]): number[] {
+    return specs.map((spec) =>
+      this.db
+        ? this.db.completedDuplicateCount(spec)
+        : this.listJobs().filter(
+            (job) =>
+              job.state === "completed" &&
+              duplicateDownloadKey(job.spec) === duplicateDownloadKey(spec),
+          ).length,
+    );
   }
 
   queuedIds(): string[] {
@@ -235,7 +306,7 @@ export class Manager {
   }
 
   enqueueMany(specs: readonly JobSpec[]): string[] {
-    const queueStart = this.queue.length;
+    const queueStart = this.nextQueuePosition();
     const createdAt = Date.now();
     const added = specs.map(
       (spec, index): Job => ({
@@ -280,10 +351,7 @@ export class Manager {
       return;
     }
     if (job.state === "queued") {
-      const idx = this.queue.indexOf(id);
-      if (idx >= 0) this.queue.splice(idx, 1);
-      this.db?.setQueueOrder([...this.queue]);
-      this.persistQueuePositions();
+      this.leaveQueue(job);
       this.updates.setState(id, "paused", null);
     }
   }
@@ -299,7 +367,7 @@ export class Manager {
   // yt-dlp continue from the partial file it already wrote. After a failed
   // merge those files are the problem, so that retry starts from scratch.
   retry(id: string): void {
-    const job = this.jobs.get(id);
+    const job = this.lookupJob(id);
     if (job?.state !== "failed" && job?.state !== "cancelled") return;
     const fresh = job.error === MERGE_FAILURE_MESSAGE;
     if (fresh) this.freshRestarts.add(id);
@@ -309,6 +377,7 @@ export class Manager {
         ? "retry requested; re-downloading from scratch because the previous merge failed"
         : `retry requested after ${job.state} job; resuming from any partial files`,
     );
+    this.updates.emitAdded([job]);
     this.requeue(id, job);
   }
 
@@ -337,13 +406,17 @@ export class Manager {
     job.error = null;
     job.progress.speedBps = null;
     job.progress.etaSeconds = null;
-    if (!this.queue.includes(id)) this.queue.push(id);
-    this.persistQueuePositions();
+    if (!this.queue.includes(id)) {
+      job.queuePosition = this.nextQueuePosition();
+      this.queue.push(id);
+    }
     this.updates.setState(id, "queued", null);
     this.tick();
   }
 
   cancel(id: string): void {
+    const job = this.jobs.get(id);
+    if (!job || isTerminal(job.state)) return;
     const rj = this.running.get(id);
     if (rj) {
       if (!rj.cancelRequested) this.log(id, "cancel requested");
@@ -363,12 +436,7 @@ export class Manager {
       }
       return;
     }
-    const idx = this.queue.indexOf(id);
-    if (idx >= 0) {
-      this.queue.splice(idx, 1);
-      this.db?.setQueueOrder([...this.queue]);
-      this.persistQueuePositions();
-    }
+    this.leaveQueue(job);
     this.updates.setState(id, "cancelled", null);
   }
 
@@ -382,15 +450,16 @@ export class Manager {
     this.updates.flushProgress(id);
     this.jobs.delete(id);
     this.freshRestarts.delete(id);
-    this.persistQueuePositions();
     this.db?.delete(id);
     this.logFiles?.remove(id);
   }
 
   clearTerminalHistory(): number {
-    const terminalIds = [...this.jobs.values()]
-      .filter((job) => isTerminal(job.state))
-      .map((job) => job.id);
+    const terminalIds = this.db
+      ? this.db.terminalIds()
+      : [...this.jobs.values()]
+          .filter((job) => isTerminal(job.state))
+          .map((job) => job.id);
     this.db?.deleteTerminalJobs();
     for (const id of terminalIds) this.forget(id);
     return terminalIds.length;
@@ -400,14 +469,16 @@ export class Manager {
     if (!Number.isFinite(cutoffMs)) {
       throw new Error("cutoffMs must be a finite number");
     }
-    const terminalIds = [...this.jobs.values()]
-      .filter(
-        (job) =>
-          isTerminal(job.state) &&
-          job.finishedAt !== null &&
-          job.finishedAt < cutoffMs,
-      )
-      .map((job) => job.id);
+    const terminalIds = this.db
+      ? this.db.terminalIds(cutoffMs)
+      : [...this.jobs.values()]
+          .filter(
+            (job) =>
+              isTerminal(job.state) &&
+              job.finishedAt !== null &&
+              job.finishedAt < cutoffMs,
+          )
+          .map((job) => job.id);
     this.db?.deleteTerminalJobsBefore(cutoffMs);
     for (const id of terminalIds) this.forget(id);
     return terminalIds.length;
@@ -420,20 +491,28 @@ export class Manager {
   }
 
   private tick(): void {
-    let started = false;
+    if (!this.ready) return;
+    const started: Array<[string, null]> = [];
     while (this.activeCount < this.maxConcurrent && this.queue.length > 0) {
       const id = this.queue.shift()!;
-      started = true;
+      const job = this.jobs.get(id);
+      if (job) job.queuePosition = null;
+      started.push([id, null]);
       this.activeCount++;
       const run = this.runJob(id).finally(() => {
         this.activeCount--;
         this.jobRuns.delete(id);
         this.updates.flushProgress(id);
+        this.trimHistoryCache();
         this.tick();
       });
       this.jobRuns.set(id, run);
     }
-    if (started) this.persistQueuePositions();
+    // The jobs left behind keep their positions: only their relative order
+    // matters, so renumbering them all on every start would rewrite the whole
+    // queue for each download in a playlist. The started job's cleared
+    // position is saved with its next state change.
+    if (started.length) this.updates.emitPositions(started);
   }
 
   private async runJob(id: string): Promise<void> {
@@ -705,6 +784,21 @@ export class Manager {
 
   private persistQueuePositions(): void {
     this.syncQueuePositions(true);
+  }
+
+  // Positions only need to increase along the queue, so a job joining it goes
+  // after the last one instead of at queue.length.
+  private nextQueuePosition(): number {
+    const lastId = this.queue[this.queue.length - 1];
+    const last = lastId === undefined ? null : this.jobs.get(lastId);
+    return last?.queuePosition == null ? 0 : last.queuePosition + 1;
+  }
+
+  // The caller's state change persists and reports the cleared position.
+  private leaveQueue(job: Job): void {
+    const index = this.queue.indexOf(job.id);
+    if (index >= 0) this.queue.splice(index, 1);
+    job.queuePosition = null;
   }
 
   private syncQueuePositions(persist: boolean): void {

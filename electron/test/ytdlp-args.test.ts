@@ -71,4 +71,40 @@ describe("request impersonation", () => {
     expect(args).toContain("--impersonate");
     expect(args).toContain("chrome");
   });
+
+  it("sends the scanned page as Referer before the media URL", () => {
+    const args = buildDownloadArgs(
+      {
+        ...spec("https://cdn.example/master.m3u8", "mark"),
+        referer: "https://player.example/e/1",
+      },
+      network,
+    );
+
+    expect(args.slice(-3)).toEqual([
+      "--add-headers",
+      "Referer:https://player.example/e/1",
+      "https://cdn.example/master.m3u8",
+    ]);
+  });
+
+  it("adds no Referer header to ordinary jobs", () => {
+    const args = buildDownloadArgs(
+      spec("https://example.com/video", "mark"),
+      network,
+    );
+
+    expect(args).not.toContain("--add-headers");
+  });
+});
+
+describe("progress output", () => {
+  it("limits how often yt-dlp prints progress", () => {
+    const args = buildDownloadArgs(
+      spec("https://example.com/video", "mark"),
+      network,
+    );
+
+    expect(args[args.indexOf("--progress-delta") + 1]).toBe("0.1");
+  });
 });

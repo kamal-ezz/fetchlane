@@ -1,0 +1,50 @@
+{
+  "version": "5",
+  "specifiers": {
+    "jsr:@deno/installer-shell-setup@*": "0.3.4"
+  },
+  "jsr": {
+    "@deno/installer-shell-setup@0.3.4": {
+      "integrity": "48665d1a737d487cce6874bc97bba70a5aeffa7053aca3f60df93c6fab8963b4"
+    }
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@base-ui/react@^1.6.0",
+        "npm:@biomejs/biome@^2.5.6",
+        "npm:@tailwindcss/vite@^4.3.3",
+        "npm:@tanstack/react-table@^8.21.3",
+        "npm:@testing-library/react@^16.3.2",
+        "npm:@testing-library/user-event@^14.6.1",
+        "npm:@types/better-sqlite3@^7.6.13",
+        "npm:@types/node@^25.8.0",
+        "npm:@types/react-dom@19",
+        "npm:@types/react@19",
+        "npm:@vitejs/plugin-react@^4.3.4",
+        "npm:better-sqlite3@^12.9.0",
+        "npm:class-variance-authority@~0.7.1",
+        "npm:clsx@^2.1.1",
+        "npm:concurrently@9",
+        "npm:cross-env@^7.0.3",
+        "npm:electron-builder@^26.15.3",
+        "npm:electron@36",
+        "npm:electronmon@^2.0.4",
+        "npm:esbuild@~0.25.12",
+        "npm:jsdom@^26.1.0",
+        "npm:lucide-react@^1.28.0",
+        "npm:react-dom@19",
+        "npm:react@19",
+        "npm:tailwind-merge@^3.6.0",
+        "npm:tailwindcss@^4.3.3",
+        "npm:typescript@~7.0.2",
+        "npm:undici@^6.28.0",
+        "npm:vite@^6.0.3",
+        "npm:vitest@^4.1.6",
+        "npm:wait-on@8",
+        "npm:zod@^4.4.3",
+        "npm:zustand@^5.0.14"
+      ]
+    }
+  }
+}
