@@ -1,61 +1,5 @@
 import { spawn } from "child_process";
 import type { ChildProcess, SpawnOptions } from "child_process";
-import * as fs from "fs";
-import * as path from "path";
-
-export interface ExecutableLookupContext {
-  platform?: NodeJS.Platform;
-  env?: NodeJS.ProcessEnv;
-}
-
-function environmentValue(
-  env: NodeJS.ProcessEnv,
-  name: string,
-): string | undefined {
-  const key = Object.keys(env).find(
-    (candidate) => candidate.toLowerCase() === name.toLowerCase(),
-  );
-  return key ? env[key] : undefined;
-}
-
-function executableExtensions(
-  command: string,
-  platform: NodeJS.Platform,
-  env: NodeJS.ProcessEnv,
-): string[] {
-  if (platform !== "win32" || path.extname(command)) return [""];
-  const pathExt = environmentValue(env, "PATHEXT") ?? ".COM;.EXE;.BAT;.CMD";
-  return pathExt.split(";").filter(Boolean);
-}
-
-export function findExecutableOnPath(
-  command: string,
-  context: ExecutableLookupContext = {},
-): string | null {
-  const platform = context.platform ?? process.platform;
-  const env = context.env ?? process.env;
-  const delimiter = platform === "win32" ? ";" : ":";
-  const pathValue = environmentValue(env, "PATH") ?? "";
-  const extensions = executableExtensions(command, platform, env);
-
-  for (const segment of pathValue.split(delimiter)) {
-    const directory = segment.trim().replace(/^"|"$/g, "") || ".";
-    for (const extension of extensions) {
-      const candidate = path.join(
-        directory,
-        `${command}${extension.toLowerCase()}`,
-      );
-      try {
-        if (!fs.statSync(candidate).isFile()) continue;
-        if (platform !== "win32") {
-          fs.accessSync(candidate, fs.constants.X_OK);
-        }
-        return candidate;
-      } catch (_) {}
-    }
-  }
-  return null;
-}
 
 export type ProcessSpawner = (
   command: string,
@@ -89,7 +33,7 @@ function toErrnoError(cause: unknown): NodeJS.ErrnoException {
   return new Error(String(cause)) as NodeJS.ErrnoException;
 }
 
-export function spawnAndCapture(
+export async function spawnAndCapture(
   bin: string,
   args: string[],
   options: SpawnAndCaptureOptions = {},
@@ -99,96 +43,95 @@ export function spawnAndCapture(
   const timeoutMs = normalizedTimeout(options.timeoutMs);
   const terminationGraceMs = normalizedGracePeriod(options.terminationGraceMs);
 
-  return new Promise((resolve) => {
-    const stdout: Buffer[] = [];
-    const stderr: Buffer[] = [];
-    let remainingBytes = maxBytes;
-    let timeoutTimer: NodeJS.Timeout | null = null;
-    let forceKillTimer: NodeJS.Timeout | null = null;
-    let forceKillWaitTimer: NodeJS.Timeout | null = null;
-    let settled = false;
-    let timedOut = false;
-    let truncated = false;
-
-    const capture = (target: Buffer[], chunk: Buffer | string) => {
-      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      const capturedBytes = Math.min(bytes.byteLength, remainingBytes);
-      if (capturedBytes > 0) target.push(bytes.subarray(0, capturedBytes));
-      if (capturedBytes < bytes.byteLength) truncated = true;
-      remainingBytes -= capturedBytes;
-    };
-
-    const finish = (
-      result: Omit<SpawnAndCaptureResult, "stdout" | "stderr" | "truncated">,
-    ) => {
-      if (settled) return;
-      settled = true;
-      if (timeoutTimer) clearTimeout(timeoutTimer);
-      if (forceKillTimer) clearTimeout(forceKillTimer);
-      if (forceKillWaitTimer) clearTimeout(forceKillWaitTimer);
-      resolve({
-        ...result,
-        stdout: decodeCapturedOutput(stdout),
-        stderr: decodeCapturedOutput(stderr),
-        truncated,
-      });
-    };
-
-    let proc: ChildProcess;
-    try {
-      proc = spawnCommand(bin, args, {
-        env: options.env ?? process.env,
-        shell: false,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-    } catch (cause) {
-      finish({
-        exitCode: null,
-        signal: null,
-        timedOut: false,
-        error: toErrnoError(cause),
-      });
-      return;
-    }
-
-    proc.stdout?.on("data", (chunk: Buffer | string) => {
-      capture(stdout, chunk);
-    });
-    proc.stderr?.on("data", (chunk: Buffer | string) => {
-      capture(stderr, chunk);
-    });
-    proc.once("error", (cause) => {
-      finish({
-        exitCode: null,
-        signal: null,
-        timedOut,
-        error: toErrnoError(cause),
-      });
-    });
-    proc.once("close", (exitCode, signal) => {
-      finish({ exitCode, signal, timedOut, error: null });
-    });
-
-    if (timeoutMs !== null) {
-      timeoutTimer = setTimeout(() => {
-        timedOut = true;
-        terminate(proc, "SIGTERM");
-        if (settled) return;
-        forceKillTimer = setTimeout(() => {
-          terminate(proc, "SIGKILL");
-          if (settled) return;
-          forceKillWaitTimer = setTimeout(() => {
-            finish({
-              exitCode: null,
-              signal: null,
-              timedOut: true,
-              error: null,
-            });
-          }, FORCE_KILL_WAIT_MS);
-        }, terminationGraceMs);
-      }, timeoutMs);
-    }
+  let resolve!: (result: SpawnAndCaptureResult) => void;
+  const promise = new Promise<SpawnAndCaptureResult>((done) => {
+    resolve = done;
   });
+  const stdout: Buffer[] = [];
+  const stderr: Buffer[] = [];
+  let remainingBytes = maxBytes;
+  // Only one step of the timeout is pending at a time.
+  let timer: NodeJS.Timeout | null = null;
+  let settled = false;
+  let timedOut = false;
+  let truncated = false;
+
+  const capture = (target: Buffer[], chunk: Buffer | string) => {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    const capturedBytes = Math.min(bytes.byteLength, remainingBytes);
+    if (capturedBytes > 0) target.push(bytes.subarray(0, capturedBytes));
+    if (capturedBytes < bytes.byteLength) truncated = true;
+    remainingBytes -= capturedBytes;
+  };
+
+  const finish = (
+    result: Omit<SpawnAndCaptureResult, "stdout" | "stderr" | "truncated">,
+  ) => {
+    if (settled) return;
+    settled = true;
+    if (timer) clearTimeout(timer);
+    resolve({
+      ...result,
+      stdout: decodeCapturedOutput(stdout),
+      stderr: decodeCapturedOutput(stderr),
+      truncated,
+    });
+  };
+
+  let proc: ChildProcess;
+  try {
+    proc = spawnCommand(bin, args, {
+      env: options.env ?? process.env,
+      shell: false,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (cause) {
+    finish({
+      exitCode: null,
+      signal: null,
+      timedOut: false,
+      error: toErrnoError(cause),
+    });
+    return promise;
+  }
+
+  proc.stdout?.on("data", (chunk: Buffer | string) => {
+    capture(stdout, chunk);
+  });
+  proc.stderr?.on("data", (chunk: Buffer | string) => {
+    capture(stderr, chunk);
+  });
+  proc.once("error", (cause) => {
+    finish({
+      exitCode: null,
+      signal: null,
+      timedOut,
+      error: toErrnoError(cause),
+    });
+  });
+  proc.once("close", (exitCode, signal) => {
+    finish({ exitCode, signal, timedOut, error: null });
+  });
+
+  // On timeout: SIGTERM, then SIGKILL after the grace period, then give up
+  // waiting for "close" if the process still has not exited.
+  const after = (ms: number, step: () => void) => {
+    if (!settled) timer = setTimeout(step, ms);
+  };
+  const giveUp = () =>
+    finish({ exitCode: null, signal: null, timedOut: true, error: null });
+  const forceKill = () => {
+    terminate(proc, "SIGKILL");
+    after(FORCE_KILL_WAIT_MS, giveUp);
+  };
+  const timeOut = () => {
+    timedOut = true;
+    terminate(proc, "SIGTERM");
+    after(terminationGraceMs, forceKill);
+  };
+
+  if (timeoutMs !== null) after(timeoutMs, timeOut);
+  return promise;
 }
 
 function terminate(proc: ChildProcess, signal: NodeJS.Signals): void {

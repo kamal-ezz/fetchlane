@@ -53,7 +53,7 @@ export function WorkspaceToolbar({
   onClearHistory: () => void;
 }) {
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
       <FilterGroup
         label="Filter downloads"
         value={filter}
@@ -98,10 +98,10 @@ export function WorkspaceSearch({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="my-3 grid min-h-10 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[0.55rem] rounded-lg border border-border bg-input px-[0.7rem] text-muted focus-within:border-accent">
+    <div className="my-3 grid min-h-11 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-control-border bg-input px-3 text-muted focus-within:border-accent focus-within:ring-2 focus-within:ring-focus-ring">
       <Search size={16} strokeWidth={1.8} aria-hidden="true" />
       <Input
-        className="min-w-0 border-0 bg-transparent text-text outline-0"
+        className="min-w-0 border-0 bg-transparent px-0 text-text focus-visible:outline-none focus-visible:ring-0"
         type="search"
         dir="auto"
         value={value}

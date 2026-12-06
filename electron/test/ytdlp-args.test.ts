@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { JobSpec, NetworkOptions } from "../services/manager.types";
+import type { JobSpec, NetworkOptions } from "../shared/job.types";
 import { buildDownloadArgs } from "../services/ytdlp-args";
 
 const network: NetworkOptions = {
@@ -15,7 +15,6 @@ function spec(url: string, action: "mark" | "remove"): JobSpec {
     format: null,
     outputTemplate: null,
     outputDir: "/tmp/downloads",
-    presetId: null,
     extraArgs: [],
     title: null,
     playlistItems: null,

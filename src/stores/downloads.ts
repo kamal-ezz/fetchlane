@@ -4,10 +4,10 @@ import {
   duplicateDownloadKey,
   requestDuplicateConfirmation,
 } from "@/lib/duplicate-download";
-import type { Job, JobSpec, StorageCheck } from "@/lib/types";
+import type { JobSpec, StorageCheck } from "@/lib/types";
 import { jobSpecSchema } from "@/lib/validation";
 import { jobs } from "@/stores/jobs";
-import { settings } from "@/stores/settings";
+import { incognitoMode, settings } from "@/stores/settings";
 
 const STORAGE_CHECK_TTL_MS = 5_000;
 const MAX_STORAGE_CHECKS = 32;
@@ -20,10 +20,10 @@ const pendingStorageChecks = new Map<string, Promise<StorageCheck>>();
 function rememberStorageCheck(key: string, result: StorageCheck): void {
   storageChecks.delete(key);
   storageChecks.set(key, { checkedAt: Date.now(), result });
-  while (storageChecks.size > MAX_STORAGE_CHECKS) {
-    const oldestKey = storageChecks.keys().next().value;
-    if (oldestKey !== undefined) storageChecks.delete(oldestKey);
-    else break;
+  // Maps keep insertion order, so the first keys are the oldest.
+  for (const oldestKey of storageChecks.keys()) {
+    if (storageChecks.size <= MAX_STORAGE_CHECKS) break;
+    storageChecks.delete(oldestKey);
   }
 }
 
@@ -42,8 +42,8 @@ export async function checkJobStorage(
   const operation = api
     .storageCheck(outputDir, requiredBytes)
     .then((result) => {
-      if (result.status === "error") storageChecks.delete(key);
-      else rememberStorageCheck(key, result);
+      storageChecks.delete(key);
+      if (result.status !== "error") rememberStorageCheck(key, result);
       return result;
     });
   pendingStorageChecks.set(key, operation);
@@ -65,7 +65,8 @@ export async function enqueueJobs(
   specs: readonly JobSpec[],
   requiredBytes: readonly (number | null)[] = [],
 ): Promise<string[]> {
-  const defaults = settings.getSnapshot();
+  const incognito = incognitoMode.getState();
+  const defaults = settings.getState();
   const resolved = specs.map((spec) => resolveJobSpec(spec, defaults));
   await Promise.all(
     resolved.map(async (spec, index) => {
@@ -91,7 +92,7 @@ export async function enqueueJobs(
       completedCounts[index] ?? 0,
     );
   });
-  for (const job of jobs.getSnapshot().values()) {
+  for (const job of jobs.getState().values()) {
     if (
       job.state === "failed" ||
       job.state === "cancelled" ||
@@ -106,14 +107,14 @@ export async function enqueueJobs(
   for (const spec of resolved) {
     const key = duplicateDownloadKey(spec);
     const copies = duplicateCounts.get(key) ?? 0;
-    if (copies > 0) {
-      if (!(await requestDuplicateConfirmation(spec, copies + 1))) continue;
+    if (copies > 0 && !(await requestDuplicateConfirmation(spec, copies + 1)))
+      continue;
+    if (copies > 0)
       spec.outputTemplate = copyOutputTemplate(spec.outputTemplate, copies + 1);
-    }
     duplicateCounts.set(key, copies + 1);
     confirmed.push(spec);
   }
-  return confirmed.length ? api.enqueueMany(confirmed) : [];
+  return confirmed.length ? api.enqueueMany(confirmed, incognito) : [];
 }
 
 function resolveJobSpec(
@@ -135,10 +136,4 @@ function resolveJobSpec(
     },
     collection: spec.collection ?? null,
   };
-}
-
-// Retries the existing job so yt-dlp continues from the partial file it wrote.
-// Starting a fresh copy is what "download again" is for.
-export function retryJob(job: Job): Promise<void> {
-  return api.retry(job.id);
 }

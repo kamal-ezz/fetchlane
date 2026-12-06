@@ -9,19 +9,20 @@ const validSpec = {
   format: "bv*+ba/b",
   outputTemplate: "%(title)s.%(ext)s",
   outputDir: "/tmp/downloads",
-  presetId: "best",
   extraArgs: ["--merge-output-format", "mp4"],
   title: "Example video",
   playlistItems: null,
 };
 
 describe("restorePersistedSpec", () => {
-  it("restores a spec that still passes validation", () => {
-    const restored = restorePersistedSpec(JSON.stringify(validSpec));
+  it("restores the resolved format and arguments from older jobs", () => {
+    const restored = restorePersistedSpec(
+      JSON.stringify({ ...validSpec, presetId: "best" }),
+    );
 
     expect(restored.state).toBeNull();
     expect(restored.error).toBeNull();
-    expect(restored.spec).toMatchObject(validSpec);
+    expect(restored.spec).toEqual(validSpec);
   });
 
   it.each([

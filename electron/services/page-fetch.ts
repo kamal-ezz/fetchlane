@@ -3,7 +3,7 @@ import { probeFetch } from "./probe-http";
 
 const MAX_PAGE_BYTES = 4 * 1024 * 1024;
 // Many sites serve a stripped page, or none at all, to non-browser clients.
-export const BROWSER_USER_AGENT =
+const BROWSER_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
 export const fetchHtmlPage: PageFetcher = async (url, referer) => {

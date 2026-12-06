@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { notificationForJob } from "../core/desktop";
-import type { Job } from "../services/manager.types";
+import type { Job } from "../shared/job.types";
 
 function job(state: Job["state"], patch: Partial<Job> = {}): Job {
   return {
@@ -10,7 +10,6 @@ function job(state: Job["state"], patch: Partial<Job> = {}): Job {
       format: null,
       outputTemplate: null,
       outputDir: "/tmp",
-      presetId: null,
       extraArgs: [],
       title: "Example video",
       playlistItems: null,

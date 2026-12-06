@@ -1,4 +1,4 @@
-import { isBlockedHostname } from "../../electron/core/host-security";
+import { isBlockedHostname } from "@shared/host-security";
 
 export function httpUrlError(value: string): string | null {
   let parsed: URL;

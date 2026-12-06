@@ -1,11 +1,11 @@
+import { AlertDialog } from "@base-ui/react/alert-dialog";
 import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
 interface ClearHistoryDialogProps {
@@ -20,24 +20,24 @@ export default function ClearHistoryDialog({
   onConfirm,
 }: ClearHistoryDialogProps) {
   return (
-    <AlertDialog open onOpenChange={(open) => !open && onCancel()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Clear download history?</AlertDialogTitle>
-          <AlertDialogDescription>
+    <AlertDialog.Root open onOpenChange={(open) => !open && onCancel()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Clear download history?</DialogTitle>
+          <DialogDescription>
             This removes {count} finished download{count === 1 ? "" : "s"} from
             history. Downloaded files are not deleted.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="mt-6">
           <Button variant="outline" size="cta" onClick={onCancel}>
             Keep history
           </Button>
           <Button size="cta" onClick={onConfirm}>
             Clear history
           </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+        </DialogFooter>
+      </DialogContent>
+    </AlertDialog.Root>
   );
 }

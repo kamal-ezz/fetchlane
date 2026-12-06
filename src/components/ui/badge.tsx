@@ -7,13 +7,11 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "border-transparent bg-accent text-accent-contrast",
         secondary: "border-transparent bg-hover text-muted",
         outline: "border-border bg-transparent text-muted",
-        destructive: "border-edge-danger bg-danger/10 text-danger",
       },
     },
-    defaultVariants: { variant: "default" },
+    defaultVariants: { variant: "outline" },
   },
 );
 
@@ -31,4 +29,4 @@ function Badge({
   );
 }
 
-export { Badge, badgeVariants };
+export { Badge };

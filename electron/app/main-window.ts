@@ -1,11 +1,12 @@
-import { BrowserWindow, screen } from "electron";
+import { BrowserWindow, nativeTheme, screen } from "electron";
 import type { JobsDb } from "../services/db";
 import { isTrustedRendererUrl } from "../core/security";
 import { isVisibleOnAnyWorkArea } from "../core/window-bounds";
+import type { EventChannel, EventChannels } from "../shared/ipc";
 
 const BOUNDS_PERSIST_DELAY_MS = 400;
 
-export interface WindowState {
+interface WindowState {
   width: number;
   height: number;
   x?: number;
@@ -21,9 +22,11 @@ export interface MainWindowOptions {
   db: JobsDb | null;
   canClose: () => boolean;
   onCloseRequested: () => void;
+  // Ctrl+Q (⌘Q on macOS) quits even when closing only hides the window.
+  onQuitRequested: () => void;
 }
 
-export function handleWindowClose(
+function handleWindowClose(
   canClose: boolean,
   preventDefault: () => void,
   onCloseRequested: () => void,
@@ -53,7 +56,7 @@ export class MainWindowController {
     return this.window && !this.window.isDestroyed() ? this.window : null;
   }
 
-  emit(channel: string, data: unknown): void {
+  emit<C extends EventChannel>(channel: C, data: EventChannels[C]): void {
     this.current?.webContents.send(channel, data);
   }
 
@@ -70,8 +73,8 @@ export class MainWindowController {
 
   create(): BrowserWindow {
     const stored = this.options.db?.kvGet<WindowState>("window") ?? null;
-    const width = stored?.width ?? 1100;
-    const height = stored?.height ?? 750;
+    const width = stored?.width ?? 960;
+    const height = stored?.height ?? 640;
     let x = stored?.x;
     let y = stored?.y;
     if (
@@ -97,7 +100,7 @@ export class MainWindowController {
       frame: false,
       titleBarStyle: isMac ? "hiddenInset" : "hidden",
       trafficLightPosition: isMac ? { x: 14, y: 14 } : undefined,
-      backgroundColor: "#191724",
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#111c26" : "#faf4ed",
       webPreferences: {
         preload: this.options.preloadPath,
         sandbox: true,
@@ -147,6 +150,18 @@ export class MainWindowController {
     denySessionPermissions(contents.session);
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
     contents.on("will-attach-webview", (event) => event.preventDefault());
+    contents.on("before-input-event", (event, input) => {
+      if (
+        input.type === "keyDown" &&
+        input.key.toLowerCase() === "q" &&
+        (process.platform === "darwin" ? input.meta : input.control) &&
+        !input.alt &&
+        !input.shift
+      ) {
+        event.preventDefault();
+        this.options.onQuitRequested();
+      }
+    });
     contents.on("will-navigate", (event) => {
       if (!this.trustedUrl(event.url)) event.preventDefault();
     });

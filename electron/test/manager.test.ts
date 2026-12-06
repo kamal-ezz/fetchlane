@@ -1,7 +1,18 @@
-import { describe, expect, it } from "vitest";
-import { Manager } from "../services/manager";
-import type { JobsDb } from "../services/db";
-import type { Job } from "../services/manager.types";
+import { describe, expect, it, vi } from "vitest";
+import Database from "better-sqlite3";
+import { Manager, resolveNetworkOptions } from "../services/manager";
+import { buildDownloadArgs } from "../services/ytdlp-args";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { JobLogFiles } from "../services/job-log";
+import { JobsDb } from "../services/db";
+import {
+  alternateDuplicateDownloadKey,
+  duplicateDownloadKey,
+} from "../shared/duplicate-download";
+import { videoPresetArgs, videoPresetSelector } from "../shared/video-preset";
+import type { Job } from "../shared/job.types";
 import {
   accumulateProgress,
   newStreamTracker,
@@ -21,7 +32,6 @@ const baseSpec = {
   format: null,
   outputTemplate: null,
   outputDir: "/tmp",
-  presetId: null,
   extraArgs: [],
   title: null,
   playlistItems: null,
@@ -38,17 +48,14 @@ function testYtdlp(): YtdlpBin {
 function fakeDb(overrides: Partial<JobsDb> = {}): JobsDb {
   return {
     get: () => undefined,
-    terminalIds: () => [],
-    loadAll: () => [],
+    loadActive: () => [],
     upsert: () => {},
     upsertMany: () => {},
     delete: () => {},
-    deleteTerminalJobs: () => 0,
-    deleteTerminalJobsBefore: () => 0,
+    terminalJobs: () => [],
     setQueueOrder: () => {},
     kvGet: () => null,
     kvSet: () => {},
-    kvSetMany: () => {},
     close: () => {},
     ...overrides,
   } as JobsDb;
@@ -88,15 +95,13 @@ function jobFixture(patch: Partial<Job> = {}): Job {
 
 describe("parseProgressLine", () => {
   it("parses yt-dlp progress template output", () => {
-    expect(parseProgressLine("PROGRESS|50|200|220|10|15|3|12")).toEqual({
+    expect(parseProgressLine("PROGRESS|50|200|220|10|15")).toEqual({
       downloadedBytes: 50,
       totalBytes: 200,
       totalBytesEstimate: 220,
       speedBps: 10,
       etaSeconds: 15,
       percent: 25,
-      fragmentIndex: 3,
-      fragmentCount: 12,
     });
   });
 
@@ -108,8 +113,6 @@ describe("parseProgressLine", () => {
       speedBps: null,
       etaSeconds: null,
       percent: 25,
-      fragmentIndex: null,
-      fragmentCount: null,
     });
   });
 
@@ -121,8 +124,6 @@ describe("parseProgressLine", () => {
       speedBps: null,
       etaSeconds: null,
       percent: null,
-      fragmentIndex: null,
-      fragmentCount: null,
     });
   });
 
@@ -149,6 +150,65 @@ describe("parseOutputPath", () => {
       "/tmp/audio.mp3",
     );
   });
+
+  it("captures the final file after converting the video container", () => {
+    expect(
+      parseOutputPath(
+        "[VideoConvertor] Converting video from webm to mp4; Destination: /tmp/final file.mp4",
+      ),
+    ).toBe("/tmp/final file.mp4");
+  });
+
+  it("captures files reported by yt-dlp's final path and existing-file messages", () => {
+    expect(parseOutputPath('FETCHLANE_OUTPUT|"/tmp/final file.mp4"')).toBe(
+      "/tmp/final file.mp4",
+    );
+    expect(
+      parseOutputPath(
+        "[download] /tmp/final file.mp4 has already been downloaded",
+      ),
+    ).toBe("/tmp/final file.mp4");
+  });
+});
+
+it("matches old and new duplicate indexes for the same container preset", () => {
+  const directory = mkdtempSync(join(tmpdir(), "fetchlane-duplicate-presets-"));
+  const db = new JobsDb(directory);
+  const spec = {
+    ...baseSpec,
+    format: videoPresetSelector("1080", "mp4"),
+    extraArgs: videoPresetArgs("mp4"),
+  };
+  try {
+    const manager = new Manager(testYtdlp(), 1, () => {}, db);
+    manager.setReady(false);
+    for (const args of [["--merge-output-format", "mp4"], spec.extraArgs]) {
+      const id = manager.enqueue({ ...spec, extraArgs: args });
+      db.upsert({
+        ...manager.listJobs().find((job) => job.id === id)!,
+        state: "completed",
+      });
+    }
+    const rawDb = new Database(join(directory, "jobs.db"));
+    try {
+      const id = manager.listJobs()[1]!.id;
+      rawDb
+        .prepare("UPDATE jobs SET duplicate_key = ? WHERE id = ?")
+        .run(alternateDuplicateDownloadKey(spec), id);
+    } finally {
+      rawDb.close();
+    }
+    expect(duplicateDownloadKey(spec)).toBe(
+      duplicateDownloadKey({
+        ...spec,
+        extraArgs: ["--merge-output-format", "mp4"],
+      }),
+    );
+    expect(db.completedDuplicateCount(spec)).toBe(2);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 describe("accumulateProgress", () => {
@@ -164,8 +224,6 @@ describe("accumulateProgress", () => {
     speedBps,
     etaSeconds,
     percent: null,
-    fragmentIndex: null,
-    fragmentCount: null,
   });
 
   it("clears stale live speed and eta when yt-dlp reports them as unavailable", () => {
@@ -179,8 +237,6 @@ describe("accumulateProgress", () => {
       etaSeconds: null,
       percent: 37.5,
       stage: null,
-      fragmentIndex: null,
-      fragmentCount: null,
     });
   });
 
@@ -242,6 +298,19 @@ describe("retry helpers", () => {
     ).toBe("temporary network issue");
   });
 
+  it("refreshes rejected media URLs without retrying ordinary access denials", () => {
+    expect(
+      retryableFailureReason(
+        1,
+        "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+        [],
+      ),
+    ).toBe("media URL rejected (HTTP 403)");
+    expect(
+      retryableFailureReason(1, "ERROR: HTTP Error 403: Forbidden", []),
+    ).toBeNull();
+  });
+
   it("does not retry permanent extraction failures", () => {
     expect(
       retryableFailureReason(
@@ -286,7 +355,7 @@ describe("classifyDownloadFailure", () => {
       "login or cookies are required",
       "Sign in to confirm your age. Use --cookies-from-browser for authentication.",
       [],
-      "This download needs login cookies, which Fetchlane does not store.",
+      "This site needs you to be signed in. Sign in with your browser, choose that browser under Settings → General → Browser sign-in, then try again.",
     ],
     [
       "private, unavailable, or deleted videos",
@@ -311,6 +380,12 @@ describe("classifyDownloadFailure", () => {
       "ERROR: HTTP Error 429: Too Many Requests (captcha required)",
       [],
       "The site is rate-limiting or blocking automated access. Try again later or check your proxy.",
+    ],
+    [
+      "media-server access denials after successful extraction",
+      "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+      ["[info] Downloading 1 format(s): 394+140"],
+      "The media server rejected this stream (HTTP 403). Retry to refresh its link, or download again with a different format.",
     ],
     [
       "disk full",
@@ -387,17 +462,7 @@ describe("classifyDownloadFailure", () => {
   });
 });
 
-describe("Manager shutdown helpers", () => {
-  it("counts and cancels queued unfinished jobs", async () => {
-    const manager = new Manager(testYtdlp(), 0, () => {});
-    manager.enqueue({ ...baseSpec, extraArgs: [] });
-
-    expect(manager.unfinishedCount()).toBe(1);
-    await manager.cancelUnfinishedAndWait();
-    expect(manager.unfinishedCount()).toBe(0);
-    expect(manager.listJobs()[0]?.state).toBe("cancelled");
-  });
-
+describe("Manager startup and lifecycle", () => {
   it("holds queue dispatch until dependency setup succeeds", () => {
     let calls = 0;
     const ytdlp = {
@@ -410,17 +475,18 @@ describe("Manager shutdown helpers", () => {
     manager.setReady(false);
     manager.enqueue(baseSpec);
     manager.setMaxConcurrent(2);
-    manager.start();
     expect(calls).toBe(0);
     manager.setReady(true);
     expect(calls).toBe(1);
   });
 
-  it("restores unfinished persisted jobs as paused", () => {
+  it("puts downloads interrupted by a crash back at the front of the queue", () => {
     const saved: Job[] = [];
     const db = fakeDb({
-      loadAll: () => [
+      loadActive: () => [
+        jobFixture({ id: "waiting", state: "queued", queuePosition: 0 }),
         jobFixture({
+          id: "crashed",
           state: "running",
           progress: {
             downloadedBytes: 50,
@@ -435,18 +501,19 @@ describe("Manager shutdown helpers", () => {
       upsert: (job: Job) => saved.push(cloneJob(job)),
     });
 
-    const manager = new Manager(testYtdlp(), 1, () => {}, db);
-    const [job] = manager.listJobs();
+    const manager = new Manager(testYtdlp(), 0, () => {}, db);
+    const crashed = manager.listJobs().find((job) => job.id === "crashed")!;
 
-    expect(job.state).toBe("paused");
-    expect(job.progress.downloadedBytes).toBe(50);
-    expect(job.progress.speedBps).toBeNull();
-    expect(saved[0]?.state).toBe("paused");
+    expect(manager.queuedIds()).toEqual(["crashed", "waiting"]);
+    expect(crashed).toMatchObject({ state: "queued", error: null });
+    expect(crashed.progress.downloadedBytes).toBe(50);
+    expect(crashed.progress.speedBps).toBeNull();
+    expect(saved[0]?.state).toBe("queued");
   });
 
   it("restores persisted queued jobs in saved queue order", () => {
     const db = fakeDb({
-      loadAll: () => [
+      loadActive: () => [
         jobFixture({
           id: "job-a",
           state: "queued",
@@ -479,13 +546,13 @@ describe("Manager shutdown helpers", () => {
       },
     } as unknown as YtdlpBin;
     const db = fakeDb({
-      loadAll: () => [jobFixture({ state: "queued", queuePosition: 0 })],
+      loadActive: () => [jobFixture({ state: "queued", queuePosition: 0 })],
       upsert: () => {},
     });
     const manager = new Manager(ytdlp, 1, () => {}, db);
 
     expect(manager.queuedIds()).toEqual(["job-1"]);
-    manager.start();
+    manager.setReady(true);
 
     expect(manager.queuedIds()).toEqual([]);
     expect(ensureCalls).toBe(1);
@@ -494,7 +561,7 @@ describe("Manager shutdown helpers", () => {
   it("normalizes persisted pausing jobs back to paused on startup", () => {
     const saved: Job[] = [];
     const db = fakeDb({
-      loadAll: () => [jobFixture({ state: "pausing" })],
+      loadActive: () => [jobFixture({ state: "pausing" })],
       upsert: (job: Job) => saved.push(cloneJob(job)),
     });
 
@@ -502,6 +569,46 @@ describe("Manager shutdown helpers", () => {
 
     expect(manager.listJobs()[0]?.state).toBe("paused");
     expect(saved[0]?.state).toBe("paused");
+  });
+
+  it("restores a mix of saved states into the right queue order", () => {
+    const saved: Job[] = [];
+    const db = fakeDb({
+      loadActive: () => [
+        jobFixture({ id: "late-crash", state: "running", createdAt: 5 }),
+        jobFixture({ id: "second", state: "queued", queuePosition: 4 }),
+        jobFixture({ id: "pausing", state: "pausing", queuePosition: 0 }),
+        jobFixture({ id: "invalid", state: "failed", error: "bad spec" }),
+        jobFixture({ id: "unplaced", state: "queued", queuePosition: null }),
+        jobFixture({ id: "early-crash", state: "running", createdAt: 1 }),
+        jobFixture({ id: "first", state: "queued", queuePosition: 2 }),
+        jobFixture({ id: "paused", state: "paused" }),
+      ],
+      upsert: (job: Job) => saved.push(cloneJob(job)),
+    });
+
+    const manager = new Manager(testYtdlp(), 0, () => {}, db);
+    const state = (id: string) =>
+      manager.listJobs().find((job) => job.id === id)?.state;
+
+    expect(manager.queuedIds()).toEqual([
+      "early-crash",
+      "late-crash",
+      "first",
+      "second",
+      "unplaced",
+    ]);
+    expect(state("pausing")).toBe("paused");
+    expect(state("paused")).toBe("paused");
+    expect(state("invalid")).toBe("failed");
+    expect(
+      saved
+        .filter((job) => ["invalid", "pausing"].includes(job.id))
+        .map((job) => [job.id, job.state]),
+    ).toEqual([
+      ["pausing", "paused"],
+      ["invalid", "failed"],
+    ]);
   });
 
   it("pauses a preparing job before yt-dlp starts", async () => {
@@ -529,7 +636,7 @@ describe("Manager shutdown helpers", () => {
   it("resumes paused jobs by requeueing the same job", () => {
     const saved: Job[] = [];
     const db = fakeDb({
-      loadAll: () => [jobFixture({ state: "paused" })],
+      loadActive: () => [jobFixture({ state: "paused" })],
       upsert: (job: Job) => saved.push(cloneJob(job)),
     });
     const manager = new Manager(testYtdlp(), 0, () => {}, db);
@@ -547,7 +654,7 @@ describe("Manager shutdown helpers", () => {
   it("clears queue position when pausing a queued job", () => {
     const saved: Job[] = [];
     const db = fakeDb({
-      loadAll: () => [],
+      loadActive: () => [],
       upsert: (job: Job) => saved.push(cloneJob(job)),
     });
     const manager = new Manager(testYtdlp(), 0, () => {}, db);
@@ -592,12 +699,12 @@ describe("Manager shutdown helpers", () => {
       ensure: () => ensureReady,
     } as unknown as YtdlpBin;
     const manager = new Manager(ytdlp, 1, () => {});
-    manager.enqueue({ ...baseSpec, extraArgs: [] });
+    const id = manager.enqueue({ ...baseSpec, extraArgs: [] });
 
-    const shutdown = manager.cancelUnfinishedAndWait();
+    manager.cancel(id);
     expect(manager.listJobs()[0]?.state).toBe("cancelled");
     resolveEnsure!({ path: "yt-dlp", version: "test" });
-    await shutdown;
+    await Promise.resolve();
     expect(manager.listJobs()[0]?.state).toBe("cancelled");
   });
 });
@@ -730,7 +837,7 @@ describe("Manager queue and history APIs", () => {
     const savedOrders: string[][] = [];
     const saved: Job[] = [];
     const db = fakeDb({
-      loadAll: () => [],
+      loadActive: () => [],
       upsert: (job: Job) => saved.push(cloneJob(job)),
       setQueueOrder: (ids: string[]) => savedOrders.push([...ids]),
     });
@@ -790,58 +897,149 @@ describe("Manager queue and history APIs", () => {
     ]);
   });
 
-  it("clears and prunes only terminal history", () => {
+  it("keeps incognito queue entries, history, and retry logs out of disk storage", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "fetchlane-incognito-"));
+    const db = new JobsDb(directory);
+    const logDir = join(directory, "logs");
+    const logs = new JobLogFiles(logDir);
+    try {
+      const manager = new Manager(testYtdlp(), 0, () => {}, db, logs);
+      const regular = manager.enqueue(baseSpec);
+      const [privateId] = manager.enqueueMany(
+        [{ ...baseSpec, title: "Private" }],
+        true,
+      );
+      expect(privateId).toBeDefined();
+      manager.reorderQueue([privateId!, regular]);
+      expect(db.loadActive().map((job) => job.id)).toEqual([regular]);
+      manager.cancel(privateId!);
+      manager.retry(privateId!);
+      manager.cancel(privateId!);
+      expect(
+        manager.historyPage("private", 0, 10).jobs.map((job) => job.id),
+      ).toEqual([privateId]);
+      expect(db.historyPage("", 0, 10).total).toBe(0);
+      expect(db.get(privateId!)).toBeUndefined();
+      expect(readdirSync(logDir)).toEqual([]);
+      const restarted = new Manager(testYtdlp(), 0, () => {}, db, logs);
+      expect(restarted.historyPage("", 0, 10).total).toBe(0);
+      expect(await manager.clearTerminalHistory()).toBe(1);
+    } finally {
+      db.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("clears and prunes only terminal history", async () => {
     const dbCalls = { clear: 0, prune: 0 };
     const db = fakeDb({
-      loadAll: () => [
+      loadActive: () => [
         jobFixture({ id: "done-old", state: "completed", finishedAt: 10 }),
         jobFixture({ id: "done-new", state: "failed", finishedAt: 200 }),
         jobFixture({ id: "queued", state: "queued", queuePosition: 0 }),
       ],
       upsert: () => {},
-      terminalIds: (cutoff) =>
-        cutoff === undefined ? ["done-new"] : ["done-old"],
-      deleteTerminalJobs: () => {
-        dbCalls.clear++;
-        return 2;
-      },
-      deleteTerminalJobsBefore: () => {
+      terminalJobs: (cutoff) => {
+        if (cutoff === undefined) {
+          dbCalls.clear++;
+          return [
+            jobFixture({ id: "done-new", state: "failed", finishedAt: 200 }),
+          ];
+        }
         dbCalls.prune++;
-        return 1;
+        return [
+          jobFixture({ id: "done-old", state: "completed", finishedAt: 10 }),
+        ];
       },
     });
     const manager = new Manager(testYtdlp(), 0, () => {}, db);
 
-    expect(manager.pruneTerminalHistory(100)).toBe(1);
+    expect(await manager.pruneTerminalHistory(100)).toBe(1);
     expect(manager.listJobs().map((job) => job.id)).toEqual([
       "done-new",
       "queued",
     ]);
     expect(dbCalls.prune).toBe(1);
-    expect(manager.clearTerminalHistory()).toBe(1);
+    expect(await manager.clearTerminalHistory()).toBe(1);
     expect(manager.listJobs().map((job) => job.id)).toEqual(["queued"]);
     expect(dbCalls.clear).toBe(1);
   });
 
-  it("merges per-job network options over the global snapshot", async () => {
-    const manager = new Manager(testYtdlp(), 0, () => {});
-    manager.setNetworkOptions({
-      rateLimit: "1M",
-      retries: 4,
-      concurrentFragments: 2,
-      proxy: "http://global-proxy",
-    });
-    const buildArgs = (
-      manager as unknown as {
-        buildArgs: (
-          spec: typeof baseSpec & { networkOptions?: object },
-        ) => Promise<string[]>;
-      }
-    ).buildArgs.bind(manager);
-    const args = await buildArgs({
-      ...baseSpec,
-      extraArgs: [],
-      networkOptions: { retries: 7, proxy: "http://job-proxy" },
+  it("holds a job that was locating yt-dlp when a tool update began", async () => {
+    let located!: () => void;
+    const ensure = vi.fn(
+      () =>
+        new Promise<{ path: string; version: string }>((resolve) => {
+          located = () => resolve({ path: "yt-dlp", version: "test" });
+        }),
+    );
+    const ytdlp = { ...testYtdlp(), ensure } as unknown as YtdlpBin;
+    const manager = new Manager(ytdlp, 1, () => {});
+    const [id] = manager.enqueueMany([{ ...baseSpec, extraArgs: [] }]);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(ensure).toHaveBeenCalledOnce();
+
+    // The tool manager sees nothing running and starts replacing yt-dlp.
+    expect(manager.hasRunningDownloads()).toBe(false);
+    manager.setReady(false);
+    located();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(manager.listJobs()[0]?.state).toBe("queued");
+    expect(manager.queuedIds()).toEqual([id]);
+  });
+
+  it.each([
+    ["0", "1"],
+    ["1", "0"],
+  ])(
+    "returns held-back jobs to the queue in the order they were taken (%s first)",
+    async (first, second) => {
+      const located = new Map<string, () => void>();
+      let calls = 0;
+      const ensure = vi.fn(
+        () =>
+          new Promise<{ path: string; version: string }>((resolve) => {
+            located.set(String(calls++), () =>
+              resolve({ path: "yt-dlp", version: "test" }),
+            );
+          }),
+      );
+      const ytdlp = { ...testYtdlp(), ensure } as unknown as YtdlpBin;
+      const manager = new Manager(ytdlp, 2, () => {});
+      const ids = manager.enqueueMany(
+        ["a", "b", "c"].map((name) => ({
+          ...baseSpec,
+          url: `https://example.com/${name}`,
+          extraArgs: [],
+        })),
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(ensure).toHaveBeenCalledTimes(2);
+
+      manager.setReady(false);
+      // Each job returns on its own, in either order.
+      located.get(first)!();
+      await new Promise((resolve) => setImmediate(resolve));
+      located.get(second)!();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(manager.queuedIds()).toEqual(ids);
+    },
+  );
+
+  it("merges per-job network options over the global snapshot", () => {
+    const network = resolveNetworkOptions(
+      { retries: 7, proxy: "http://job-proxy" },
+      {
+        rateLimit: "1M",
+        retries: 4,
+        concurrentFragments: 2,
+        proxy: "http://global-proxy",
+      },
+    );
+    const args = buildDownloadArgs({ ...baseSpec, extraArgs: [] }, network, {
+      forceOverwrites: false,
+      runtimeArgs: [],
     });
 
     expect(args).toContain("--limit-rate");

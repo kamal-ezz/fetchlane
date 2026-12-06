@@ -6,11 +6,7 @@ const APP_HOST = "localhost";
 function parseUrl(value: string): URL | null {
   if (value !== value.trim() || /[\u0000-\u001f\u007f]/.test(value))
     return null;
-  try {
-    return new URL(value);
-  } catch {
-    return null;
-  }
+  return URL.parse(value);
 }
 
 function hasExactOrigin(candidate: URL, trusted: URL): boolean {
@@ -45,11 +41,6 @@ export function isTrustedRendererUrl(
   const candidate = parseUrl(value);
   const trusted = parseUrl(devOrigin);
   return !!candidate && !!trusted && hasExactOrigin(candidate, trusted);
-}
-
-export function isHttpOrHttpsUrl(value: string): boolean {
-  const url = parseUrl(value);
-  return !!url && (url.protocol === "http:" || url.protocol === "https:");
 }
 
 export function isPathInside(baseDir: string, candidatePath: string): boolean {

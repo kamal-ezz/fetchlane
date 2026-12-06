@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLineReader } from "../services/line-reader";
+import { createLineReader, MAX_LINE_LENGTH } from "../services/line-reader";
 
 function collect(chunks: Buffer[]): string[] {
   const lines: string[] = [];
@@ -10,6 +10,15 @@ function collect(chunks: Buffer[]): string[] {
 }
 
 describe("createLineReader", () => {
+  it("cuts a runaway line instead of buffering all of it", () => {
+    const chunk = Buffer.from("x".repeat(16 * 1024));
+    const chunks = Array.from({ length: 2_000 }, () => chunk);
+    const started = performance.now();
+    const lines = collect([...chunks, Buffer.from("\nnext\n")]);
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(lines.map((line) => line.length)).toEqual([MAX_LINE_LENGTH, 4]);
+  });
+
   it("splits lines across chunk boundaries", () => {
     expect(
       collect([Buffer.from("first\nsec"), Buffer.from("ond\nthird")]),

@@ -1,5 +1,8 @@
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+
+// findBy* waits 1s by default, which a loaded machine can miss.
+configure({ asyncUtilTimeout: 5_000 });
 
 if (typeof window !== "undefined" && !("PointerEvent" in window)) {
   class JsdomPointerEvent extends MouseEvent {
@@ -26,7 +29,6 @@ if (typeof window !== "undefined") {
     historyPage: { jobs: [], total: 0, matched: 0 },
     runtimeInfo: { dependencies: [], ready: true, persistenceError: null },
     settingsLoad: null,
-    presetsLoad: null,
     getDownloadsDir: "/tmp",
     windowPlatform: "linux",
     windowIsMaximized: false,

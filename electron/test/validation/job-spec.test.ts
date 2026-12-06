@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  asPlaylistItems,
-  validateJobSpec,
-} from "../../core/validation/job-spec";
+import { validateJobSpec } from "../../core/validation/schemas";
 
 describe("job spec validation", () => {
   const spec = {
@@ -30,7 +27,6 @@ describe("job spec validation", () => {
         format: "",
         outputTemplate: "%(title)s.%(ext)s",
         outputDir: "/tmp/downloads",
-        presetId: null,
         extraArgs: ["--merge-output-format", "mp4"],
         title: "Example",
         playlistItems: "1-3,5",
@@ -40,7 +36,6 @@ describe("job spec validation", () => {
       format: null,
       outputTemplate: "%(title)s.%(ext)s",
       outputDir: "/tmp/downloads",
-      presetId: null,
       extraArgs: ["--merge-output-format", "mp4"],
       title: "Example",
       playlistItems: "1-3,5",
@@ -48,10 +43,11 @@ describe("job spec validation", () => {
   });
 
   it("validates playlist ranges", () => {
-    expect(asPlaylistItems("1-2,4,8-10")).toBe("1-2,4,8-10");
-    expect(() => asPlaylistItems("1; rm -rf")).toThrow(
-      "playlistItems must look like",
-    );
+    const items = (playlistItems: string) =>
+      validateJobSpec({ ...spec, playlistItems }).playlistItems;
+    expect(items(" 1-2,4,8-10 ")).toBe("1-2,4,8-10");
+    expect(items(" ")).toBeNull();
+    expect(() => items("1; rm -rf")).toThrow("playlistItems must look like");
   });
 
   it("rejects relative output directories", () => {
@@ -92,6 +88,9 @@ describe("job spec validation", () => {
     });
     expect(legacy).not.toHaveProperty("networkOptions");
     expect(legacy).not.toHaveProperty("collection");
+    expect(
+      validateJobSpec({ url: spec.url, outputDir: spec.outputDir }).extraArgs,
+    ).toEqual([]);
   });
 
   it.each([

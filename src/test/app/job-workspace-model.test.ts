@@ -1,7 +1,7 @@
+import { filterJobsByQuery } from "@shared/job-search";
 import { describe, expect, it } from "vitest";
 import {
   countJobs,
-  filterJobs,
   jobSectionKey,
   jobSectionLabel,
 } from "@/app/job-workspace-model";
@@ -15,7 +15,6 @@ function job(state: JobState, error: string | null = null): Job {
       format: null,
       outputTemplate: null,
       outputDir: "/tmp",
-      presetId: null,
       extraArgs: [],
       title: null,
       playlistItems: null,
@@ -46,7 +45,7 @@ describe("countJobs", () => {
       job("pausing"),
       job("queued"),
       job("paused"),
-      job("paused", "Interrupted before completion. Resume to continue."),
+      job("paused", "Some error"),
     ];
     const history = [
       job("completed"),
@@ -55,66 +54,23 @@ describe("countJobs", () => {
       job("cancelled"),
     ];
 
-    expect(countJobs(active, history)).toEqual({
+    expect(countJobs(active, history.length)).toEqual({
       active: 6,
       queued: 1,
       pausable: 3,
       paused: 2,
       done: 4,
-      recovered: 1,
     });
   });
 
-  it("counts only paused jobs recovered from an interrupted run", () => {
-    const counts = countJobs(
-      [
-        job("paused", "Interrupted before completion. Resume to continue."),
-        job("paused", "Some other error"),
-        job("failed", "Interrupted before completion. Resume to continue."),
-      ],
-      [],
-    );
-
-    expect(counts.recovered).toBe(1);
-  });
-
   it("returns zeroed buckets for an empty workspace", () => {
-    expect(countJobs([], [])).toEqual({
+    expect(countJobs([])).toEqual({
       active: 0,
       queued: 0,
       pausable: 0,
       paused: 0,
       done: 0,
-      recovered: 0,
     });
-  });
-});
-
-describe("filterJobs", () => {
-  const active = [job("running"), job("pausing"), job("queued")];
-  const history = [job("completed"), job("failed")];
-
-  it("lists active downloads before finished ones", () => {
-    expect(
-      filterJobs({ active, history, filter: "all", query: "" }).map(
-        (item) => item.state,
-      ),
-    ).toEqual(["running", "pausing", "queued", "completed", "failed"]);
-  });
-
-  it("narrows to active or finished downloads", () => {
-    expect(
-      filterJobs({ active, history, filter: "active", query: "" }),
-    ).toEqual(active);
-    expect(
-      filterJobs({ active, history, filter: "finished", query: "" }),
-    ).toEqual(history);
-  });
-
-  it("finds downloads by state through search", () => {
-    expect(
-      filterJobs({ active, history, filter: "all", query: "failed" }),
-    ).toEqual([history[1]]);
   });
 });
 
@@ -127,4 +83,11 @@ describe("job sections", () => {
     expect(jobSectionLabel(job("running"))).toBe("Active");
     expect(jobSectionLabel(finished)).toBe("Today");
   });
+});
+
+it("matches job fields case-insensitively", () => {
+  const failed = job("failed", "Network timeout");
+  const jobs = [job("queued"), failed];
+  expect(filterJobsByQuery(jobs, "  TIMEOUT ")).toEqual([failed]);
+  expect(filterJobsByQuery(jobs, "")).toEqual(jobs);
 });

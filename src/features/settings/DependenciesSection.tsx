@@ -1,69 +1,78 @@
-import { useState } from "react";
-import { errorMessage } from "@/lib/errors";
-import { useStore } from "@/stores/store";
-import { runtime, refreshRuntime } from "@/stores/runtime";
+import { CircleCheck, LoaderCircle, Wrench } from "lucide-react";
+import { useStore } from "zustand";
+import { dependencyActions, repairTools, runtime } from "@/stores/runtime";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import DependencyCard from "./DependencyCard";
 
-interface DependenciesSectionProps {
-  missingOnly?: boolean;
-}
-
-export default function DependenciesSection({
-  missingOnly = false,
-}: DependenciesSectionProps) {
+export default function DependenciesSection() {
   const info = useStore(runtime);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function run(operation: () => Promise<void>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await operation();
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const dependencies =
-    info?.dependencies.filter(
-      (dependency) => !missingOnly || dependency.status !== "ready",
-    ) ?? [];
+  const actions = useStore(dependencyActions);
+  const canRepair =
+    info && !info.ready && !info.setup.installing && actions.busy === null;
 
   return (
-    <section className="grid gap-4" aria-label="Dependency setup">
-      {!missingOnly && (
-        <p className="m-0 text-muted">
-          Required tools: yt-dlp with curl_cffi, FFmpeg, and Deno.
-        </p>
-      )}
-      {dependencies.map((dependency) => (
-        <div
-          key={dependency.id}
-          className="grid gap-1 rounded-lg border border-border p-3"
+    <section
+      className="grid gap-4"
+      aria-label="Tools"
+      aria-busy={actions.busy !== null || Boolean(info?.setup.installing)}
+    >
+      <p className="m-0 text-mini leading-relaxed text-muted">
+        Fetchlane installs the tools it needs and checks for a new yt-dlp once a
+        day, updating it while nothing is downloading. YouTube's JavaScript
+        challenges run on Fetchlane's built-in Node.js.
+      </p>
+      {!info && (
+        <p
+          role="status"
+          className="flex items-center gap-2 text-mini text-muted"
         >
-          <strong>{dependency.name}</strong>
-          {dependency.status === "ready" ? (
-            <span className="break-all text-mini text-muted">
-              {dependency.path} · {dependency.message}
-            </span>
-          ) : (
-            <p className="m-0 text-mini">{dependency.message}</p>
-          )}
-        </div>
-      ))}
-      {error && (
-        <p role="alert" className="m-0 text-danger">
-          {error}
+          <LoaderCircle
+            size={15}
+            className="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          Checking tools…
         </p>
       )}
-      <Button
-        variant="outline"
-        disabled={busy}
-        onClick={() => void run(refreshRuntime)}
-      >
-        {busy ? "Checking…" : "Check again"}
-      </Button>
+      {(actions.error ?? info?.setup.error) && (
+        <Alert variant="danger">
+          <AlertDescription className="break-words">
+            {actions.error ?? info?.setup.error}
+          </AlertDescription>
+        </Alert>
+      )}
+      {actions.message && (
+        <p
+          role="status"
+          className="m-0 flex items-center gap-2 text-mini text-ok"
+        >
+          <CircleCheck size={15} aria-hidden="true" />
+          {actions.message}
+        </p>
+      )}
+      {info && (
+        <div className="grid gap-3">
+          {info.dependencies.map((dependency) => (
+            <DependencyCard
+              key={dependency.id}
+              dependency={dependency}
+              setup={info.setup}
+            />
+          ))}
+        </div>
+      )}
+      {canRepair && (
+        <Button
+          type="button"
+          variant="outline"
+          className="justify-self-start"
+          onClick={() => void repairTools()}
+        >
+          <Wrench size={14} aria-hidden="true" />
+          Repair tools
+        </Button>
+      )}
     </section>
   );
 }

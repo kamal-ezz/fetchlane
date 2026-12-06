@@ -1,33 +1,12 @@
-import * as os from "os";
-import * as path from "path";
-import {
-  findExecutableOnPath,
-  type ExecutableLookupContext,
-} from "./process-utils";
-
-export interface DenoLookupContext extends ExecutableLookupContext {
-  homeDir?: string;
+// yt-dlp needs a JavaScript runtime for YouTube's challenges. Electron is one:
+// with ELECTRON_RUN_AS_NODE set, Fetchlane's own executable runs as Node.js.
+// Only yt-dlp's environment carries the variable, so nothing else Fetchlane
+// launches (such as a relaunch of the app itself) starts as Node.js.
+export function jsRuntimeArgs(): string[] {
+  // yt-dlp otherwise prefers its default Deno runtime even when Node is enabled.
+  return ["--no-js-runtimes", "--js-runtimes", `node:${process.execPath}`];
 }
 
-// Deno's installer puts it in ~/.deno/bin and adds that to PATH only from
-// shell startup files, which a desktop-launched app never reads. Without it
-// yt-dlp cannot solve YouTube's JS challenges.
-export function findDeno(context: DenoLookupContext = {}): string | null {
-  const onPath = findExecutableOnPath("deno", context);
-  if (onPath) return onPath;
-  const platform = context.platform ?? process.platform;
-  const env = context.env ?? process.env;
-  const homeDir = context.homeDir ?? os.homedir();
-  const directories = [
-    env.DENO_INSTALL ? path.join(env.DENO_INSTALL, "bin") : null,
-    path.join(homeDir, ".deno", "bin"),
-  ].filter((directory): directory is string => Boolean(directory));
-  return findExecutableOnPath("deno", {
-    platform,
-    env: { ...env, PATH: directories.join(platform === "win32" ? ";" : ":") },
-  });
-}
-
-export function jsRuntimeArgs(denoPath: string | null): string[] {
-  return denoPath ? ["--js-runtimes", `deno:${denoPath}`] : [];
+export function ytdlpEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
 }

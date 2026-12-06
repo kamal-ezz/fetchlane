@@ -1,25 +1,33 @@
 import { api } from "@/lib/api";
-import { isHistoryRetentionDays, type Settings } from "@/lib/types";
-import { applyHistoryRetention } from "@/stores/jobs";
-import { initPresets, replacePresets } from "@/stores/presets";
-import type { Preset } from "@/lib/types";
+import {
+  DEFAULT_DOWNLOAD_QUALITY,
+  DEFAULT_MAX_CONCURRENT,
+  DEFAULT_NETWORK_OPTIONS,
+  MAX_RECENT_OUTPUT_DIRS,
+  type Settings,
+} from "@/lib/types";
+import { invalidateHistory } from "@/stores/jobs";
 import { createStore } from "@/stores/store";
 
-const LEGACY_STORAGE_KEY = "fetchlane-settings";
-export const MAX_RECENT_OUTPUT_DIRS = 6;
+export { MAX_RECENT_OUTPUT_DIRS };
 
-export const settings = createStore<Settings>({
+const DEFAULT_SETTINGS: Settings = {
   outputDir: "",
   recentOutputDirs: [],
-  maxConcurrent: 2,
-  rateLimit: "",
-  retries: 10,
-  concurrentFragments: 1,
-  proxy: "",
+  maxConcurrent: DEFAULT_MAX_CONCURRENT,
+  ...DEFAULT_NETWORK_OPTIONS,
   desktopNotifications: true,
+  backgroundMode: true,
+  preventSleep: true,
   historyRetentionDays: 0,
   sponsorblock: { action: "none", categories: [] },
-});
+  downloadQuality: DEFAULT_DOWNLOAD_QUALITY,
+  cookiesBrowser: "",
+};
+
+export const incognitoMode = createStore(false);
+
+export const settings = createStore(DEFAULT_SETTINGS);
 
 export function withRecentOutputDir(list: string[], dir: string): string[] {
   const trimmed = dir.trim();
@@ -30,27 +38,19 @@ export function withRecentOutputDir(list: string[], dir: string): string[] {
   );
 }
 
-function sanitizeRecentOutputDirs(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const seen = new Set<string>();
-  const dirs: string[] = [];
-  for (const entry of value) {
-    if (typeof entry !== "string") continue;
-    const trimmed = entry.trim();
-    if (!trimmed || seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    dirs.push(trimmed);
-  }
-  return dirs.slice(0, MAX_RECENT_OUTPUT_DIRS);
+function sanitizeRecentOutputDirs(value: string[]): string[] {
+  const dirs = value.map((entry) => entry.trim()).filter(Boolean);
+  return [...new Set(dirs)].slice(0, MAX_RECENT_OUTPUT_DIRS);
 }
 
 async function persist(next: Settings): Promise<void> {
-  settings.set(next);
+  settings.replace(next);
   await api.settingsSave(next);
 }
 
 export async function rememberOutputDir(dir: string): Promise<void> {
-  const current = settings.getSnapshot();
+  if (incognitoMode.getState()) return;
+  const current = settings.getState();
   const recentOutputDirs = withRecentOutputDir(current.recentOutputDirs, dir);
   if (recentOutputDirs.join("\n") === current.recentOutputDirs.join("\n"))
     return;
@@ -60,7 +60,7 @@ export async function rememberOutputDir(dir: string): Promise<void> {
 export async function setDefaultOutputDir(dir: string): Promise<void> {
   const outputDir = dir.trim();
   if (!outputDir) return;
-  const current = settings.getSnapshot();
+  const current = settings.getState();
   await persist({
     ...current,
     outputDir,
@@ -68,85 +68,45 @@ export async function setDefaultOutputDir(dir: string): Promise<void> {
   });
 }
 
+// The next download offers the quality used last.
+export async function rememberDownloadQuality(
+  downloadQuality: Settings["downloadQuality"],
+): Promise<void> {
+  const current = settings.getState();
+  if (
+    current.downloadQuality.quality === downloadQuality.quality &&
+    current.downloadQuality.type === downloadQuality.type
+  )
+    return;
+  await persist({ ...current, downloadQuality });
+}
+
 export async function initSettings(): Promise<void> {
   const [downloadsDir, stored] = await Promise.all([
     api.getDownloadsDir(),
-    loadSettings(),
-    initPresets(),
+    api.settingsLoad(),
   ]);
-  const outputDir = stored?.outputDir || downloadsDir;
-  settings.set({
-    outputDir,
-    recentOutputDirs: withRecentOutputDir(
-      sanitizeRecentOutputDirs(stored?.recentOutputDirs),
-      outputDir,
+  settings.replace(
+    normalizedSettings(
+      stored ?? { ...DEFAULT_SETTINGS, outputDir: downloadsDir },
     ),
-    maxConcurrent: stored?.maxConcurrent ?? 2,
-    rateLimit: stored?.rateLimit ?? "",
-    retries: stored?.retries ?? 10,
-    concurrentFragments: stored?.concurrentFragments ?? 1,
-    proxy: stored?.proxy ?? "",
-    desktopNotifications: stored?.desktopNotifications ?? true,
-    historyRetentionDays: validRetention(stored?.historyRetentionDays),
-    sponsorblock: stored?.sponsorblock
-      ? {
-          action: stored.sponsorblock.action ?? "none",
-          categories: Array.isArray(stored.sponsorblock.categories)
-            ? stored.sponsorblock.categories
-            : [],
-        }
-      : { action: "none", categories: [] },
-  });
+  );
 }
 
-async function loadSettings(): Promise<Settings | null> {
-  let stored = await api.settingsLoad<Settings>();
-  if (stored) return stored;
-  const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
-  if (!legacy) return null;
-  try {
-    stored = JSON.parse(legacy) as Settings;
-    await api.settingsSave(stored);
-  } catch {
-    stored = null;
-  }
-  localStorage.removeItem(LEGACY_STORAGE_KEY);
-  return stored;
-}
-
-function validRetention(value: unknown): Settings["historyRetentionDays"] {
-  return isHistoryRetentionDays(value) ? value : 0;
-}
-
-export async function savePreferences(
-  incoming: Settings,
-  nextPresets: Preset[],
-): Promise<void> {
+export async function savePreferences(incoming: Settings): Promise<void> {
   const next = normalizedSettings(incoming);
-  await api.preferencesSave(next, nextPresets);
-  settings.set(next);
-  replacePresets(nextPresets);
-  await applySettings(next);
+  await api.preferencesSave(next);
+  settings.replace(next);
+  if (next.historyRetentionDays > 0) invalidateHistory();
 }
 
 function normalizedSettings(incoming: Settings): Settings {
   return {
+    ...DEFAULT_SETTINGS,
     ...incoming,
     recentOutputDirs: withRecentOutputDir(
       sanitizeRecentOutputDirs(incoming.recentOutputDirs),
       incoming.outputDir,
     ),
   };
-}
-
-async function applySettings(next: Settings): Promise<void> {
-  await api.setMaxConcurrent(next.maxConcurrent);
-  await api.setDesktopNotifications(next.desktopNotifications);
-  await applyHistoryRetention(next.historyRetentionDays);
-  await api.setNetworkOptions({
-    rateLimit: next.rateLimit,
-    retries: next.retries,
-    concurrentFragments: next.concurrentFragments,
-    proxy: next.proxy,
-  });
 }

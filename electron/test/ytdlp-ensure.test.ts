@@ -1,14 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const findExecutableOnPath = vi.fn();
 const spawnAndCapture = vi.fn();
 
 vi.mock("../core/process-utils", () => ({
-  findExecutableOnPath: (...args: unknown[]) => findExecutableOnPath(...args),
   spawnAndCapture: (...args: unknown[]) => spawnAndCapture(...args),
 }));
 
 const { YtdlpBin } = await import("../services/ytdlp");
+const tools = { dir: "/tools", ytDlp: "/tools/yt-dlp" };
 
 function versionResult(version: string) {
   return { stdout: `${version}\n`, stderr: "", exitCode: 0, error: null };
@@ -26,76 +25,90 @@ function availableYtdlp(version: string) {
 
 describe("YtdlpBin.ensure", () => {
   beforeEach(() => {
-    findExecutableOnPath.mockReset();
     spawnAndCapture.mockReset();
   });
 
   it("resolves the binary once and reuses it", async () => {
-    findExecutableOnPath.mockReturnValue("/usr/bin/yt-dlp");
     availableYtdlp("2025.01.01");
-    const ytdlp = new YtdlpBin();
+    const ytdlp = new YtdlpBin(tools);
 
     const first = await ytdlp.ensure();
     const second = await ytdlp.ensure();
 
     expect(first).toEqual({
-      path: "/usr/bin/yt-dlp",
+      path: "/tools/yt-dlp",
       version: "2025.01.01",
-      source: "system",
     });
     expect(second).toEqual(first);
-    expect(findExecutableOnPath).toHaveBeenCalledTimes(1);
     expect(spawnAndCapture).toHaveBeenCalledTimes(2);
   });
 
-  it("rechecks a chosen executable and passes custom runtime and FFmpeg paths", async () => {
+  it("runs the managed yt-dlp with Fetchlane's own Node.js and managed FFmpeg", async () => {
     availableYtdlp("test");
-    let executable = "/chosen/yt-dlp";
-    const ytdlp = new YtdlpBin(
-      undefined,
-      undefined,
-      () => "/chosen/deno",
-      () => ({ ytDlp: executable, ffmpeg: "/chosen/ffmpeg" }),
+    const ytdlp = new YtdlpBin(tools);
+    expect((await ytdlp.ensure()).path).toBe("/tools/yt-dlp");
+    expect(spawnAndCapture).toHaveBeenCalledWith(
+      "/tools/yt-dlp",
+      ["--version"],
+      expect.objectContaining({
+        env: expect.objectContaining({ ELECTRON_RUN_AS_NODE: "1" }),
+      }),
     );
-    expect((await ytdlp.ensure()).path).toBe(executable);
-    executable = "/new/yt-dlp";
-    ytdlp.reset();
-    expect((await ytdlp.ensure()).path).toBe(executable);
     expect(ytdlp.runtimeArgs()).toEqual([
+      "--no-js-runtimes",
       "--js-runtimes",
-      "deno:/chosen/deno",
+      `node:${process.execPath}`,
       "--ffmpeg-location",
-      "/chosen/ffmpeg",
+      "/tools",
+    ]);
+  });
+
+  it("uses the sign-in cookies of the browser chosen in Settings", () => {
+    let browser = "";
+    const ytdlp = new YtdlpBin(
+      tools,
+      undefined,
+      undefined,
+      undefined,
+      () => browser,
+    );
+    expect(ytdlp.runtimeArgs()).not.toContain("--cookies-from-browser");
+    browser = "firefox";
+    expect(ytdlp.runtimeArgs().slice(-2)).toEqual([
+      "--cookies-from-browser",
+      "firefox",
     ]);
   });
 
   it("shares one lookup between concurrent callers", async () => {
-    findExecutableOnPath.mockReturnValue("/usr/bin/yt-dlp");
     availableYtdlp("2025.01.01");
-    const ytdlp = new YtdlpBin();
+    const ytdlp = new YtdlpBin(tools);
 
     await Promise.all([ytdlp.ensure(), ytdlp.ensure(), ytdlp.ensure()]);
 
     expect(spawnAndCapture).toHaveBeenCalledTimes(2);
   });
 
-  it("retries after a failure so a repaired PATH is picked up", async () => {
-    findExecutableOnPath.mockReturnValueOnce(null);
-    const ytdlp = new YtdlpBin();
+  it("retries after a failure so a repaired install is picked up", async () => {
+    spawnAndCapture.mockResolvedValue({
+      stdout: "",
+      stderr: "",
+      exitCode: null,
+      error: Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" }),
+    });
+    const ytdlp = new YtdlpBin(tools);
 
-    await expect(ytdlp.ensure()).rejects.toThrow(/not found on PATH/);
+    await expect(ytdlp.ensure()).rejects.toThrow(/ENOENT/);
 
-    findExecutableOnPath.mockReturnValue("/usr/bin/yt-dlp");
     availableYtdlp("2025.02.02");
 
     await expect(ytdlp.ensure()).resolves.toMatchObject({
-      path: "/usr/bin/yt-dlp",
+      path: "/tools/yt-dlp",
       version: "2025.02.02",
     });
   });
 
   it("rejects yt-dlp installations without curl_cffi", async () => {
-    findExecutableOnPath.mockReturnValue("/usr/bin/yt-dlp");
     spawnAndCapture.mockImplementation((_path: string, args: string[]) =>
       Promise.resolve(
         args.includes("--list-impersonate-targets")
@@ -104,6 +117,6 @@ describe("YtdlpBin.ensure", () => {
       ),
     );
 
-    await expect(new YtdlpBin().ensure()).rejects.toThrow(/curl_cffi/);
+    await expect(new YtdlpBin(tools).ensure()).rejects.toThrow(/curl_cffi/);
   });
 });

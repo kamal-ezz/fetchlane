@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asId, asUrl } from "../../core/validation/primitives";
+import { asId, asUrl } from "../../core/validation/schemas";
 
 describe("URL validation", () => {
   it("allows only credential-free HTTP and HTTPS URLs", () => {

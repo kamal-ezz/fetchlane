@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBlockedHostname, isPublicIpAddress } from "../core/host-security";
+import { isBlockedHostname, isPublicIpAddress } from "../shared/host-security";
 import { httpUrlSchema } from "../../src/lib/validation";
 import { parseProbeUrl } from "../core/url-security";
 

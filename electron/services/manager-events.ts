@@ -1,18 +1,20 @@
-import type { JobsDb } from "./db";
 import type { JobLogFiles } from "./job-log";
-import { isTerminal, type Job, type JobState } from "./manager.types";
+import type { JobStore } from "./job-store";
+import type { EmitEvent } from "../shared/ipc";
+import { isTerminal, type Job, type JobState } from "../shared/job.types";
 
 const LOG_TAIL_MAX = 200;
+// Marks the lines Fetchlane writes itself in a job's log.
+export const OWN_LOG_PREFIX = "[fetchlane] ";
 const PROGRESS_EMIT_INTERVAL_MS = 150;
 const LOG_EMIT_INTERVAL_MS = 150;
 
-type Emit = (channel: string, data: unknown) => void;
 type ProgressThrottle = {
   lastEmitMs: number;
   timer: NodeJS.Timeout | null;
 };
 
-export interface JobLogLines {
+interface JobLogLines {
   id: string;
   lines: string[];
 }
@@ -23,11 +25,14 @@ export class ManagerEvents {
   private logTimer: NodeJS.Timeout | null = null;
 
   constructor(
-    private readonly jobs: Map<string, Job>,
-    private readonly emit: Emit,
-    private readonly db: JobsDb | null,
+    private readonly store: JobStore,
+    private readonly emit: EmitEvent,
     private readonly logFiles: JobLogFiles | null = null,
   ) {}
+
+  private isPrivate(id: string): boolean {
+    return this.store.isPrivate(id);
+  }
 
   emitProgress(id: string): void {
     let throttle = this.progressEmits.get(id);
@@ -59,10 +64,10 @@ export class ManagerEvents {
   }
 
   appendLog(id: string, line: string): void {
-    const job = this.jobs.get(id);
+    const job = this.store.get(id);
     if (!job) return;
     job.logTail.push(line);
-    this.logFiles?.append(id, line);
+    if (!this.isPrivate(id)) this.logFiles?.append(id, line);
     if (job.logTail.length > LOG_TAIL_MAX) {
       job.logTail.splice(0, job.logTail.length - LOG_TAIL_MAX);
     }
@@ -77,6 +82,11 @@ export class ManagerEvents {
       pending.splice(0, pending.length - LOG_TAIL_MAX);
     }
     this.logTimer ??= setTimeout(() => this.flushLogs(), LOG_EMIT_INTERVAL_MS);
+  }
+
+  // A note from Fetchlane itself, as opposed to yt-dlp output.
+  note(id: string, message: string): void {
+    this.appendLog(id, `${OWN_LOG_PREFIX}${message}`);
   }
 
   // Other events flush first, so the renderer never sees a job's state or
@@ -96,20 +106,22 @@ export class ManagerEvents {
   }
 
   setState(id: string, state: JobState, error: string | null): void {
-    const job = this.jobs.get(id);
+    const job = this.store.get(id);
     if (job) {
       job.state = state;
       job.error = error;
       job.finishedAt = isTerminal(state) ? Date.now() : null;
-      this.db?.upsert(job);
+      this.store.save(job);
     }
-    if (isTerminal(state) || state === "paused") void this.logFiles?.close(id);
+    if (!this.isPrivate(id) && (isTerminal(state) || state === "paused")) {
+      void this.logFiles?.close(id);
+    }
     this.emitState(id, state, error);
   }
 
   emitState(id: string, state: JobState, error: string | null): void {
     this.flushLogs();
-    const job = this.jobs.get(id);
+    const job = this.store.get(id);
     this.emit("job://state", {
       id,
       state,
@@ -117,6 +129,7 @@ export class ManagerEvents {
       outputFile: job?.outputFile ?? null,
       queuePosition: job?.queuePosition ?? null,
       finishedAt: job?.finishedAt ?? null,
+      ...(this.isPrivate(id) ? { incognito: true as const } : {}),
     });
   }
 
@@ -131,7 +144,7 @@ export class ManagerEvents {
   }
 
   private sendProgress(id: string, throttle: ProgressThrottle): void {
-    const job = this.jobs.get(id);
+    const job = this.store.get(id);
     if (!job) return;
     throttle.lastEmitMs = Date.now();
     this.emit("job://progress", { id, progress: job.progress });

@@ -1,162 +1,121 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import {
-  getCoreRowModel,
-  getPaginationRowModel,
-  useReactTable,
-  type ColumnDef,
-  type PaginationState,
-} from "@tanstack/react-table";
+import { useEffect, useMemo, type ReactNode } from "react";
+import { PAGE_SIZE } from "@/app/job-workspace-model";
 import type { Job } from "@/lib/types";
-import {
-  Table,
-  TableBody,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
+import { TableRow } from "@/components/ui/table";
+import { PaginationLink } from "@/components/ui/pagination";
 
 interface JobTableProps {
   jobs: Job[];
-  renderRow: (job: Job, index: number, firstOnPage: boolean) => ReactNode;
-  paginationKey: string;
-  serverPagination?: {
-    page: number;
-    total: number;
-    onPageChange: (page: number) => void;
-  };
+  renderRow: (job: Job, index: number) => ReactNode;
+  page: number;
+  total: number;
+  onPageChange: (page: number) => void;
 }
 
 export default function JobTable({
   jobs,
   renderRow,
-  paginationKey,
-  serverPagination,
+  page,
+  total,
+  onPageChange,
 }: JobTableProps) {
-  const [pagination, setPagination] = useState<PaginationState>({
-    pageIndex: 0,
-    pageSize: 25,
-  });
-  const [appliedKey, setAppliedKey] = useState(paginationKey);
-  if (appliedKey !== paginationKey) {
-    setAppliedKey(paginationKey);
-    setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-  }
-  const columns = useMemo<ColumnDef<Job>[]>(
-    () => [{ id: "download", header: "Download", cell: () => null }],
-    [],
-  );
-  const table = useReactTable({
-    data: jobs,
-    columns,
-    getRowId: (job) => job.id,
-    getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    manualPagination: Boolean(serverPagination),
-    rowCount: serverPagination?.total,
-    onPaginationChange: serverPagination
-      ? (updater) => {
-          const current = { pageIndex: serverPagination.page, pageSize: 25 };
-          serverPagination.onPageChange(
-            (typeof updater === "function" ? updater(current) : updater)
-              .pageIndex,
-          );
-        }
-      : setPagination,
-    state: {
-      pagination: serverPagination
-        ? { pageIndex: serverPagination.page, pageSize: 25 }
-        : pagination,
-    },
-  });
-  const pageCount = table.getPageCount();
-  const pageIndex = table.getState().pagination.pageIndex;
+  const pageCount = Math.ceil(total / PAGE_SIZE);
 
   useEffect(() => {
-    if (pageIndex >= pageCount && pageCount > 0) {
-      table.setPageIndex(pageCount - 1);
+    if (page >= pageCount && pageCount > 0) {
+      onPageChange(pageCount - 1);
     }
-  }, [pageCount, pageIndex, table]);
+  }, [onPageChange, page, pageCount]);
 
   const pages = useMemo(() => {
     if (pageCount <= 7)
       return Array.from({ length: pageCount }, (_, index) => index);
-    const visible = new Set([
-      0,
-      pageCount - 1,
-      pageIndex - 1,
-      pageIndex,
-      pageIndex + 1,
-    ]);
+    const visible = new Set([0, pageCount - 1, page - 1, page, page + 1]);
     const ordered = [...visible]
-      .filter((page) => page >= 0 && page < pageCount)
+      .filter((candidate) => candidate >= 0 && candidate < pageCount)
       .sort((a, b) => a - b);
-    return ordered.flatMap((page, index) =>
-      index > 0 && page - ordered[index - 1] > 1
-        ? (["ellipsis", page] as const)
-        : ([page] as const),
+    return ordered.flatMap((candidate, index) =>
+      index > 0 && candidate - ordered[index - 1] > 1
+        ? (["ellipsis", candidate] as const)
+        : ([candidate] as const),
     );
-  }, [pageCount, pageIndex]);
+  }, [page, pageCount]);
 
   return (
-    <div className="grid gap-4">
-      <Table aria-label="Downloads" className="table-fixed">
-        <TableHeader className="sr-only">
-          <TableRow>
-            <TableHead>Download</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {table
-            .getRowModel()
-            .rows.map((row, position: number) =>
-              renderRow(row.original, row.index, position === 0),
-            )}
-        </TableBody>
-      </Table>
+    <div className="grid gap-3">
+      <div
+        data-slot="table-container"
+        className="relative w-full overflow-auto"
+      >
+        <table
+          data-slot="table"
+          aria-label="Downloads"
+          className="w-full caption-bottom text-compact table-fixed"
+        >
+          <thead data-slot="table-header" className="sr-only">
+            <TableRow>
+              <th
+                data-slot="table-head"
+                className="h-10 px-2 text-left align-middle text-mini font-medium text-muted"
+              >
+                Download
+              </th>
+            </TableRow>
+          </thead>
+          <tbody data-slot="table-body">
+            {jobs.map((job, index) => renderRow(job, index))}
+          </tbody>
+        </table>
+      </div>
       {pageCount > 1 && (
-        <Pagination>
-          <PaginationContent>
-            <PaginationItem>
-              <PaginationPrevious
-                onClick={() => table.previousPage()}
-                disabled={!table.getCanPreviousPage()}
-              />
-            </PaginationItem>
-            {pages.map((page, index) =>
-              page === "ellipsis" ? (
+        <nav
+          aria-label="Pagination"
+          className="mx-auto flex w-full justify-center"
+        >
+          <ul className="flex flex-row items-center gap-1">
+            <li>
+              <PaginationLink
+                className="w-auto gap-1 px-2"
+                onClick={() => onPageChange(page - 1)}
+                disabled={page <= 0}
+              >
+                <span aria-hidden="true">‹</span>Previous
+              </PaginationLink>
+            </li>
+            {pages.map((entry, index) =>
+              entry === "ellipsis" ? (
                 // biome-ignore lint/suspicious/noArrayIndexKey: gap position is stable for a page count
-                <PaginationItem key={`ellipsis-${index}`}>
-                  <PaginationEllipsis />
-                </PaginationItem>
-              ) : (
-                <PaginationItem key={page}>
-                  <PaginationLink
-                    isActive={page === pageIndex}
-                    onClick={() => table.setPageIndex(page)}
-                    aria-label={`Go to page ${page + 1}`}
+                <li key={`ellipsis-${index}`}>
+                  <span
+                    aria-hidden="true"
+                    className="flex size-8 items-center justify-center text-muted"
                   >
-                    {page + 1}
+                    …
+                  </span>
+                </li>
+              ) : (
+                <li key={entry}>
+                  <PaginationLink
+                    isActive={entry === page}
+                    onClick={() => onPageChange(entry)}
+                    aria-label={`Go to page ${entry + 1}`}
+                  >
+                    {entry + 1}
                   </PaginationLink>
-                </PaginationItem>
+                </li>
               ),
             )}
-            <PaginationItem>
-              <PaginationNext
-                onClick={() => table.nextPage()}
-                disabled={!table.getCanNextPage()}
-              />
-            </PaginationItem>
-          </PaginationContent>
-        </Pagination>
+            <li>
+              <PaginationLink
+                className="w-auto gap-1 px-2"
+                onClick={() => onPageChange(page + 1)}
+                disabled={page >= pageCount - 1}
+              >
+                Next<span aria-hidden="true">›</span>
+              </PaginationLink>
+            </li>
+          </ul>
+        </nav>
       )}
     </div>
   );

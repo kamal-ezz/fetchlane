@@ -4,9 +4,9 @@ import {
   isBlockedHostname,
   isPublicIpAddress,
   normalizedHostname,
-} from "./host-security";
+} from "../shared/host-security";
 
-export { isPublicIpAddress } from "./host-security";
+export { isPublicIpAddress } from "../shared/host-security";
 
 const MAX_PROBE_URL_LENGTH = 8 * 1024;
 const PROBE_DNS_TIMEOUT_MS = 5_000;
@@ -28,12 +28,8 @@ export function parseProbeUrl(value: string): URL {
     throw new Error("URL contains invalid whitespace or control characters.");
   }
 
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    throw new Error("Enter a complete HTTP or HTTPS URL.");
-  }
+  const parsed = URL.parse(value);
+  if (!parsed) throw new Error("Enter a complete HTTP or HTTPS URL.");
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error("Only HTTP and HTTPS URLs can be probed.");
   }

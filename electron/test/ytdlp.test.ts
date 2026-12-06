@@ -3,8 +3,11 @@ import { YtdlpBin, parseProbe } from "../services/ytdlp";
 
 describe("YtdlpBin proxy", () => {
   it("uses the guarded proxy unless the user configured one", () => {
-    const ytdlp = new YtdlpBin(undefined, (upstream) =>
-      upstream ? "http://route@127.0.0.1:54321/" : "http://127.0.0.1:54321/",
+    const ytdlp = new YtdlpBin(
+      { dir: "/tools", ytDlp: "/tools/yt-dlp" },
+      undefined,
+      (upstream) =>
+        upstream ? "http://route@127.0.0.1:54321/" : "http://127.0.0.1:54321/",
     );
 
     expect(ytdlp.proxyUrl("")).toBe("http://127.0.0.1:54321/");

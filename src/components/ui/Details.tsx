@@ -2,14 +2,14 @@ type DetailsProps = {
   errorName: string;
   errorMessage: string;
   componentStack?: string;
-  getDiagnostics?: () => string;
+  diagnostics: string;
 };
 
 export default function Details({
   errorName,
   errorMessage,
   componentStack,
-  getDiagnostics,
+  diagnostics,
 }: DetailsProps) {
   return (
     <details className="group mt-4 border-t border-border">
@@ -32,7 +32,7 @@ export default function Details({
           </div>
         </dl>
         <pre className="m-0 max-h-60 overflow-auto rounded-md border border-border bg-input p-3 font-mono text-mini leading-normal whitespace-pre-wrap text-muted break-words">
-          {getDiagnostics ? getDiagnostics() : null}
+          {diagnostics}
         </pre>
         {componentStack && (
           <span className="mt-2 block text-mini text-muted">

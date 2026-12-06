@@ -1,10 +1,10 @@
-import { api, events, type StateEvt } from "@/lib/api";
+import { api, type StateEvt } from "@/lib/api";
 import { isTerminal, type Job, type Progress } from "@/lib/types";
 import { createStore } from "@/stores/store";
 
 export const historyRevision = createStore(0);
 export function invalidateHistory(): void {
-  historyRevision.update((value) => value + 1);
+  historyRevision.replace((value) => value + 1);
 }
 
 const HISTORY_REFRESH_INTERVAL_MS = 300;
@@ -47,27 +47,23 @@ export function initJobs(): Promise<void> {
   return initPromise;
 }
 
-function patchJob(id: string, patch: Partial<Job> | ((job: Job) => Job)): void {
+function patchJob(id: string, patch: (job: Job) => Job): void {
   let touchedHistory = false;
   let terminal = false;
-  jobs.update((current) => {
+  jobs.replace((current) => {
     const job = current.get(id);
     if (!job) {
       touchedHistory = true;
       return current;
     }
-    const updated =
-      typeof patch === "function" ? patch(job) : { ...job, ...patch };
+    const updated = patch(job);
     terminal = isTerminal(updated.state);
     touchedHistory = isTerminal(job.state) || terminal;
-    const next = new Map(current);
-    if (isTerminal(updated.state)) next.delete(id);
-    else next.set(id, updated);
-    return next;
+    return terminal ? without(current, id) : new Map(current).set(id, updated);
   });
   if (touchedHistory) {
     scheduleHistoryRefresh();
-    if (terminal) deleteLiveJobs(new Set([id]));
+    if (terminal) deleteLiveJob(id);
   }
 }
 
@@ -85,37 +81,77 @@ export function applyJobState(job: Job, event: StateEvt): Job {
 function applyQueuePositions(
   positions: ReadonlyArray<[string, number | null]>,
 ): void {
-  jobs.update((current) => {
-    let next: Map<string, Job> | null = null;
-    for (const [id, queuePosition] of positions) {
-      const job = current.get(id);
-      if (!job || job.queuePosition === queuePosition) continue;
-      next ??= new Map(current);
-      next.set(id, { ...job, queuePosition });
-    }
-    return next ?? current;
-  });
+  jobs.replace((current) =>
+    withEntries(
+      current,
+      positions.flatMap(([id, queuePosition]) => {
+        const job = current.get(id);
+        const unchanged = !job || job.queuePosition === queuePosition;
+        return unchanged ? [] : [[id, { ...job, queuePosition }] as const];
+      }),
+    ),
+  );
+}
+
+function setProgress(updates: ReadonlyMap<string, Progress>): void {
+  jobProgress.replace((current) =>
+    withEntries(
+      current,
+      [...updates].filter(([id]) => current.has(id)),
+    ),
+  );
 }
 
 function appendLogs(linesByJob: ReadonlyMap<string, readonly string[]>): void {
-  jobLogs.update((current) => {
-    let next: Map<string, string[]> | null = null;
-    for (const [id, lines] of linesByJob) {
-      const existing = current.get(id);
-      if (!existing || !lines.length) continue;
-      next ??= new Map(current);
-      next.set(id, [...existing, ...lines].slice(-LOG_TAIL_MAX));
-    }
-    return next ?? current;
-  });
+  jobLogs.replace((current) =>
+    withEntries(
+      current,
+      [...linesByJob].flatMap(([id, lines]) => {
+        const existing = current.get(id);
+        return !existing || !lines.length
+          ? []
+          : [[id, [...existing, ...lines].slice(-LOG_TAIL_MAX)] as const];
+      }),
+    ),
+  );
+}
+
+// A copy of the map with the entries set, or the map itself if there are
+// none, so subscribers only hear about real changes.
+function withEntries<V>(
+  current: Map<string, V>,
+  entries: ReadonlyArray<readonly [string, V]>,
+): Map<string, V> {
+  if (!entries.length) return current;
+  const next = new Map(current);
+  for (const [key, value] of entries) next.set(key, value);
+  return next;
+}
+
+// Adds log lines for jobs the store knows to the buffer, keeping the tail.
+function bufferLogs(
+  pending: Map<string, string[]>,
+  logs: ReadonlyArray<{ id: string; lines: string[] }>,
+): void {
+  for (const { id, lines } of logs) {
+    if (!jobLogs.getState().has(id)) continue;
+    const buffered = pending.get(id) ?? [];
+    buffered.push(...lines);
+    if (buffered.length > LOG_TAIL_MAX)
+      buffered.splice(0, buffered.length - LOG_TAIL_MAX);
+    pending.set(id, buffered);
+  }
 }
 
 async function initialize(): Promise<void> {
   const buffered: Array<() => void> = [];
   let snapshotApplied = false;
   const afterSnapshot = (apply: () => void) => {
-    if (snapshotApplied) apply();
-    else buffered.push(apply);
+    if (!snapshotApplied) {
+      buffered.push(apply);
+      return;
+    }
+    apply();
   };
 
   const unlisten: Array<() => void> = [];
@@ -129,15 +165,7 @@ async function initialize(): Promise<void> {
   const flushLiveUpdates = () => {
     flushScheduled = false;
     if (pendingProgress.size) {
-      jobProgress.update((current) => {
-        let next: Map<string, Progress> | null = null;
-        for (const [id, progress] of pendingProgress) {
-          if (!current.has(id)) continue;
-          next ??= new Map(current);
-          next.set(id, progress);
-        }
-        return next ?? current;
-      });
+      setProgress(pendingProgress);
       pendingProgress.clear();
     }
     if (pendingLogs.size) {
@@ -154,77 +182,61 @@ async function initialize(): Promise<void> {
     rendererVisible = document.visibilityState !== "hidden";
     if (rendererVisible) flushLiveUpdates();
   };
+  const dropPending = (id: string) => {
+    pendingProgress.delete(id);
+    pendingLogs.delete(id);
+  };
+
+  // Events that arrive before the first job list are applied after it.
+  const listen = <T>(
+    subscribe: (callback: (event: T) => void) => () => void,
+    handle: (event: T) => void,
+  ) => {
+    unlisten.push(subscribe((event) => afterSnapshot(() => handle(event))));
+  };
+  const onAdded = ({ jobs: added }: { jobs: Job[] }) => {
+    // The added job's log tail already includes any buffered lines.
+    for (const job of added) dropPending(job.id);
+    addJobs(added);
+  };
+  const onProgress = ({ id, progress }: { id: string; progress: Progress }) => {
+    if (!jobProgress.getState().has(id)) return;
+    pendingProgress.set(id, progress);
+    scheduleLiveUpdates();
+  };
+  const onState = (event: StateEvt) => {
+    if (isTerminal(event.state)) dropPending(event.id);
+    patchJob(event.id, (job) => applyJobState(job, event));
+  };
+  const onLog = ({
+    logs,
+  }: {
+    logs: Array<{ id: string; lines: string[] }>;
+  }) => {
+    bufferLogs(pendingLogs, logs);
+    scheduleLiveUpdates();
+  };
+
   document.addEventListener("visibilitychange", onVisibilityChange);
   try {
-    unlisten.push(
-      events.onAdded(({ jobs: added }) =>
-        afterSnapshot(() => {
-          // The added job's log tail already includes any buffered lines.
-          for (const job of added) {
-            pendingProgress.delete(job.id);
-            pendingLogs.delete(job.id);
-          }
-          addJobs(added);
-        }),
-      ),
+    listen(api.onJobsAdded, onAdded);
+    listen(api.onJobProgress, onProgress);
+    listen(api.onJobState, onState);
+    listen(api.onJobPositions, ({ positions }) =>
+      applyQueuePositions(positions),
     );
-    unlisten.push(
-      events.onProgress(({ id, progress }) => {
-        afterSnapshot(() => {
-          pendingProgress.set(id, progress);
-          scheduleLiveUpdates();
-        });
-      }),
-    );
-    unlisten.push(
-      events.onState(
-        ({ id, state, error, outputFile, queuePosition, finishedAt }) => {
-          afterSnapshot(() =>
-            patchJob(id, (job) =>
-              applyJobState(job, {
-                id,
-                state,
-                error,
-                outputFile,
-                queuePosition,
-                finishedAt,
-              }),
-            ),
-          );
-        },
-      ),
-    );
-    unlisten.push(
-      events.onPositions(({ positions }) =>
-        afterSnapshot(() => applyQueuePositions(positions)),
-      ),
-    );
-    unlisten.push(
-      events.onLog(({ logs }) => {
-        afterSnapshot(() => {
-          for (const { id, lines } of logs) {
-            const pending = pendingLogs.get(id) ?? [];
-            pending.push(...lines);
-            if (pending.length > LOG_TAIL_MAX) {
-              pending.splice(0, pending.length - LOG_TAIL_MAX);
-            }
-            pendingLogs.set(id, pending);
-          }
-          scheduleLiveUpdates();
-        });
-      }),
-    );
+    listen(api.onJobLog, onLog);
 
     const list = await api.listJobs();
-    jobs.set(
+    jobs.replace(
       new Map(
         list
           .filter((job) => !isTerminal(job.state))
           .map((job) => [job.id, job]),
       ),
     );
-    jobProgress.set(new Map(list.map((job) => [job.id, job.progress])));
-    jobLogs.set(new Map(list.map((job) => [job.id, job.logTail])));
+    jobProgress.replace(new Map(list.map((job) => [job.id, job.progress])));
+    jobLogs.replace(new Map(list.map((job) => [job.id, job.logTail])));
     invalidateHistory();
     snapshotApplied = true;
     for (const apply of buffered) apply();
@@ -238,95 +250,56 @@ async function initialize(): Promise<void> {
 
 export async function removeJob(id: string): Promise<void> {
   await api.remove(id);
-  jobs.update((current) => {
-    if (!current.has(id)) return current;
-    const next = new Map(current);
-    next.delete(id);
-    return next;
-  });
+  jobs.replace((current) => without(current, id));
   invalidateHistory();
-  deleteLiveJobs(new Set([id]));
+  deleteLiveJob(id);
 }
 
 export async function reorderJobs(ids: string[]): Promise<string[]> {
   const orderedIds = await api.reorderQueue(ids);
-  const positions = new Map(orderedIds.map((id, index) => [id, index]));
-  jobs.update((current) => {
-    const next = new Map(current);
-    for (const [id, position] of positions) {
-      const job = next.get(id);
-      if (job) next.set(id, { ...job, queuePosition: position });
-    }
-    return next;
-  });
+  applyQueuePositions(orderedIds.map((id, index) => [id, index]));
   return orderedIds;
 }
 
 export async function clearTerminalHistory(): Promise<number> {
-  const removed = await api.clearTerminalHistory();
-  removeTerminalJobs(() => true);
-  return removed;
-}
-
-export async function applyHistoryRetention(
-  days: 0 | 7 | 30 | 90 | 180 | 365,
-): Promise<void> {
-  await api.setHistoryRetention(days);
-  if (days === 0) return;
-  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-  removeTerminalJobs(
-    (job) => job.finishedAt !== null && job.finishedAt < cutoff,
-  );
-}
-
-function removeTerminalJobs(shouldRemove: (job: Job) => boolean): void {
-  const removed = new Set<string>();
-  jobs.update((current) => {
-    const next = new Map(current);
-    for (const [id, job] of next) {
-      if (isTerminal(job.state) && shouldRemove(job)) {
-        removed.add(id);
-        next.delete(id);
-      }
-    }
-    return next;
-  });
-  deleteLiveJobs(removed);
-  invalidateHistory();
+  try {
+    return await api.clearTerminalHistory();
+  } finally {
+    invalidateHistory();
+  }
 }
 
 function addJobs(added: readonly Job[]): void {
   // New jobs are unfinished and not in history. A retried history job is the
   // exception: it moves from history back into the active list.
   if (added.some((job) => isTerminal(job.state))) scheduleHistoryRefresh();
-  jobs.update((current) => {
+  jobs.replace((current) => {
     if (added.every((job) => current.has(job.id))) return current;
     const next = new Map(current);
     for (const job of added) next.set(job.id, job);
     return next;
   });
-  jobProgress.update((current) => {
+  jobProgress.replace((current) => {
     const next = new Map(current);
     for (const job of added) next.set(job.id, job.progress);
     return next;
   });
-  jobLogs.update((current) => {
+  jobLogs.replace((current) => {
     const next = new Map(current);
     for (const job of added) next.set(job.id, job.logTail);
     return next;
   });
 }
 
-function deleteLiveJobs(ids: ReadonlySet<string>): void {
-  if (!ids.size) return;
-  jobProgress.update((current) => {
-    const next = new Map(current);
-    for (const id of ids) next.delete(id);
-    return next;
-  });
-  jobLogs.update((current) => {
-    const next = new Map(current);
-    for (const id of ids) next.delete(id);
-    return next;
-  });
+function deleteLiveJob(id: string): void {
+  jobProgress.replace((current) => without(current, id));
+  jobLogs.replace((current) => without(current, id));
+}
+
+// A copy of the map without the key, or the map itself if it has none.
+function without<V>(current: Map<string, V>, id: string): Map<string, V> {
+  if (!current.has(id)) return current;
+  const next = new Map(current);
+  next.delete(id);
+  return next;
 }

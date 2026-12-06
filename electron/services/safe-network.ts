@@ -1,7 +1,7 @@
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import type { LookupFunction } from "node:net";
-import { Agent, type Dispatcher } from "undici";
-import { isPublicIpAddress } from "../core/host-security";
+import type { Dispatcher } from "undici";
+import { isPublicIpAddress } from "../shared/host-security";
 
 type DnsLookup = typeof dnsLookup;
 
@@ -27,30 +27,51 @@ export function createSafeLookup(
         all: true,
         order: options.order ?? "verbatim",
       },
-      (error, addresses) => {
-        if (error) {
-          callback(error, "", 0);
-          return;
-        }
-        if (
-          addresses.length === 0 ||
-          addresses.some(({ address }) => !isPublicIpAddress(address))
-        ) {
-          callback(blockedAddressError(hostname), "", 0);
-          return;
-        }
-        if (options.all) {
-          callback(null, addresses);
-          return;
-        }
-        const selected = addresses[0] as LookupAddress;
-        callback(null, selected.address, selected.family);
-      },
+      (error, addresses) =>
+        answerSafely(
+          { hostname, all: options.all, callback },
+          error,
+          addresses,
+        ),
     );
   };
 }
 
-export function createSafeDispatcher(): Dispatcher {
+// Passes the addresses on only if every one of them is public.
+function answerSafely(
+  {
+    hostname,
+    all,
+    callback,
+  }: {
+    hostname: string;
+    all?: boolean;
+    callback: Parameters<LookupFunction>[2];
+  },
+  error: NodeJS.ErrnoException | null,
+  addresses: LookupAddress[],
+): void {
+  if (error) {
+    callback(error, "", 0);
+    return;
+  }
+  if (
+    addresses.length === 0 ||
+    addresses.some(({ address }) => !isPublicIpAddress(address))
+  ) {
+    callback(blockedAddressError(hostname), "", 0);
+    return;
+  }
+  if (all) {
+    callback(null, addresses);
+    return;
+  }
+  const selected = addresses[0] as LookupAddress;
+  callback(null, selected.address, selected.family);
+}
+
+export async function createSafeDispatcher(): Promise<Dispatcher> {
+  const { Agent } = await import("undici");
   return new Agent({
     connect: { lookup: createSafeLookup(), ...CONNECT_OPTIONS },
   });

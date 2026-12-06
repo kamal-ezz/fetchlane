@@ -3,10 +3,10 @@
 // URLs written into inline scripts. Embedded players are followed through
 // their <iframe> so the stream can be requested with the Referer its host
 // expects. Nothing is executed, so pages that assemble the stream URL at
-// runtime or hide it behind obfuscated code are out of reach by design.
+// runtime are out of reach by design.
 
-export type MediaKind = "hls" | "dash" | "file";
-export type MediaSource = "video-tag" | "meta" | "json-ld" | "script";
+type MediaKind = "hls" | "dash" | "file";
+type MediaSource = "video-tag" | "meta" | "json-ld" | "script";
 
 export interface MediaCandidate {
   url: string;
@@ -38,8 +38,11 @@ export interface PageScanOptions {
 }
 
 const MEDIA_EXTENSION = /\.(m3u8|mpd|mp4|m4v|webm|mov)$/i;
-const SCRIPT_MEDIA_URL =
-  /(?:https?:)?\/\/[^\s"'<>\\`]+?\.(?:m3u8|mpd|mp4|m4v|webm|mov)(?:\?[^\s"'<>\\`]*)?(?=["'\s<>\\`]|$)/gi;
+// Media URLs in script text are whole tokens between these characters.
+const SCRIPT_TOKEN_SEPARATOR = /["'\s<>\\`]+/;
+// What follows a token's first "//" in a media URL: something, a media
+// extension, then the end of the token or a query string.
+const MEDIA_URL_REST = /^.+?\.(?:m3u8|mpd|mp4|m4v|webm|mov)(?:\?.*)?$/is;
 // Standard IAB display-ad sizes; creatives are commonly named after them.
 const AD_SIZE_IN_URL =
   /(?:^|\D)(?:728x90|970x90|970x250|468x60|320x50|320x100|300x250|336x280|300x600|160x600)(?:\D|$)/i;
@@ -64,7 +67,7 @@ export function scanHtml(html: string, pageUrl: string): HtmlScan {
     const url = resolveUrl(raw, pageUrl);
     if (!url) return;
     const kind = mediaKind(url, type);
-    if (kind && !AD_SIZE_IN_URL.test(decodeURIComponent(url))) {
+    if (kind && !AD_SIZE_IN_URL.test(decodedForMatching(url))) {
       media.push({ url, kind, source, pageUrl });
     }
   };
@@ -93,11 +96,12 @@ export function scanHtml(html: string, pageUrl: string): HtmlScan {
     const src = tag.attrs.src ?? tag.attrs["data-src"];
     if (src) addFrame(src);
   }
-  for (const script of scriptBodies(html)) {
+  const sources = [...scriptBodies(html)].flatMap((script) => {
     const text = script.replace(/\\\//g, "/");
-    for (const match of text.matchAll(SCRIPT_MEDIA_URL)) {
-      addMedia(match[0], "script");
-    }
+    return [text, ...unpackScripts(text)];
+  });
+  for (const source of sources) {
+    for (const url of scriptMediaUrls(source)) addMedia(url, "script");
   }
 
   return {
@@ -105,6 +109,60 @@ export function scanHtml(html: string, pageUrl: string): HtmlScan {
     media: rankMedia(media),
     frames: unique(frames),
   };
+}
+
+// Media URLs written out in script text, scheme-relative or http(s).
+// Splitting into tokens first keeps this linear: a pattern that searched
+// the text itself would rescan a long token from every "//" inside it.
+function* scriptMediaUrls(source: string): Generator<string> {
+  for (const token of source.split(SCRIPT_TOKEN_SEPARATOR)) {
+    const slashes = token.indexOf("//");
+    if (slashes < 0 || !MEDIA_URL_REST.test(token.slice(slashes + 2))) continue;
+    const scheme = /https?:$/i.exec(token.slice(0, slashes));
+    yield token.slice(scheme ? scheme.index : slashes);
+  }
+}
+
+// Read the literal arguments of the base-36 Packer wrapper. The wrapper
+// body and decoded JavaScript are both treated as text.
+function* unpackScripts(script: string): Generator<string> {
+  const wrapper =
+    /eval\(function\(p,a,c,k,e,[dr]\)\{[^\r\n]{1,2048}?\}\(\s*'((?:\\.|[^'\\]){1,65536})'\s*,\s*36\s*,\s*(\d{1,4})\s*,\s*'((?:\\.|[^'\\]){0,65536})'\.split\('\|'\)/g;
+  let encodedRemaining = 4 * 65536;
+  let decodedRemaining = 4 * 65536;
+  for (const packed of script.matchAll(wrapper)) {
+    encodedRemaining -= packed[0].length;
+    if (encodedRemaining < 0 || decodedRemaining <= 0) return;
+    const decoded = decodePackedScript(
+      packed,
+      Math.min(65536, decodedRemaining),
+    );
+    if (decoded !== null) {
+      decodedRemaining -= decoded.length;
+      yield decoded;
+    }
+  }
+}
+
+function decodePackedScript(
+  packed: RegExpMatchArray,
+  limit: number,
+): string | null {
+  const count = Number(packed[2]);
+  const words = packed[3]!.split("|");
+  if (count !== words.length) return null;
+
+  const payload = packed[1]!.replace(/\\(['\\])/g, "$1");
+  let length = payload.length;
+  const decoded = payload.replace(/\b[0-9a-z]+\b/g, (token) => {
+    const index = Number.parseInt(token, 36);
+    if (index >= count || index.toString(36) !== token) return token;
+    const word = words[index];
+    if (!word || length > limit) return token;
+    length += word.length - token.length;
+    return word;
+  });
+  return length <= limit ? decoded : null;
 }
 
 // Breadth-first over the page and its embedded frames. Media found closer to
@@ -119,36 +177,43 @@ export async function scanPage(
   const media: MediaCandidate[] = [];
   let fetchedPages = 0;
   let title: string | null = null;
-  let level: { url: string; referer: string | null }[] = [
-    { url, referer: null },
-  ];
-
-  for (let depth = 0; depth <= maxDepth && level.length; depth++) {
-    const next: typeof level = [];
-    for (const page of level) {
-      if (fetchedPages >= maxPages) break;
-      if (visited.has(page.url)) continue;
-      visited.add(page.url);
-      fetchedPages++;
-      let fetched: Awaited<ReturnType<PageFetcher>>;
-      try {
-        fetched = await fetchPage(page.url, page.referer);
-      } catch {
-        continue;
-      }
-      if (!fetched) continue;
-      visited.add(fetched.url);
-      const scan = scanHtml(fetched.html, fetched.url);
-      if (depth === 0) title = scan.title;
-      media.push(...scan.media);
-      for (const frame of scan.frames) {
-        next.push({ url: frame, referer: fetched.url });
-      }
-    }
-    level = next;
+  // Breadth first: the queue grows while it is walked, one depth at a time.
+  const queue: QueuedPage[] = [{ url, referer: null, depth: 0 }];
+  for (const page of queue) {
+    if (page.depth > maxDepth || fetchedPages >= maxPages) break;
+    if (visited.has(page.url)) continue;
+    visited.add(page.url);
+    fetchedPages++;
+    const fetched = await fetchQuietly(fetchPage, page);
+    if (!fetched) continue;
+    visited.add(fetched.url);
+    const scan = scanHtml(fetched.html, fetched.url);
+    if (page.depth === 0) title = scan.title;
+    media.push(...scan.media);
+    const depth = page.depth + 1;
+    const referer = fetched.url;
+    queue.push(...scan.frames.map((frame) => ({ url: frame, referer, depth })));
   }
 
   return { title, media: uniqueBy(media, (candidate) => candidate.url) };
+}
+
+interface QueuedPage {
+  url: string;
+  referer: string | null;
+  depth: number;
+}
+
+// A page that cannot be fetched is skipped like one that is empty.
+async function fetchQuietly(
+  fetchPage: PageFetcher,
+  page: QueuedPage,
+): ReturnType<PageFetcher> {
+  try {
+    return await fetchPage(page.url, page.referer);
+  } catch {
+    return null;
+  }
 }
 
 function rankMedia(media: MediaCandidate[]): MediaCandidate[] {
@@ -201,10 +266,23 @@ interface Tag {
   attrs: Record<string, string>;
 }
 
+// The scanners below find each opening tag with a fixed pattern and then
+// look ahead with indexOf, instead of one pattern that searches on to the
+// end of the page from every tag: on a hostile or broken page that never
+// closes a tag, that search made scanning quadratic in the page size.
+
 function* tags(html: string, names: string): Generator<Tag> {
-  const pattern = new RegExp(`<(?:${names})\\b([^>]*)>`, "gi");
-  for (const match of html.matchAll(pattern)) {
-    yield { attrs: attributes(match[1] ?? "") };
+  const opening = new RegExp(`<(?:${names})\\b`, "gi");
+  let consumed = 0;
+  for (const match of html.matchAll(opening)) {
+    // A tag name inside an earlier tag's attributes is not a tag.
+    if (match.index < consumed) continue;
+    const attrsStart = match.index + match[0].length;
+    const end = html.indexOf(">", attrsStart);
+    // With no ">" left, no later tag can be complete either.
+    if (end < 0) return;
+    consumed = end + 1;
+    yield { attrs: attributes(html.slice(attrsStart, end)) };
   }
 }
 
@@ -219,21 +297,46 @@ function attributes(source: string): Record<string, string> {
   return attrs;
 }
 
-function* scriptBodies(html: string): Generator<string> {
-  for (const match of html.matchAll(
-    /<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi,
-  )) {
-    if (match[1]) yield match[1];
+interface ScriptElement {
+  attrs: string;
+  body: string;
+}
+
+function* scriptElements(html: string): Generator<ScriptElement> {
+  const opening = /<script\b/gi;
+  const closing = /<\/script\s*>/gi;
+  let from = 0;
+  for (;;) {
+    opening.lastIndex = from;
+    const start = opening.exec(html);
+    if (!start) return;
+    const attrsStart = start.index + start[0].length;
+    const tagEnd = html.indexOf(">", attrsStart);
+    if (tagEnd < 0) return;
+    closing.lastIndex = tagEnd + 1;
+    const end = closing.exec(html);
+    // A script that never closes leaves none after it closed either.
+    if (!end) return;
+    yield {
+      attrs: html.slice(attrsStart, tagEnd),
+      body: html.slice(tagEnd + 1, end.index),
+    };
+    from = end.index + end[0].length;
   }
 }
 
+function* scriptBodies(html: string): Generator<string> {
+  for (const { body } of scriptElements(html)) if (body) yield body;
+}
+
+const JSON_LD_TYPE = /type\s*=\s*["']application\/ld\+json["']/i;
+
 function* jsonLdNodes(html: string): Generator<Record<string, unknown>> {
-  for (const match of html.matchAll(
-    /<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script\s*>/gi,
-  )) {
+  for (const script of scriptElements(html)) {
+    if (!JSON_LD_TYPE.test(script.attrs)) continue;
     let parsed: unknown;
     try {
-      parsed = JSON.parse(match[1] ?? "");
+      parsed = JSON.parse(script.body);
     } catch {
       continue;
     }
@@ -298,6 +401,16 @@ function decodeEntities(value: string): string {
       return NAMED_ENTITIES[body.toLowerCase()] ?? entity;
     },
   );
+}
+
+// Pages carry malformed escapes like "%zz"; those are matched as written
+// rather than failing the whole scan.
+function decodedForMatching(url: string): string {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
 }
 
 function unique(values: string[]): string[] {

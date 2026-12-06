@@ -5,15 +5,14 @@ import type { Job } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import QueueItemActions from "@/features/queue/QueueItemActions";
 import QueueItemDetails from "@/features/queue/QueueItemDetails";
-import FragmentProgress from "@/features/queue/FragmentProgress";
 import {
+  liveJobProgress,
   progressColor,
-  useLiveJobProgress,
 } from "@/features/queue/use-live-job-progress";
 import { jobLogs, jobProgress } from "@/stores/jobs";
-import { useStore } from "@/stores/store";
+import { useStore } from "zustand";
 
-export interface QueueItemProps {
+interface QueueItemProps {
   job: Job;
   onDownloadAgain?: (job: Job) => void;
   onMoveUp?: () => void;
@@ -25,7 +24,7 @@ const jobTimeFormatter = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 
-export function QueueItem({
+export default function QueueItem({
   job,
   onDownloadAgain,
   onMoveUp,
@@ -42,23 +41,18 @@ export function QueueItem({
   const logTail = useStore(jobLogs, (logsByJob) =>
     logVisible ? (logsByJob.get(job.id) ?? job.logTail) : job.logTail,
   );
-  const progress = useLiveJobProgress(job, currentProgress);
+  const progress = liveJobProgress(job, currentProgress);
   const timestampLabel = jobTimeFormatter.format(
     job.finishedAt ?? job.createdAt,
   );
-  const recovered =
-    job.state === "paused" &&
-    job.error?.startsWith("Interrupted before completion");
+  const showProgress = progress.showBar && job.state !== "completed";
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-3 py-[0.85rem]">
+    <div className="flex min-w-0 flex-1 flex-col gap-2 py-3">
       <div className="flex items-start justify-between gap-4 max-sm:flex-col">
         <div className="min-w-0 flex-1">
           <div
-            className={cn(
-              "truncate text-left font-semibold leading-6",
-              job.state === "completed" && "text-muted",
-            )}
+            className="truncate text-left text-body font-medium leading-6"
             dir="auto"
           >
             {job.spec.title ?? job.spec.url}
@@ -81,21 +75,14 @@ export function QueueItem({
                 merging…
               </span>
             )}
-            <span className="text-compact text-muted/82" title={timestampLabel}>
+            <span className="text-compact text-muted" title={timestampLabel}>
               {job.finishedAt ? "Finished" : "Added"} {timestampLabel}
             </span>
-            {progress.percent !== null &&
-              (progress.active || job.state === "completed") && (
-                <span className="font-semibold tabular-nums text-inherit">
-                  {progress.percent.toFixed(progress.percent >= 100 ? 0 : 1)}%
-                </span>
-              )}
-            {progress.fragmentIndex !== null &&
-              progress.fragmentCount !== null && (
-                <span className="tabular-nums">
-                  Fragment {progress.fragmentIndex} / {progress.fragmentCount}
-                </span>
-              )}
+            {progress.percent !== null && progress.active && (
+              <span className="font-semibold tabular-nums text-inherit">
+                {progress.percent.toFixed(progress.percent >= 100 ? 0 : 1)}%
+              </span>
+            )}
             {progress.active && Boolean(progress.totalBytes) && (
               <span>
                 {formatBytes(progress.downloadedBytes)} /{" "}
@@ -109,12 +96,12 @@ export function QueueItem({
             {job.state === "running" && progress.etaSeconds !== null && (
               <span>ETA {formatEta(progress.etaSeconds)}</span>
             )}
-            {job.error && (
-              <span className={recovered ? "text-warn" : "text-danger"}>
-                {job.error}
-              </span>
-            )}
           </div>
+          {job.error && (
+            <p className="mt-1 mb-0 max-w-prose text-compact leading-relaxed text-danger">
+              {job.error}
+            </p>
+          )}
         </div>
 
         <QueueItemActions
@@ -130,25 +117,7 @@ export function QueueItem({
         />
       </div>
 
-      {progress.showBar &&
-      progress.fragmentIndex !== null &&
-      progress.fragmentCount !== null &&
-      !progress.processing ? (
-        <div
-          style={
-            {
-              "--progress-color": progressColor(job.state),
-            } as CSSProperties
-          }
-        >
-          <FragmentProgress
-            count={progress.fragmentCount}
-            index={progress.fragmentIndex}
-            complete={job.state === "completed"}
-            label={`Fragment progress for ${job.spec.title ?? job.spec.url}`}
-          />
-        </div>
-      ) : progress.showBar ? (
+      {showProgress ? (
         <Progress
           value={progress.indeterminate ? null : progress.percent}
           aria-label={`Progress for ${job.spec.title ?? job.spec.url}`}
@@ -192,5 +161,3 @@ export function QueueItem({
     </div>
   );
 }
-
-export default QueueItem;

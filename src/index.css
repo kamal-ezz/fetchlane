@@ -1,37 +1,38 @@
 @import "tailwindcss";
 
 :root {
-  /* Rosé Pine Dawn. Subtle, love, gold and foam are darkened slightly so text
-     in those colors meets WCAG AA (4.5:1) on the Dawn base. */
   color-scheme: light dark;
-  --bg: #faf4ed;
-  --panel: #fffaf3;
-  --input-bg: #fffaf3;
-  --border: #dfdad9;
-  --hover: #f2e9e1;
-  --muted: #706c8c;
-  --accent: #286983;
-  --accent-contrast: #fffaf3;
-  --danger: #a2596e;
-  --warn: #986622;
-  --ok: #45767f;
-  --text: #575279;
+  --bg: #fafafa;
+  --panel: #ffffff;
+  --input-bg: #ffffff;
+  --border: #e4e4e7;
+  --control-border: #8e8e96;
+  --hover: #f0f0f2;
+  --muted: #68686f;
+  --accent: #27272a;
+  --accent-contrast: #ffffff;
+  --action: var(--accent);
+  --selection: var(--accent);
+  --danger: #b42338;
+  --warn: #8a5a10;
+  --ok: #28724f;
+  --text: #242428;
 }
 @media (prefers-color-scheme: dark) {
-  /* Rosé Pine (main). */
   :root {
-    --bg: #191724;
-    --panel: #1f1d2e;
-    --input-bg: #26233a;
-    --border: #403d52;
-    --hover: #21202e;
-    --muted: #908caa;
-    --accent: #c4a7e7;
-    --accent-contrast: #191724;
-    --danger: #eb6f92;
-    --warn: #f6c177;
-    --ok: #9ccfd8;
-    --text: #e0def4;
+    --bg: #18181b;
+    --panel: #202023;
+    --input-bg: #202023;
+    --border: #353539;
+    --control-border: #777780;
+    --hover: #2c2c30;
+    --muted: #a1a1aa;
+    --accent: #e4e4e7;
+    --accent-contrast: #18181b;
+    --danger: #f28b96;
+    --warn: #dbb66f;
+    --ok: #86c6a0;
+    --text: #ededf0;
   }
 }
 
@@ -40,28 +41,26 @@
   --color-panel: var(--panel);
   --color-input: var(--input-bg);
   --color-border: var(--border);
+  --color-control-border: var(--control-border);
+  --color-panel-edge: color-mix(in srgb, var(--border) 72%, transparent);
   --color-hover: var(--hover);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-contrast: var(--accent-contrast);
-  --color-primary: var(--accent);
-  --color-primary-foreground: var(--accent-contrast);
-  --color-destructive: var(--danger);
-  --color-foreground: var(--text);
-  --color-background: var(--bg);
-  --color-muted-foreground: var(--muted);
+  --color-action: var(--action);
+  --color-selection: var(--selection);
+  --color-primary: var(--action);
   --color-danger: var(--danger);
   --color-warn: var(--warn);
   --color-ok: var(--ok);
   --color-text: var(--text);
 
   --color-edge-accent: color-mix(in srgb, var(--accent) 50%, var(--border));
-  --color-edge-accent-strong: color-mix(in srgb, var(--accent) 56%, var(--border));
   --color-edge-danger: color-mix(in srgb, var(--danger) 50%, var(--border));
   --color-edge-warn: color-mix(in srgb, var(--warn) 48%, var(--border));
   --color-edge-ok: color-mix(in srgb, var(--ok) 50%, var(--border));
-  --color-accent-hover: color-mix(in srgb, var(--accent) 88%, white 12%);
-  --color-focus-ring: color-mix(in srgb, var(--accent) 65%, white 35%);
+  --color-action-hover: color-mix(in srgb, var(--action) 86%, var(--bg));
+  --color-focus-ring: var(--accent);
 
   --font-sans:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Oxygen,
@@ -77,23 +76,16 @@
   --text-title: 1.17rem;
   --text-display: 1.5rem;
 
-  --font-weight-semibold: 650;
-  --font-weight-extrabold: 750;
+  --font-weight-semibold: 600;
+  --font-weight-extrabold: 700;
 
   --breakpoint-xs: 32rem;
   --breakpoint-panel: 45rem;
   --breakpoint-wide: 60rem;
 
-  --animate-spinner: spinner 700ms linear infinite;
   --animate-progress-slide: progress-slide 1.4s ease-in-out infinite;
   --animate-processing-pulse: processing-pulse 1.2s ease-in-out infinite;
-  --animate-signal-pulse: signal-pulse 1.4s ease-in-out infinite;
 
-  @keyframes spinner {
-    to {
-      transform: rotate(360deg);
-    }
-  }
   @keyframes progress-slide {
     0% {
       transform: translateX(-100%);
@@ -111,17 +103,6 @@
       opacity: 0.45;
     }
   }
-  @keyframes signal-pulse {
-    0%,
-    100% {
-      opacity: 0.55;
-      transform: scale(0.88);
-    }
-    50% {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
 }
 
 @layer base {
@@ -132,7 +113,7 @@
     background: var(--bg);
     color: var(--text);
     font-family: var(--font-sans);
-    font-size: 14px;
+    font-size: 16px;
   }
 
   ::-webkit-scrollbar {

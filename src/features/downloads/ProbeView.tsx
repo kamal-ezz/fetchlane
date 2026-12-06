@@ -1,24 +1,35 @@
 import { useMemo, useRef, useState } from "react";
 import type { ExtractionResult, JobSpec, ProbeFormat } from "@/lib/types";
 import { hostLabel } from "@/lib/format";
-import { errorMessage } from "@/lib/errors";
+import { actionProblem, errorMessage } from "@/lib/errors";
 import { enqueueJob, enqueueJobs } from "@/stores/downloads";
-import { setDefaultOutputDir, settings } from "@/stores/settings";
-import { useStore } from "@/stores/store";
+import {
+  rememberDownloadQuality,
+  setDefaultOutputDir,
+  settings,
+} from "@/stores/settings";
+import { formatBytes } from "@/lib/format";
+import DownloadQualityFields from "@/features/downloads/DownloadQualityFields";
+import { useStore } from "zustand";
 import { api } from "@/lib/api";
 import { SafeRemoteImage } from "@/components/SafeRemoteImage";
 import DestinationPicker from "@/features/downloads/DestinationPicker";
+import {
+  DEFAULT_OUTPUT_TEMPLATE,
+  resolveDownloadQuality,
+} from "./playlist-options";
 import PlaylistPanel from "@/features/downloads/PlaylistPanel";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import {
   bestSize,
   distinctFormats,
+  estimateDownload,
   formatSelector,
   hasAudio,
   hasVideo,
   recommendedFormatId,
-  resolutionHeight as resHeight,
+  sortFormats,
   summarizeUrl,
 } from "@/features/downloads/probe-format";
 import FormatChooser, {
@@ -35,6 +46,12 @@ interface Props {
   onClear: () => void;
 }
 
+function passesFilter(format: ProbeFormat, filter: FormatFilter): boolean {
+  if (filter === "all") return true;
+  if (filter === "audio") return !hasVideo(format) && hasAudio(format);
+  return format.ext === filter;
+}
+
 export default function ProbeView({ probe, onClear }: Props) {
   const probeKey = `${probe.requestedUrl}|${probe.probe?.kind ?? "none"}|${probe.probe?.kind === "playlist" ? probe.probe.entries.length : 0}`;
   return <ProbeSession key={probeKey} probe={probe} onClear={onClear} />;
@@ -49,6 +66,10 @@ function ProbeSession({ probe, onClear }: Props) {
   const [sortAsc, setSortAsc] = useState(false);
   const [formatFilter, setFormatFilter] = useState<FormatFilter>("all");
   const [showTechnical, setShowTechnical] = useState(false);
+  // Most downloads only need a quality and type; the format table is there
+  // for picking one exact stream.
+  const [quality, setQuality] = useState($settings.downloadQuality);
+  const [exactFormat, setExactFormat] = useState(false);
   const [enqueueError, setEnqueueError] = useState<string | null>(null);
   const [queueing, setQueueing] = useState(false);
   const queueingRef = useRef(false);
@@ -70,7 +91,6 @@ function ProbeSession({ probe, onClear }: Props) {
     ? probeData.uploader
     : hostLabel(probe.requestedUrl);
   function capabilityTitle(): string {
-    if (canDownload) return "Ready to download";
     if (probe.capability.kind === "drm") return "DRM-protected media";
     if (probe.capability.kind === "auth") return "Authentication required";
     if (probe.capability.kind === "blocked") return "Access blocked";
@@ -86,55 +106,22 @@ function ProbeSession({ probe, onClear }: Props) {
     [visibleFormats],
   );
   function toggleSort(col: "resolution" | "size") {
-    if (sortCol === col) setSortAsc((prev) => !prev);
-    else {
-      setSortCol(col);
-      setSortAsc(false);
-    }
+    // The same column flips direction; a new one starts descending.
+    setSortAsc((prev) => sortCol === col && !prev);
+    setSortCol(col);
   }
   const sortedFormats = useMemo(() => {
-    function passesFilter(f: ProbeFormat): boolean {
-      if (formatFilter === "all") return true;
-      if (formatFilter === "audio") return !hasVideo(f) && hasAudio(f);
-      return f.ext === formatFilter;
-    }
-    const arr = visibleFormats.filter(passesFilter);
-    if (sortCol === "default") {
-      arr.sort((a, b) => {
-        if (recommendedId) {
-          if (a.formatId === recommendedId) return -1;
-          if (b.formatId === recommendedId) return 1;
-        }
-        const score = (f: ProbeFormat) =>
-          hasVideo(f) && hasAudio(f) ? 0 : hasVideo(f) ? 1 : 2;
-        const s = score(a) - score(b);
-        if (s !== 0) return s;
-        const rh = resHeight(b.resolution) - resHeight(a.resolution);
-        if (rh !== 0) return rh;
-        return (bestSize(b) ?? 0) - (bestSize(a) ?? 0);
-      });
-    } else if (sortCol === "resolution") {
-      arr.sort((a, b) => {
-        const diff = resHeight(b.resolution) - resHeight(a.resolution);
-        return sortAsc ? -diff : diff;
-      });
-    } else {
-      arr.sort((a, b) => {
-        const diff = (bestSize(b) ?? 0) - (bestSize(a) ?? 0);
-        return sortAsc ? -diff : diff;
-      });
-    }
-    return arr;
+    return sortFormats(
+      visibleFormats.filter((format) => passesFilter(format, formatFilter)),
+      { sort: sortCol, ascending: sortAsc, recommendedId },
+    );
   }, [visibleFormats, formatFilter, sortCol, sortAsc, recommendedId]);
-  const activeFormat = useMemo(() => {
-    const ids = new Set(sortedFormats.map((f) => f.formatId));
-    if (selectedFormat && ids.has(selectedFormat)) return selectedFormat;
-    if (recommendedId && ids.has(recommendedId)) return recommendedId;
-    return "";
-  }, [sortedFormats, selectedFormat, recommendedId]);
-  function downloadUrl(): string {
-    return probeData?.originalUrl ?? probe.requestedUrl;
-  }
+  const activeFormat = useMemo(
+    () =>
+      sortedFormats.find((format) => format.formatId === selectedFormat) ??
+      sortedFormats.find((format) => format.formatId === recommendedId),
+    [sortedFormats, selectedFormat, recommendedId],
+  );
   async function runQueueAction(action: () => Promise<void>) {
     if (queueingRef.current) return;
     queueingRef.current = true;
@@ -152,68 +139,56 @@ function ProbeSession({ probe, onClear }: Props) {
   function queueSpecs(specs: JobSpec[]) {
     return runQueueAction(() => enqueueJobs(specs).then(() => undefined));
   }
-  async function enqueueDefaultFormat() {
+  async function enqueueVideo(
+    format: string | null,
+    requiredBytes: number | null = null,
+    extraArgs: string[] = [],
+  ) {
     if (!probeData) return;
     await runQueueAction(async () => {
-      const spec: JobSpec = {
-        url: downloadUrl(),
-        format: null,
-        outputTemplate: "%(title)s [%(id)s].%(ext)s",
-        outputDir,
-        presetId: null,
-        extraArgs: [],
-        title: probeData.title,
-        playlistItems: null,
-        referer: probeData.referer ?? null,
-        collection: null,
-      };
-      await enqueueJob(spec);
-    });
-  }
-  async function enqueueWithFormat() {
-    if (!activeFormat || !probeData) return;
-    await runQueueAction(async () => {
-      const selected = visibleFormats.find(
-        (format) => format.formatId === activeFormat,
-      );
-      const requiredBytes = bestSize(
-        selected ?? {
-          filesize: null,
-          filesizeApprox: null,
+      await enqueueJob(
+        {
+          url: probeData.originalUrl,
+          format,
+          outputTemplate: DEFAULT_OUTPUT_TEMPLATE,
+          outputDir,
+          extraArgs,
+          title: probeData.title,
+          playlistItems: null,
+          referer: probeData.referer ?? null,
+          collection: null,
         },
+        requiredBytes,
       );
-      const formatString = selected ? formatSelector(selected) : activeFormat;
-      const spec: JobSpec = {
-        url: downloadUrl(),
-        format: formatString,
-        outputTemplate: "%(title)s [%(id)s].%(ext)s",
-        outputDir,
-        presetId: null,
-        extraArgs: [],
-        title: probeData.title,
-        playlistItems: null,
-        referer: probeData.referer ?? null,
-        collection: null,
-      };
-      await enqueueJob(spec, requiredBytes);
     });
   }
-  async function setCurrentOutputDirAsDefault() {
-    setEnqueueError(null);
-    try {
-      await setDefaultOutputDir(outputDir);
-    } catch (error) {
-      setEnqueueError(errorMessage(error));
+  function enqueueDefaultFormat() {
+    return enqueueVideo(null);
+  }
+  const estimate = useMemo(
+    () => estimateDownload(visibleFormats, quality),
+    [visibleFormats, quality],
+  );
+  function enqueueWithQuality() {
+    const { format, extraArgs } = resolveDownloadQuality(quality);
+    void rememberDownloadQuality(quality);
+    // yt-dlp resolves the selector at download time, including its fallbacks.
+    return enqueueVideo(format, null, extraArgs);
+  }
+  function enqueueWithFormat() {
+    if (activeFormat) {
+      return enqueueVideo(formatSelector(activeFormat), bestSize(activeFormat));
     }
   }
-  async function openCurrentOutputDir() {
+  async function runOutputDirAction(action: () => Promise<unknown>) {
     setEnqueueError(null);
-    try {
-      await api.openPath(outputDir);
-    } catch (error) {
-      setEnqueueError(errorMessage(error));
-    }
+    const problem = await actionProblem(action);
+    if (problem) setEnqueueError(problem);
   }
+  const setCurrentOutputDirAsDefault = () =>
+    runOutputDirAction(() => setDefaultOutputDir(outputDir));
+  const openCurrentOutputDir = () =>
+    runOutputDirAction(() => api.openFolder(outputDir));
   return (
     <div className="mt-[1.35rem]">
       <header className="flex min-w-0 items-center gap-[0.9rem] max-panel:items-start">
@@ -292,27 +267,20 @@ function ProbeSession({ probe, onClear }: Props) {
 
       {canDownload && (
         <section
-          className="mt-[0.85rem] flex flex-wrap items-center justify-between gap-[0.6rem] rounded-[10px] border border-border bg-panel px-3 py-[0.6rem]"
+          className="mt-5 flex flex-wrap items-center justify-between gap-3 border-y border-border py-3"
           aria-label="Download location"
         >
-          <div className="flex min-w-0 flex-1 items-center gap-[0.55rem]">
-            <span className="text-mini font-semibold tracking-[0.04em] text-muted uppercase">
-              Save to
-            </span>
+          <div className="flex min-w-0 flex-1 items-center gap-[0.55rem] max-sm:basis-full max-sm:flex-wrap">
+            <span className="shrink-0 text-compact text-muted">Save to</span>
             <DestinationPicker
               value={outputDir}
               onChange={setOutputDirOverride}
               ariaLabel="Folder for this download"
+              className="min-w-0 flex-1"
+              triggerClassName="max-sm:min-w-0"
             />
-
-            <span
-              className="min-w-0 flex-1 truncate text-left text-compact text-muted [direction:rtl]"
-              title={outputDir}
-            >
-              {outputDir}
-            </span>
           </div>
-          <div className="flex gap-[0.4rem]">
+          <div className="flex gap-[0.4rem] max-sm:ml-auto">
             {isCustomOutputDir && (
               <Button
                 variant="chip"
@@ -356,10 +324,51 @@ function ProbeSession({ probe, onClear }: Props) {
 
       {probeData?.kind === "video" &&
         visibleFormats.length > 0 &&
-        canDownload && (
+        canDownload &&
+        !exactFormat && (
+          <section className="mt-5" aria-label="Download options">
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-3 max-sm:grid-cols-2">
+              <DownloadQualityFields
+                value={quality}
+                onChange={setQuality}
+                labelSuffix="for this video"
+                disabled={queueing}
+              />
+              <Button
+                size="cta"
+                className="max-sm:col-span-full"
+                onClick={() => void enqueueWithQuality()}
+                disabled={queueing}
+              >
+                {queueing ? "Checking output…" : "Download"}
+              </Button>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-compact text-muted">
+              <span role="status">
+                {estimate
+                  ? `About ${estimate.label}${estimate.bytes ? `, ${formatBytes(estimate.bytes)}` : ""}`
+                  : "yt-dlp picks the closest match."}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-muted"
+                onClick={() => setExactFormat(true)}
+              >
+                Choose an exact format…
+              </Button>
+            </div>
+          </section>
+        )}
+
+      {probeData?.kind === "video" &&
+        visibleFormats.length > 0 &&
+        canDownload &&
+        exactFormat && (
           <FormatChooser
+            onBack={() => setExactFormat(false)}
             formats={sortedFormats}
-            activeFormat={activeFormat}
+            activeFormat={activeFormat?.formatId ?? ""}
             recommendedId={recommendedId}
             filter={formatFilter}
             sort={sortCol}
@@ -377,9 +386,7 @@ function ProbeSession({ probe, onClear }: Props) {
         canDownload && (
           <section className="mt-4">
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3 ">
-              <h3 className="mt-4 mb-2 text-compact tracking-[0.05em] text-muted uppercase">
-                Single stream
-              </h3>
+              <h3 className="text-body font-medium">Single stream</h3>
             </div>
             <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
               <span className="truncate text-compact text-muted">

@@ -1,4 +1,4 @@
-import type { Job } from "../services/manager.types";
+import type { Job } from "../shared/job.types";
 
 export interface DesktopNotificationContent {
   title: string;
@@ -8,7 +8,8 @@ export interface DesktopNotificationContent {
 export function notificationForJob(
   job: Job,
 ): DesktopNotificationContent | null {
-  const label = job.spec.title?.trim() || hostname(job.spec.url) || "Download";
+  const label =
+    job.spec.title?.trim() || URL.parse(job.spec.url)?.hostname || "Download";
   if (job.state === "completed") {
     return {
       title: "Download complete",
@@ -22,12 +23,4 @@ export function notificationForJob(
     };
   }
   return null;
-}
-
-function hostname(value: string): string | null {
-  try {
-    return new URL(value).hostname || null;
-  } catch {
-    return null;
-  }
 }

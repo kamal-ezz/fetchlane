@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { whileCurrent } from "@/lib/while-current";
 import { useEffect, useRef, useState, type ImgHTMLAttributes } from "react";
 
 type SafeRemoteImageProps = Omit<
@@ -8,6 +9,21 @@ type SafeRemoteImageProps = Omit<
   src: string;
   alt: string;
 };
+
+// Calls onVisible once the element comes near the viewport, then stops
+// watching. Returns a cleanup that stops watching early.
+function whenNearViewport(element: Element, onVisible: () => void): () => void {
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      if (!entry?.isIntersecting) return;
+      onVisible();
+      observer.disconnect();
+    },
+    { rootMargin: "200px" },
+  );
+  observer.observe(element);
+  return () => observer.disconnect();
+}
 
 export function SafeRemoteImage({ src, alt, ...props }: SafeRemoteImageProps) {
   const [dataUrl, setDataUrl] = useState<string | null>(null);
@@ -21,31 +37,13 @@ export function SafeRemoteImage({ src, alt, ...props }: SafeRemoteImageProps) {
       setVisible(true);
       return;
     }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return;
-        setVisible(true);
-        observer.disconnect();
-      },
-      { rootMargin: "200px" },
-    );
-    observer.observe(image);
-    return () => observer.disconnect();
+    return whenNearViewport(image, () => setVisible(true));
   }, [visible]);
 
   useEffect(() => {
     if (!visible) return;
-    let active = true;
     setDataUrl(null);
-    void api
-      .loadThumbnail(src)
-      .then((loaded) => {
-        if (active) setDataUrl(loaded);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
+    return whileCurrent(api.loadThumbnail(src), setDataUrl);
   }, [src, visible]);
 
   return (

@@ -1,5 +1,5 @@
-import { validateJobSpec } from "../core/validation/job-spec";
-import type { JobSpec, JobState } from "./manager.types";
+import { validateJobSpec } from "../core/validation/schemas";
+import type { JobSpec, JobState } from "../shared/job.types";
 
 export const UNRESTORABLE_JOB_ERROR =
   "This download could not be restored because its saved options are no longer valid.";
@@ -10,36 +10,25 @@ export interface RestoredSpec {
   error: string | null;
 }
 
-function placeholderSpec(): JobSpec {
-  return {
-    url: "",
-    format: null,
-    outputTemplate: null,
-    outputDir: "",
-    presetId: null,
-    extraArgs: [],
-    title: null,
-    playlistItems: null,
-  };
-}
-
 export function restorePersistedSpec(rawSpec: string): RestoredSpec {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawSpec);
-  } catch {
-    return {
-      spec: placeholderSpec(),
-      state: "failed",
-      error: UNRESTORABLE_JOB_ERROR,
-    };
-  }
-
-  try {
+    // Queue entries store the resolved format and arguments.
+    if (parsed && typeof parsed === "object")
+      Reflect.deleteProperty(parsed, "presetId");
     return { spec: validateJobSpec(parsed), state: null, error: null };
   } catch {
     return {
-      spec: { ...placeholderSpec(), title: displayTitle(parsed) },
+      spec: {
+        url: "",
+        format: null,
+        outputTemplate: null,
+        outputDir: "",
+        extraArgs: [],
+        title: displayTitle(parsed),
+        playlistItems: null,
+      },
       state: "failed",
       error: UNRESTORABLE_JOB_ERROR,
     };

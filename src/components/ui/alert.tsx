@@ -9,7 +9,7 @@ const alertVariants = cva(
       variant: {
         danger: "border-edge-danger bg-danger/8 text-text",
         warn: "border-edge-warn bg-warn/9 text-text",
-        info: "border-edge-accent bg-accent/10 text-text",
+        ok: "border-edge-ok bg-ok/8 text-text",
       },
       layout: {
         stacked: "",
@@ -58,4 +58,4 @@ function AlertDescription({ className, ...props }: ComponentProps<"span">) {
   );
 }
 
-export { Alert, AlertDescription, AlertTitle, alertVariants };
+export { Alert, AlertDescription, AlertTitle };

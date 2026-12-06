@@ -1,6 +1,6 @@
 import { isHttpUrl } from "@/lib/url-validation";
 
-export interface ParsedBatchUrl {
+interface ParsedBatchUrl {
   value: string;
   key: string;
   summary: string;

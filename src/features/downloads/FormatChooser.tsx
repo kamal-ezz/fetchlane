@@ -1,5 +1,4 @@
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "@/components/ui/button";
@@ -31,6 +30,7 @@ interface Props {
   onSortChange: (sort: Exclude<FormatSort, "default">) => void;
   onSelect: (formatId: string) => void;
   onDownload: () => void;
+  onBack: () => void;
 }
 
 const FILTERS: Array<{ key: FormatFilter; label: string }> = [
@@ -52,14 +52,23 @@ export default function FormatChooser({
   onSortChange,
   onSelect,
   onDownload,
+  onBack,
 }: Props) {
   const chosen = formats.find((format) => format.formatId === activeFormat);
   return (
     <section className="mt-4">
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="mt-4 mb-2 text-compact tracking-[0.05em] text-muted uppercase">
-          Choose a format
-        </h3>
+        <div className="flex items-center gap-2">
+          <h3 className="text-body font-medium">Choose a format</h3>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted"
+            onClick={onBack}
+          >
+            Back to quality
+          </Button>
+        </div>
         <ToggleGroup
           aria-label="Filter formats"
           className="gap-[0.35rem]"
@@ -70,21 +79,14 @@ export default function FormatChooser({
           }}
         >
           {FILTERS.map((option) => (
-            <ToggleGroupItem
-              key={option.key}
-              value={option.key}
-              className={cn(
-                buttonVariants({ variant: "chip", size: "toolbar" }),
-                "rounded-full data-[pressed]:border-edge-accent data-[pressed]:bg-accent/12 data-[pressed]:text-accent",
-              )}
-            >
+            <ToggleGroupItem key={option.key} value={option.key}>
               {option.label}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
       </div>
 
-      <div className="mt-2 mb-3 flex max-h-[380px] flex-col overflow-y-auto rounded-[10px] border border-border bg-input [scrollbar-gutter:stable] max-sm:max-h-[60vh] max-sm:gap-2 max-sm:border-none max-sm:bg-transparent">
+      <div className="mt-3 mb-4 flex max-h-[380px] flex-col overflow-y-auto border-y border-border [scrollbar-gutter:stable] max-sm:max-h-[60vh]">
         <FormatHeader
           sort={sort}
           ascending={ascending}
@@ -136,7 +138,7 @@ function FormatHeader({
   onSortChange,
 }: Pick<Props, "sort" | "ascending" | "onSortChange">) {
   return (
-    <div className="sticky top-0 z-1 grid grid-cols-[1.25rem_5.5rem_minmax(0,1fr)_auto] items-center gap-[0.85rem] border-b border-border border-l-3 border-l-transparent bg-panel px-[0.85rem] py-[0.6rem] text-micro tracking-[0.05em] text-muted uppercase max-sm:hidden">
+    <div className="sticky top-0 z-1 grid grid-cols-[1.25rem_5.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border bg-bg px-3 py-2 text-mini text-muted max-sm:hidden">
       <span />
       <SortButton
         label="Quality"
@@ -209,14 +211,14 @@ function FormatOption({
   return (
     <Label
       className={cn(
-        "grid cursor-pointer grid-cols-[1.25rem_5.5rem_minmax(0,1fr)_auto] items-center gap-[0.85rem] border-b border-border border-l-3 border-l-transparent px-[0.85rem] py-[0.65rem] text-compact last:border-b-0 hover:bg-hover max-sm:grid-cols-[1.25rem_1fr_auto] max-sm:rounded-[10px] max-sm:border max-sm:border-l-3 max-sm:bg-input max-sm:px-[0.85rem] max-sm:py-3 max-sm:[grid-template-areas:'radio_quality_size''radio_type_type']",
-        selected && "border-l-accent bg-accent/16",
+        "grid cursor-pointer grid-cols-[1.25rem_5.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 py-3 text-compact last:border-b-0 hover:bg-hover max-sm:grid-cols-[1.25rem_1fr_auto] max-sm:[grid-template-areas:'radio_quality_size''radio_type_type']",
+        selected && "bg-hover",
       )}
       title={detail || undefined}
     >
       <RadioGroupItem value={format.formatId} />
       <span className="flex flex-col leading-[1.15] max-sm:[grid-area:quality]">
-        <span className="text-lead font-bold">{qualityLabel(format)}</span>
+        <span className="text-body font-medium">{qualityLabel(format)}</span>
         {size && <span className="text-micro text-muted">{size}</span>}
       </span>
       <span className="flex min-w-0 flex-wrap items-baseline gap-[0.35rem] max-sm:[grid-area:type]">
@@ -228,8 +230,8 @@ function FormatOption({
         )}
         {recommended && (
           <Badge
-            variant="outline"
-            className="border-accent/55 bg-accent/10 px-[0.45rem] py-[0.12rem] text-micro font-semibold text-accent"
+            variant="secondary"
+            className="px-1.5 py-0 text-micro font-normal"
           >
             Recommended
           </Badge>

@@ -58,24 +58,27 @@ export class ThumbnailLoader {
     });
     this.pending.set(url, operation);
     void operation.then(
-      (dataUrl) => {
-        this.pending.delete(url);
-        const byteLength = Buffer.byteLength(dataUrl);
-        this.cache.set(url, { dataUrl, byteLength });
-        this.cachedBytes += byteLength;
-        while (
-          this.cache.size > this.maxCached ||
-          this.cachedBytes > this.maxCachedBytes
-        ) {
-          const oldest = this.cache.keys().next().value;
-          if (oldest === undefined) break;
-          this.cachedBytes -= this.cache.get(oldest)?.byteLength ?? 0;
-          this.cache.delete(oldest);
-        }
-      },
+      (dataUrl) => this.remember(url, dataUrl),
       () => this.pending.delete(url),
     );
     return operation;
+  }
+
+  // Caches a loaded thumbnail, evicting the least recently used over limits.
+  private remember(url: string, dataUrl: string): void {
+    this.pending.delete(url);
+    const byteLength = Buffer.byteLength(dataUrl);
+    this.cache.set(url, { dataUrl, byteLength });
+    this.cachedBytes += byteLength;
+    while (
+      this.cache.size > this.maxCached ||
+      this.cachedBytes > this.maxCachedBytes
+    ) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest === undefined) break;
+      this.cachedBytes -= this.cache.get(oldest)?.byteLength ?? 0;
+      this.cache.delete(oldest);
+    }
   }
 
   private drain(): void {

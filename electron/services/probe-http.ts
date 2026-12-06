@@ -5,7 +5,38 @@ import { createSafeDispatcher } from "./safe-network";
 
 const PROBE_FETCH_TIMEOUT_MS = 10_000;
 const MAX_PROBE_REDIRECTS = 5;
-const probeDispatcher = createSafeDispatcher();
+// Downloads use the safe proxy; only page scanning and thumbnails need Undici.
+// Only the dispatcher for the current route is kept; "" is the direct route.
+let probeDispatcher: { route: string; dispatcher: Promise<Dispatcher> } | null =
+  null;
+let probeRoute: () => string = () => "";
+
+// With a proxy configured in Settings, page scans and thumbnails go through
+// it too, by way of the safe proxy so its address checks still apply. The
+// resolver returns that safe proxy URL, or "" to connect directly.
+export function routeProbesThrough(resolveProxyUrl: () => string): void {
+  probeRoute = resolveProxyUrl;
+}
+
+function dispatcherFor(route: string): Promise<Dispatcher> {
+  if (probeDispatcher?.route === route) return probeDispatcher.dispatcher;
+  const previous = probeDispatcher?.dispatcher;
+  const dispatcher = (
+    route ? createProxyDispatcher(route) : createSafeDispatcher()
+  ).catch((error: unknown) => {
+    if (probeDispatcher?.dispatcher === dispatcher) probeDispatcher = null;
+    throw error;
+  });
+  probeDispatcher = { route, dispatcher };
+  // Requests already using the old route finish before it closes.
+  void previous?.then((old) => old.close()).catch(() => {});
+  return dispatcher;
+}
+
+async function createProxyDispatcher(proxyUrl: string): Promise<Dispatcher> {
+  const { ProxyAgent } = await import("undici");
+  return new ProxyAgent(proxyUrl);
+}
 
 export type ProbeRequestInit = Omit<RequestInit, "redirect" | "signal">;
 
@@ -15,6 +46,7 @@ export async function probeFetch(
 ): Promise<Response> {
   let currentUrl = await assertSafeProbeUrl(url);
   let requestInit: ProbeRequestInit = { ...init };
+  const dispatcher = await dispatcherFor(probeRoute());
 
   for (
     let redirectCount = 0;
@@ -25,7 +57,7 @@ export async function probeFetch(
       ...requestInit,
       redirect: "manual",
       signal: AbortSignal.timeout(PROBE_FETCH_TIMEOUT_MS),
-      dispatcher: probeDispatcher,
+      dispatcher,
     };
     const response = await fetch(currentUrl, fetchOptions);
     if (![301, 302, 303, 307, 308].includes(response.status)) return response;

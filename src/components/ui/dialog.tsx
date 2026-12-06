@@ -3,7 +3,6 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 
 const Dialog = DialogPrimitive.Root;
-const DialogTrigger = DialogPrimitive.Trigger;
 const DialogClose = DialogPrimitive.Close;
 const DialogTitle = DialogPrimitive.Title;
 const DialogDescription = DialogPrimitive.Description;
@@ -11,11 +10,9 @@ const DialogDescription = DialogPrimitive.Description;
 function DialogContent({
   className,
   children,
-  showCloseButton = true,
   ...props
 }: Omit<ComponentProps<typeof DialogPrimitive.Popup>, "className"> & {
   className?: string;
-  showCloseButton?: boolean;
 }) {
   return (
     <DialogPrimitive.Portal>
@@ -36,14 +33,6 @@ function DialogContent({
           {...props}
         >
           {children}
-          {showCloseButton && (
-            <DialogPrimitive.Close
-              className="absolute top-4 right-4 rounded-md p-1 text-muted hover:bg-hover hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-              aria-label="Close dialog"
-            >
-              ×
-            </DialogPrimitive.Close>
-          )}
         </DialogPrimitive.Popup>
       </DialogPrimitive.Viewport>
     </DialogPrimitive.Portal>
@@ -79,5 +68,4 @@ export {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 };

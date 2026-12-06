@@ -1,5 +1,11 @@
-// @vitest-environment node
-import { mkdtempSync, rmSync } from "fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,7 +13,7 @@ import Database from "better-sqlite3";
 import { JobsDb } from "../services/db";
 import { Manager } from "../services/manager";
 import type { YtdlpBin } from "../services/ytdlp";
-import type { Job } from "../services/manager.types";
+import type { Job } from "../shared/job.types";
 
 const directories: string[] = [];
 const databases: JobsDb[] = [];
@@ -28,7 +34,6 @@ function job(id: string, state: Job["state"] = "completed", at = 100): Job {
       outputDir: tmpdir(),
       format: null,
       outputTemplate: null,
-      presetId: null,
       playlistItems: null,
       extraArgs: [],
     },
@@ -70,37 +75,11 @@ describe("database history", () => {
       new Set([...first.jobs, ...second.jobs].map((item) => item.id)).size,
     ).toBe(50);
     expect(first.jobs[0].id).toBe("video-060");
-    expect(db.loadAll(false).map((item) => item.id)).toEqual(["pending"]);
+    expect(db.loadActive().map((item) => item.id)).toEqual(["pending"]);
     expect(db.historyPage("VIDEO-060", 0, 25).matched).toBe(1);
     expect(db.historyPage("%", 0, 25).matched).toBe(0);
     expect(db.historyPage("' OR 1=1 --", 0, 25).matched).toBe(0);
   });
-  it("migrates populated databases without losing duplicate detection", () => {
-    const dir = mkdtempSync(join(tmpdir(), "fetchlane-legacy-"));
-    directories.push(dir);
-    const old = new Database(join(dir, "jobs.db"));
-    old.exec(
-      "CREATE TABLE jobs (id TEXT PRIMARY KEY, spec TEXT NOT NULL, state TEXT NOT NULL, error TEXT, output_file TEXT, total_bytes INTEGER, created_at INTEGER NOT NULL, finished_at INTEGER)",
-    );
-    const saved = job("legacy");
-    old
-      .prepare(
-        "INSERT INTO jobs (id, spec, state, created_at, finished_at) VALUES (?, ?, ?, ?, ?)",
-      )
-      .run(
-        saved.id,
-        JSON.stringify(saved.spec),
-        saved.state,
-        saved.createdAt,
-        saved.finishedAt,
-      );
-    old.close();
-    const db = new JobsDb(dir);
-    databases.push(db);
-    expect(db.completedDuplicateCount(saved.spec)).toBe(1);
-    expect(db.historyPage("legacy", 0, 25).jobs[0].id).toBe("legacy");
-  });
-
   it("searches Unicode titles case-insensitively", () => {
     const db = database();
     const saved = job("accented");
@@ -109,7 +88,25 @@ describe("database history", () => {
     expect(db.historyPage("été", 0, 25).matched).toBe(1);
   });
 
-  it("finds duplicates beyond the visible page and retries an archived job", () => {
+  it("searches each history field without matching across fields", () => {
+    const db = database();
+    const failed = job("broken", "failed");
+    failed.error = "HTTP Error 403";
+    failed.spec.collection = {
+      sourceUrl: "https://example.com/list",
+      title: "Road Trip",
+      index: 1,
+      total: 2,
+    };
+    db.upsert(failed);
+    expect(db.historyPage("403", 0, 25).matched).toBe(1);
+    expect(db.historyPage("road trip", 0, 25).matched).toBe(1);
+    expect(db.historyPage("example.com/broken", 0, 25).matched).toBe(1);
+    expect(db.historyPage("broken\nhttps", 0, 25).matched).toBe(0);
+    expect(db.historyPage("brokenhttps", 0, 25).matched).toBe(0);
+  });
+
+  it("finds duplicates beyond the visible page and retries an archived job", async () => {
     const db = database();
     const completed = job("old");
     db.upsert(completed);
@@ -120,7 +117,56 @@ describe("database history", () => {
     manager.retry("failed");
     expect(manager.listActiveJobs().map((item) => item.id)).toEqual(["failed"]);
     expect(manager.historyPage("", 0, 25).total).toBe(1);
-    expect(manager.clearTerminalHistory()).toBe(1);
+    expect(await manager.clearTerminalHistory()).toBe(1);
     expect(db.get("failed")?.state).toBe("queued");
+  });
+
+  it("prunes an archived conversion workspace without deleting a published file", async () => {
+    const db = database();
+    const outputDir = directories.at(-1)!;
+    const saved = job("old-conversion", "failed", 50);
+    saved.spec.outputDir = outputDir;
+    saved.spec.extraArgs = ["--recode-video", "mp4"];
+    const workspace = join(outputDir, `.fetchlane-${saved.id}`);
+    mkdirSync(workspace);
+    writeFileSync(join(workspace, "video.mp4"), "staged media");
+    const published = join(outputDir, "other.mp4");
+    writeFileSync(published, "existing media");
+    db.upsert(saved);
+
+    const manager = new Manager({} as YtdlpBin, 0, () => {}, db);
+    expect(await manager.pruneTerminalHistory(60)).toBe(1);
+    expect(db.get(saved.id)).toBeUndefined();
+    expect(existsSync(workspace)).toBe(false);
+    expect(readFileSync(published, "utf8")).toBe("existing media");
+  });
+
+  it("upgrades a database written before schema versioning", () => {
+    const dir = mkdtempSync(join(tmpdir(), "fetchlane-history-"));
+    directories.push(dir);
+    const saved = job("legacy");
+    const raw = new Database(join(dir, "jobs.db"));
+    raw.exec(`CREATE TABLE jobs (
+      id TEXT PRIMARY KEY, spec TEXT NOT NULL, state TEXT NOT NULL,
+      error TEXT, output_file TEXT, total_bytes INTEGER,
+      created_at INTEGER NOT NULL, finished_at INTEGER
+    )`);
+    raw
+      .prepare(
+        "INSERT INTO jobs (id, spec, state, created_at, finished_at) VALUES (?, ?, 'completed', 100, 100)",
+      )
+      .run(saved.id, JSON.stringify(saved.spec));
+    raw.close();
+
+    const db = new JobsDb(dir);
+    databases.push(db);
+    expect(db.historyPage("", 0, 25).jobs.map((item) => item.id)).toEqual([
+      "legacy",
+    ]);
+    expect(db.completedDuplicateCount(saved.spec)).toBe(1);
+    db.upsert(job("queued-after-upgrade", "queued"));
+    expect(db.loadActive().map((item) => item.id)).toEqual([
+      "queued-after-upgrade",
+    ]);
   });
 });

@@ -31,11 +31,6 @@ const COPY_STATUS_MESSAGES: Record<
     "Could not copy diagnostics. Select the details below to copy them manually.",
 };
 
-function getUserAgent(): string {
-  if (typeof navigator === "undefined") return "Unavailable";
-  return navigator.userAgent || "Unavailable";
-}
-
 export default class AppErrorBoundary extends Component<
   AppErrorBoundaryProps,
   AppErrorBoundaryState
@@ -56,34 +51,9 @@ export default class AppErrorBoundary extends Component<
     console.error("Fetchlane renderer error:", error, errorInfo);
   }
 
-  private getDiagnostics = (): string => {
-    const { error, componentStack } = this.state;
-    const errorName = error?.name || "Error";
-    const errorMessage = error?.message || "No message provided";
-    const errorStack = error?.stack || "Unavailable";
-
-    return [
-      "Fetchlane renderer diagnostics",
-      "",
-      `Error: ${errorName}: ${errorMessage}`,
-      "",
-      "Stack:",
-      errorStack,
-      "",
-      "Component stack:",
-      componentStack || "Unavailable",
-      "",
-      `User agent: ${getUserAgent()}`,
-    ].join("\n");
-  };
-
-  private reloadApp = () => {
-    if (typeof window !== "undefined") window.location.reload();
-  };
-
-  private copyDiagnostics = async () => {
+  private copyDiagnostics = async (diagnostics: string) => {
     this.setState({ copyStatus: "copying" });
-    const copied = await copyText(this.getDiagnostics());
+    const copied = await copyText(diagnostics);
     this.setState({ copyStatus: copied ? "copied" : "failed" });
   };
 
@@ -95,6 +65,19 @@ export default class AppErrorBoundary extends Component<
 
     const errorName = error.name || "Error";
     const errorMessage = error.message || "No message provided";
+    const diagnostics = [
+      "Fetchlane renderer diagnostics",
+      "",
+      `Error: ${errorName}: ${errorMessage}`,
+      "",
+      "Stack:",
+      error.stack || "Unavailable",
+      "",
+      "Component stack:",
+      componentStack || "Unavailable",
+      "",
+      `User agent: ${globalThis.navigator?.userAgent || "Unavailable"}`,
+    ].join("\n");
     const copyMessage = COPY_STATUS_MESSAGES[copyStatus];
 
     return (
@@ -147,7 +130,7 @@ export default class AppErrorBoundary extends Component<
               type="button"
               variant="outline"
               size="cta"
-              onClick={this.reloadApp}
+              onClick={() => window.location.reload()}
             >
               Reload app
             </Button>
@@ -156,7 +139,7 @@ export default class AppErrorBoundary extends Component<
               type="button"
               variant="outline"
               size="cta"
-              onClick={this.copyDiagnostics}
+              onClick={() => this.copyDiagnostics(diagnostics)}
               disabled={copyStatus === "copying"}
             >
               {copyStatus === "copying" ? "Copying…" : "Copy diagnostics"}
@@ -174,7 +157,7 @@ export default class AppErrorBoundary extends Component<
             errorName={errorName}
             errorMessage={errorMessage}
             componentStack={componentStack}
-            getDiagnostics={this.getDiagnostics}
+            diagnostics={diagnostics}
           />
         </section>
       </main>

@@ -24,7 +24,6 @@ export default function DuplicateDownloadDialog() {
       }}
     >
       <DialogContent
-        showCloseButton={false}
         aria-labelledby="duplicate-download-title"
         aria-describedby="duplicate-download-description"
         className="max-w-md"

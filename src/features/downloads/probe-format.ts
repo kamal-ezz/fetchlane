@@ -1,4 +1,5 @@
-import type { ProbeFormat } from "@/lib/types";
+import type { DownloadQualityOptions, ProbeFormat } from "@/lib/types";
+import type { FormatSort } from "@/features/downloads/FormatChooser";
 
 export function bestSize(
   format: Pick<ProbeFormat, "filesize" | "filesizeApprox">,
@@ -31,7 +32,7 @@ function codecShort(
   );
 }
 
-export function videoCodecLabel(format: ProbeFormat): string | null {
+function videoCodecLabel(format: ProbeFormat): string | null {
   return codecShort(format.vcodec, [
     ["avc", "H264"],
     ["h264", "H264"],
@@ -46,7 +47,7 @@ export function videoCodecLabel(format: ProbeFormat): string | null {
   ]);
 }
 
-export function audioCodecLabel(format: ProbeFormat): string | null {
+function audioCodecLabel(format: ProbeFormat): string | null {
   return codecShort(format.acodec, [
     ["mp4a", "AAC"],
     ["opus", "Opus"],
@@ -81,7 +82,7 @@ export function dimensions(format: ProbeFormat): string | null {
     : null;
 }
 
-export function isCompatible(format: ProbeFormat): boolean {
+function isCompatible(format: ProbeFormat): boolean {
   const video = videoCodecLabel(format);
   const audio = audioCodecLabel(format);
   return (
@@ -133,16 +134,6 @@ export function summarizeUrl(value: string): string {
   }
 }
 
-export function displaySourceLabel(url: string): string {
-  try {
-    const parsed = new URL(url);
-    const path = parsed.pathname.split("/").filter(Boolean).slice(-2).join("/");
-    return path ? `${parsed.hostname}/${path}` : parsed.hostname;
-  } catch {
-    return url;
-  }
-}
-
 // One entry per visibly different option; among equivalent ones (for example
 // the HLS and direct variants of the same YouTube quality) keep the better.
 export function distinctFormats(all: readonly ProbeFormat[]): ProbeFormat[] {
@@ -175,13 +166,54 @@ function qualityKey(format: ProbeFormat): string {
     : `a|${audioCodecLabel(format)}`;
 }
 
+// Video with audio first, then video only, then audio only.
+function kindRank(format: ProbeFormat): number {
+  if (hasVideo(format) && hasAudio(format)) return 0;
+  return hasVideo(format) ? 1 : 2;
+}
+
+const byHeightDesc = (a: ProbeFormat, b: ProbeFormat) =>
+  resolutionHeight(b.resolution) - resolutionHeight(a.resolution);
+const bySizeDesc = (a: ProbeFormat, b: ProbeFormat) =>
+  (bestSize(b) ?? 0) - (bestSize(a) ?? 0);
+
+// Returns a sorted copy. The default order puts the recommended format first,
+// then groups by kind, larger first within each.
+export function sortFormats(
+  formats: readonly ProbeFormat[],
+  {
+    sort,
+    ascending = false,
+    recommendedId = null,
+  }: {
+    sort: FormatSort;
+    ascending?: boolean;
+    recommendedId?: string | null;
+  },
+): ProbeFormat[] {
+  const sorted = [...formats];
+  if (sort === "default") {
+    const isRecommended = (format: ProbeFormat) =>
+      Boolean(recommendedId) && format.formatId === recommendedId;
+    return sorted.sort(
+      (a, b) =>
+        Number(isRecommended(b)) - Number(isRecommended(a)) ||
+        kindRank(a) - kindRank(b) ||
+        byHeightDesc(a, b) ||
+        bySizeDesc(a, b),
+    );
+  }
+  const descending = sort === "resolution" ? byHeightDesc : bySizeDesc;
+  return sorted.sort((a, b) =>
+    ascending ? descending(b, a) : descending(a, b),
+  );
+}
+
 export function recommendedFormatId(
   formats: readonly ProbeFormat[],
 ): string | null {
   const video = formats.filter(hasVideo);
   if (!video.length) return formats[0]?.formatId ?? null;
-  const byHeightDesc = (a: ProbeFormat, b: ProbeFormat) =>
-    resolutionHeight(b.resolution) - resolutionHeight(a.resolution);
   const compat1080 = video
     .filter((f) => isCompatible(f) && resolutionHeight(f.resolution) <= 1080)
     .sort(byHeightDesc);
@@ -202,4 +234,46 @@ export function formatSelector(format: ProbeFormat): string {
   return audioExt
     ? `${id}+bestaudio[ext=${audioExt}]/${id}+bestaudio/${id}`
     : `${id}+bestaudio/${id}`;
+}
+
+// Roughly what yt-dlp will pick for a Quality and Type choice, so the simple
+// download choice can show the resolution and size to expect.
+export function estimateDownload(
+  formats: readonly ProbeFormat[],
+  choice: DownloadQualityOptions,
+): { label: string; bytes: number | null } | null {
+  const audioOnly = choice.type === "mp3" || choice.type === "m4a";
+  const byBitrate = (a: ProbeFormat, b: ProbeFormat) =>
+    (bestSize(b) ?? 0) - (bestSize(a) ?? 0);
+  const audio = formats
+    .filter((format) => hasAudio(format) && !hasVideo(format))
+    .sort(byBitrate)[0];
+  if (audioOnly)
+    return audio ? { label: "Audio only", bytes: bestSize(audio) } : null;
+  const cap =
+    choice.quality === "best" || choice.quality === "audio"
+      ? Number.POSITIVE_INFINITY
+      : Number(choice.quality);
+  const candidates = formats.filter(
+    (format) => hasVideo(format) && resolutionHeight(format.resolution) <= cap,
+  );
+  const sameType =
+    choice.type === "source"
+      ? candidates
+      : candidates.filter((format) => format.ext === choice.type);
+  const video = (sameType.length ? sameType : candidates).sort(
+    (a, b) =>
+      resolutionHeight(b.resolution) - resolutionHeight(a.resolution) ||
+      byBitrate(a, b),
+  )[0];
+  if (!video) return null;
+  const videoBytes = bestSize(video);
+  const audioBytes = hasAudio(video) || !audio ? 0 : bestSize(audio);
+  return {
+    label: qualityLabel(video),
+    bytes:
+      videoBytes === null || audioBytes === null
+        ? null
+        : videoBytes + audioBytes,
+  };
 }

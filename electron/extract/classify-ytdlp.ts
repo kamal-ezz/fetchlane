@@ -22,7 +22,7 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
     return failure(
       "auth",
       "This page needs an authenticated session before it can be downloaded.",
-      "This site requires login cookies, which Fetchlane does not store.",
+      "This site needs you to be signed in. Sign in with your browser, choose that browser under Settings → General → Browser sign-in, then try again.",
     );
   }
   if (

@@ -32,21 +32,28 @@ export function registerAppProtocol(buildDir: string): void {
   protocol.handle("app", async (request) => {
     const assetPath = resolveAppProtocolPath(request.url, resolvedBuildDir);
     if (!assetPath) return notFound();
-
-    try {
-      const [root, realAssetPath] = await Promise.all([
-        realBuildDir,
-        fs.realpath(assetPath),
-      ]);
-      if (!root || !isPathInside(root, realAssetPath)) return notFound();
-
-      const asset = await fs.stat(realAssetPath);
-      if (!asset.isFile()) return notFound();
-
-      const response = await net.fetch(pathToFileURL(realAssetPath).toString());
-      return response.ok ? response : notFound();
-    } catch {
-      return notFound();
-    }
+    return serveAsset(assetPath, realBuildDir);
   });
+}
+
+// Serves a file only if it really lies inside the build folder.
+async function serveAsset(
+  assetPath: string,
+  realBuildDir: Promise<string | null>,
+): Promise<Response> {
+  try {
+    const [root, realAssetPath] = await Promise.all([
+      realBuildDir,
+      fs.realpath(assetPath),
+    ]);
+    if (!root || !isPathInside(root, realAssetPath)) return notFound();
+
+    const asset = await fs.stat(realAssetPath);
+    if (!asset.isFile()) return notFound();
+
+    const response = await net.fetch(pathToFileURL(realAssetPath).toString());
+    return response.ok ? response : notFound();
+  } catch {
+    return notFound();
+  }
 }

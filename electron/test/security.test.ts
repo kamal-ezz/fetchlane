@@ -1,7 +1,6 @@
 import * as path from "path";
 import { describe, expect, it } from "vitest";
 import {
-  isHttpOrHttpsUrl,
   isPathInside,
   isTrustedAppUrl,
   isTrustedRendererUrl,
@@ -37,16 +36,6 @@ describe("renderer URL trust", () => {
       expect(isTrustedRendererUrl(candidate, DEV_ORIGIN)).toBe(false);
     }
     expect(isTrustedRendererUrl("http://localhost:1420/", null)).toBe(false);
-  });
-});
-
-describe("web URL trust", () => {
-  it("allows HTTP(S) and rejects other navigation schemes", () => {
-    expect(isHttpOrHttpsUrl("http://example.com/video")).toBe(true);
-    expect(isHttpOrHttpsUrl("https://example.com/video")).toBe(true);
-    expect(isHttpOrHttpsUrl("file:///etc/passwd")).toBe(false);
-    expect(isHttpOrHttpsUrl("javascript:alert(1)")).toBe(false);
-    expect(isHttpOrHttpsUrl("data:text/html,hello")).toBe(false);
   });
 });
 

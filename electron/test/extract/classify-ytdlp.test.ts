@@ -19,7 +19,7 @@ describe("classifyYtdlpError", () => {
       "Sign in to confirm your age. Use --cookies-from-browser",
     );
     expect(result.capability.kind).toBe("auth");
-    expect(result.capability.reason).toContain("does not store");
+    expect(result.capability.reason).toContain("Browser sign-in");
   });
 
   it("distinguishes geographic restrictions", () => {

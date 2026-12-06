@@ -9,9 +9,9 @@ import { jobSectionLabel } from "@/app/job-workspace-model";
 
 interface JobRowProps {
   job: Job;
-  selected?: boolean;
-  selectionDisabled?: boolean;
-  onSelect?: (checked: boolean) => void;
+  selected: boolean;
+  selectionDisabled: boolean;
+  onSelect: (checked: boolean) => void;
   draggable: boolean;
   sectionLabel: boolean;
   reorder: QueueReorder;
@@ -33,7 +33,7 @@ export default function JobRow({
       {sectionLabel && (
         <TableRow className="border-0 hover:!bg-transparent">
           <TableCell>
-            <h3 className="sticky top-0 z-1 m-0 border-b border-border bg-bg py-[0.55rem] text-mini tracking-[0.08em] text-muted uppercase">
+            <h3 className="m-0 pt-5 pb-2 text-mini font-medium text-muted">
               {jobSectionLabel(job)}
             </h3>
           </TableCell>
@@ -61,16 +61,14 @@ export default function JobRow({
         onDragEnd={reorder.endDrag}
       >
         <TableCell>
-          <div className="flex items-start gap-3">
-            {onSelect && (
-              <Checkbox
-                className="mt-[1.15rem]"
-                checked={selected}
-                disabled={selectionDisabled}
-                onCheckedChange={onSelect}
-                aria-label={`Select ${job.spec.title || job.spec.url}`}
-              />
-            )}
+          <div className="flex items-start gap-2">
+            <Checkbox
+              className="mt-3"
+              checked={selected}
+              disabled={selectionDisabled}
+              onCheckedChange={onSelect}
+              aria-label={`Select ${job.spec.title || job.spec.url}`}
+            />
             <QueueItem
               job={job}
               onDownloadAgain={onDownloadAgain}

@@ -14,7 +14,8 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@shared/*": ["./electron/shared/*"]
     },
     "resolveJsonModule": true,
     "isolatedModules": true,

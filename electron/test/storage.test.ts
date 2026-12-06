@@ -1,14 +1,55 @@
 import * as fs from "node:fs/promises";
+import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import {
-  checkOutputStorage,
-  type StorageCheckInternals,
-} from "../services/storage";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const fake = vi.hoisted(() => ({
+  active: false,
+  freeBytes: null as number | null,
+  statfsError: null as unknown,
+  openError: null as unknown,
+}));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const real: Record<string, unknown> = await importOriginal();
+  type Fn = (...args: unknown[]) => unknown;
+  const stubs: Record<string, Fn> = {
+    stat: async () => ({ isDirectory: () => true }),
+    open: async () => {
+      if (fake.openError) throw fake.openError;
+      return { close: async () => undefined };
+    },
+    unlink: async () => undefined,
+    statfs: async () => {
+      if (fake.statfsError) throw fake.statfsError;
+      return { bavail: fake.freeBytes ?? 0, bsize: 1 };
+    },
+  };
+  const mocked = { ...real };
+  for (const [name, stub] of Object.entries(stubs))
+    mocked[name] = (...args: unknown[]) =>
+      fake.active ? stub(...args) : (real[name] as Fn)(...args);
+  return mocked;
+});
+
+import { checkOutputStorage } from "../services/storage";
+
+function fakeInternals(
+  freeBytes: number | null,
+  options: { statfsError?: unknown; openError?: unknown } = {},
+): void {
+  Object.assign(fake, {
+    active: true,
+    freeBytes,
+    statfsError: options.statfsError ?? null,
+    openError: options.openError ?? null,
+  });
+}
 
 const temporaryDirectories: string[] = [];
 
 afterEach(async () => {
+  fake.active = false;
   await Promise.all(
     temporaryDirectories
       .splice(0)
@@ -18,36 +59,10 @@ afterEach(async () => {
 
 async function temporaryDirectory(): Promise<string> {
   const directory = await fs.mkdtemp(
-    path.join("/tmp", "fetchlane-storage-test-"),
+    path.join(os.tmpdir(), "fetchlane-storage-test-"),
   );
   temporaryDirectories.push(directory);
   return directory;
-}
-
-function fakeInternals(
-  freeBytes: number | null,
-  options: { statfsError?: unknown; openError?: unknown } = {},
-): StorageCheckInternals {
-  const openFiles = new Set<string>();
-  return {
-    stat: async () => ({ isDirectory: () => true }),
-    open: async (file) => {
-      if (options.openError) throw options.openError;
-      openFiles.add(file);
-      return {
-        close: async () => undefined,
-      };
-    },
-    unlink: async (file) => {
-      openFiles.delete(file);
-    },
-    statfs:
-      freeBytes === null && options.statfsError
-        ? async () => {
-            throw options.statfsError;
-          }
-        : async () => ({ bavail: freeBytes ?? 0, bsize: 1 }),
-  };
 }
 
 describe("checkOutputStorage", () => {
@@ -85,16 +100,9 @@ describe("checkOutputStorage", () => {
   });
 
   it("reports insufficient space and uses a safety margin for warnings", async () => {
-    const error = await checkOutputStorage(
-      "/output",
-      1_001,
-      fakeInternals(1_000),
-    );
-    const warning = await checkOutputStorage(
-      "/output",
-      900,
-      fakeInternals(1_000),
-    );
+    fakeInternals(1_000);
+    const error = await checkOutputStorage("/output", 1_001);
+    const warning = await checkOutputStorage("/output", 900);
 
     expect(error).toMatchObject({
       status: "error",
@@ -111,15 +119,12 @@ describe("checkOutputStorage", () => {
   });
 
   it("can be ready when statfs is unavailable", async () => {
-    const check = await checkOutputStorage(
-      "/output",
-      10_000,
-      fakeInternals(null, {
-        statfsError: Object.assign(new Error("private statfs details"), {
-          code: "ENOSYS",
-        }),
+    fakeInternals(null, {
+      statfsError: Object.assign(new Error("private statfs details"), {
+        code: "ENOSYS",
       }),
-    );
+    });
+    const check = await checkOutputStorage("/output", 10_000);
 
     expect(check).toMatchObject({
       status: "ready",
@@ -130,15 +135,12 @@ describe("checkOutputStorage", () => {
   });
 
   it("sanitizes writability failures", async () => {
-    const check = await checkOutputStorage(
-      "/output",
-      null,
-      fakeInternals(null, {
-        openError: Object.assign(new Error("secret host path"), {
-          code: "EACCES",
-        }),
+    fakeInternals(null, {
+      openError: Object.assign(new Error("secret host path"), {
+        code: "EACCES",
       }),
-    );
+    });
+    const check = await checkOutputStorage("/output", null);
 
     expect(check).toMatchObject({ status: "error", error: "not-writable" });
     expect(check.message).not.toContain("secret host path");

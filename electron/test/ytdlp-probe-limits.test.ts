@@ -3,11 +3,6 @@ import type { ChildProcess } from "child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ProcessSpawner } from "../core/process-utils";
 
-vi.mock("../core/process-utils", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../core/process-utils")>()),
-  findExecutableOnPath: () => "/usr/bin/yt-dlp",
-}));
-
 const { YtdlpBin } = await import("../services/ytdlp");
 
 function childProcess(): ChildProcess {
@@ -38,7 +33,10 @@ function probing(respondToProbe: (child: ChildProcess) => void) {
     });
     return child;
   };
-  return { ytdlp: new YtdlpBin(spawn), children };
+  return {
+    ytdlp: new YtdlpBin({ dir: "/tools", ytDlp: "/tools/yt-dlp" }, spawn),
+    children,
+  };
 }
 
 afterEach(() => {
@@ -67,9 +65,43 @@ describe("YtdlpBin.probeUrl limits", () => {
     const assertion = expect(pending).rejects.toThrow(/timed out/);
 
     await vi.advanceTimersByTimeAsync(60_000);
+    expect(ytdlp.isProbing).toBe(true);
     expect(children[2].kill).toHaveBeenCalledWith("SIGTERM");
     children[2].emit("close", null, "SIGTERM");
 
     await assertion;
+    expect(ytdlp.isProbing).toBe(false);
+  });
+});
+
+describe("YtdlpBin.probeUrl proxy", () => {
+  it("routes the probe through the proxy configured in Settings", async () => {
+    let probeArgs: string[] = [];
+    const spawn: ProcessSpawner = (_command, args) => {
+      const child = childProcess();
+      queueMicrotask(() => {
+        if (args.includes("--version")) {
+          child.stdout!.emit("data", Buffer.from("2025.01.01\n"));
+        } else if (args.includes("--list-impersonate-targets")) {
+          child.stdout!.emit("data", Buffer.from("Chrome - curl_cffi\n"));
+        } else {
+          probeArgs = args;
+          child.stdout!.emit("data", Buffer.from('{"title":"Clip"}'));
+        }
+        child.emit("close", 0, null);
+      });
+      return child;
+    };
+    const ytdlp = new YtdlpBin(
+      { dir: "/tools", ytDlp: "/tools/yt-dlp" },
+      spawn,
+      (upstream) => `http://${upstream ? "routed" : "direct"}@127.0.0.1:1/`,
+      () => "http://proxy.example:8080",
+    );
+
+    await ytdlp.probeUrl("https://example.com/v");
+
+    const proxy = probeArgs[probeArgs.indexOf("--proxy") + 1];
+    expect(proxy).toBe("http://routed@127.0.0.1:1/");
   });
 });

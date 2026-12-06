@@ -4,6 +4,54 @@ import { scanHtml, scanPage, type PageFetcher } from "../../extract/page-scan";
 const PAGE = "https://site.test/watch/1";
 
 describe("scanHtml", () => {
+  it("finds media in the second packed block of an inline script", () => {
+    const scan = scanHtml(
+      `<script>eval(function(p,a,c,k,e,d){throw Error("must not run")}('0();${" ".repeat(65_000)}',36,1,'setup'.split('|')));
+       eval(function(p,a,c,k,e,d){throw Error("must not run")}('0({1:"2://3/4.5?6=7"});',36,8,'setup|file|https|media.test|playlist|m3u8|token|example'.split('|')))</script>`,
+      PAGE,
+    );
+    expect(scan.media).toEqual([
+      {
+        url: "https://media.test/playlist.m3u8?token=example",
+        kind: "hls",
+        source: "script",
+        pageUrl: PAGE,
+      },
+    ]);
+  });
+
+  it("scans a page-sized script in linear time", () => {
+    // Once quadratic: every "//" rescanned the rest of the token, so 4 MB
+    // of this froze the main process for hours.
+    const noise = "//a".repeat(1_400_000);
+    const started = performance.now();
+    const scan = scanHtml(
+      `<script>var junk = "${noise}"; var src = "//cdn.test/v.mp4";</script>`,
+      PAGE,
+    );
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(scan.media.map((item) => item.url)).toEqual([
+      "https://cdn.test/v.mp4",
+    ]);
+  });
+
+  it("scans pages that never close their tags in linear time", () => {
+    // Each case once searched to the end of the page from every tag.
+    const pages = [
+      `<video src="/clip.mp4">${"<script>".repeat(400_000)}`,
+      `<video src="/clip.mp4">${'<script type="application/ld+json">'.repeat(100_000)}`,
+      `<video src="/clip.mp4">${"<iframe ".repeat(400_000)}`,
+    ];
+    for (const html of pages) {
+      const started = performance.now();
+      const scan = scanHtml(html, PAGE);
+      expect(performance.now() - started).toBeLessThan(2_000);
+      expect(scan.media.map((item) => item.url)).toEqual([
+        "https://site.test/clip.mp4",
+      ]);
+    }
+  });
+
   it("finds video and source elements, resolving relative URLs", () => {
     const scan = scanHtml(
       `<video src="/media/clip.mp4"></video>
@@ -24,6 +72,20 @@ describe("scanHtml", () => {
         source: "video-tag",
         pageUrl: PAGE,
       },
+    ]);
+  });
+
+  it("keeps scanning past a media URL with a malformed percent escape", () => {
+    const scan = scanHtml(
+      `<video src="/media/100%25done%zz.mp4"></video>
+       <video src="/media/300x250%zz.mp4"></video>
+       <video src="/media/clip.m3u8"></video>`,
+      PAGE,
+    );
+
+    expect(scan.media.map((candidate) => candidate.url)).toEqual([
+      "https://site.test/media/clip.m3u8",
+      "https://site.test/media/100%25done%zz.mp4",
     ]);
   });
 

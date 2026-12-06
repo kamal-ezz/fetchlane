@@ -1,11 +1,6 @@
 import type { ProbeResult } from "../services/ytdlp";
 
-export type CapabilityKind =
-  | "supported"
-  | "unsupported"
-  | "drm"
-  | "auth"
-  | "blocked";
+type CapabilityKind = "supported" | "unsupported" | "drm" | "auth" | "blocked";
 
 export interface ExtractionCapability {
   kind: CapabilityKind;

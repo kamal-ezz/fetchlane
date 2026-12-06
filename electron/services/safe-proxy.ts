@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
+import type { LookupAddress } from "node:dns";
 import * as http from "node:http";
 import * as https from "node:https";
 import * as net from "node:net";
 import type { AddressInfo, LookupFunction } from "node:net";
 import type { Duplex } from "node:stream";
-import { parseProxyUrl } from "../core/proxy-url";
+import { isBlockedHostname } from "../shared/host-security";
+import { parseProxyUrl } from "../shared/proxy-url";
 import { CONNECT_OPTIONS, createSafeLookup } from "./safe-network";
 
 export interface SafeProxy {
@@ -26,13 +28,13 @@ export type ProxyFailureListener = (failure: ProxyFailure) => void;
 interface ProxyRoute {
   upstream: URL | null;
   valid: boolean;
-  tag: string | null;
   fail: (target: string, reason: unknown) => void;
 }
 
 // Routes without an upstream proxy still need credentials to carry a tag.
 const DIRECT_ROUTE_TOKEN = "direct";
 const ROUTE_TAG_RE = /^[A-Za-z0-9-]{1,64}$/;
+const BLOCKED_TARGET = "blocked private network address";
 
 export async function startSafeProxy(
   lookup: LookupFunction = createSafeLookup(),
@@ -120,29 +122,36 @@ async function forwardRequest(
     respondWithError(response, 400, "Invalid proxy target.");
     return;
   }
+  // Node only runs the safe lookup for names, never for an address given
+  // directly, so a private IP literal has to be refused here.
+  if (isBlockedHostname(target.hostname)) {
+    route.fail(target.host, BLOCKED_TARGET);
+    respondWithError(response, 502, "Proxy target was blocked.");
+    return;
+  }
 
   const headers = forwardedHeaders(request.headers, target.host);
   let requestUrl = target;
   let requestPath: string | undefined;
-  let transport = target.protocol === "https:" ? https : http;
-  let agent = target.protocol === "https:" ? httpsAgent : httpAgent;
+  let { transport, agent } = transportFor(target, httpAgent, httpsAgent);
   if (route.upstream) {
-    let lookupError: unknown = null;
-    const address = await resolvePublicAddress(target.hostname, lookup).catch(
-      (error: unknown) => {
-        lookupError = error;
-        return null;
-      },
+    const address = await resolveTargetAddress(
+      target.hostname,
+      target.host,
+      route,
+      lookup,
     );
     if (!address) {
-      route.fail(target.host, lookupError);
       respondWithError(response, 502, "Proxy target was blocked.");
       return;
     }
     requestUrl = route.upstream;
     requestPath = targetUrlForAddress(target, address);
-    transport = route.upstream.protocol === "https:" ? https : http;
-    agent = route.upstream.protocol === "https:" ? httpsAgent : httpAgent;
+    ({ transport, agent } = transportFor(
+      route.upstream,
+      httpAgent,
+      httpsAgent,
+    ));
     addUpstreamAuthorization(headers, route.upstream);
   }
 
@@ -166,11 +175,11 @@ async function forwardRequest(
   );
   upstreamRequest.on("error", (error) => {
     route.fail(target.host, error);
-    if (!response.headersSent) {
-      respondWithError(response, 502, "Proxy request failed.");
-    } else {
+    if (response.headersSent) {
       response.destroy();
+      return;
     }
+    respondWithError(response, 502, "Proxy request failed.");
   });
   request.on("error", () => upstreamRequest.destroy());
   request.pipe(upstreamRequest);
@@ -195,6 +204,12 @@ async function tunnelRequest(
     return;
   }
   const targetLabel = `${target.host}:${target.port}`;
+  // As for plain requests: an IP literal never reaches the safe lookup.
+  if (isBlockedHostname(target.host)) {
+    route.fail(targetLabel, BLOCKED_TARGET);
+    socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+    return;
+  }
   if (!route.upstream) {
     const upstream = net.createConnection({
       ...target,
@@ -207,27 +222,29 @@ async function tunnelRequest(
     return;
   }
 
-  let lookupError: unknown = null;
-  const address = await resolvePublicAddress(target.host, lookup).catch(
-    (error: unknown) => {
-      lookupError = error;
-      return null;
-    },
+  const address = await resolveTargetAddress(
+    target.host,
+    targetLabel,
+    route,
+    lookup,
   );
   if (!address) {
-    route.fail(targetLabel, lookupError);
     socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
     return;
   }
   const authority = `${urlHost(address)}:${target.port}`;
   const headers: http.OutgoingHttpHeaders = { Host: authority };
   addUpstreamAuthorization(headers, route.upstream);
-  const transport = route.upstream.protocol === "https:" ? https : http;
+  const { transport, agent } = transportFor(
+    route.upstream,
+    httpAgent,
+    httpsAgent,
+  );
   const proxyRequest = transport.request(route.upstream, {
     method: "CONNECT",
     path: authority,
     headers,
-    agent: route.upstream.protocol === "https:" ? httpsAgent : httpAgent,
+    agent,
   });
   proxyRequest.on("connect", (proxyResponse, upstream, upstreamHead) => {
     if (proxyResponse.statusCode !== 200) {
@@ -239,11 +256,7 @@ async function tunnelRequest(
       socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
       return;
     }
-    socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-    if (upstreamHead.length > 0) socket.write(upstreamHead);
-    if (head.length > 0) upstream.write(head);
-    upstream.pipe(socket);
-    socket.pipe(upstream);
+    pipeTunnel(socket, upstream, head, upstreamHead);
     socket.once("error", () => upstream.destroy());
   });
   proxyRequest.once("error", (error) => {
@@ -261,16 +274,50 @@ function connectTunnel(
   onError: (error: Error) => void,
 ) {
   upstream.once("connect", () => {
-    socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-    if (head.length > 0) upstream.write(head);
-    upstream.pipe(socket);
-    socket.pipe(upstream);
+    pipeTunnel(socket, upstream, head);
   });
   upstream.once("error", (error) => {
     onError(error);
     socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
   });
   socket.once("error", () => upstream.destroy());
+}
+
+function pipeTunnel(
+  socket: Duplex,
+  upstream: Duplex,
+  head: Buffer,
+  upstreamHead?: Buffer,
+): void {
+  socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+  if (upstreamHead && upstreamHead.length > 0) socket.write(upstreamHead);
+  if (head.length > 0) upstream.write(head);
+  upstream.pipe(socket);
+  socket.pipe(upstream);
+}
+
+function transportFor(
+  url: URL,
+  httpAgent: http.Agent,
+  httpsAgent: https.Agent,
+) {
+  return url.protocol === "https:"
+    ? { transport: https, agent: httpsAgent }
+    : { transport: http, agent: httpAgent };
+}
+
+async function resolveTargetAddress(
+  hostname: string,
+  targetLabel: string,
+  route: ProxyRoute,
+  lookup: LookupFunction,
+): Promise<string | null> {
+  try {
+    return await resolvePublicAddress(hostname, lookup);
+  } catch (error: unknown) {
+    route.fail(targetLabel, error);
+    return null;
+  }
 }
 
 function routeForRequest(
@@ -285,7 +332,6 @@ function routeForRequest(
   ): ProxyRoute => ({
     upstream,
     valid,
-    tag,
     fail: (target, reason) =>
       onFailure({ tag, target, reason: failureReason(reason) }),
   });
@@ -399,25 +445,19 @@ function parseTunnelTarget(
   }
 }
 
-function resolvePublicAddress(
+async function resolvePublicAddress(
   hostname: string,
   lookup: LookupFunction,
 ): Promise<string> {
-  return new Promise((resolve, reject) => {
-    lookup(
-      hostname.replace(/^\[|\]$/g, ""),
-      { all: true },
-      (error, addresses) => {
-        if (error) reject(error);
-        else if (typeof addresses === "string") resolve(addresses);
-        else if (addresses.length === 0) reject(new Error("No address found"));
-        else {
-          const selected = addresses[0];
-          resolve(selected.address);
-        }
-      },
-    );
-  });
+  const addresses = await new Promise<string | LookupAddress[]>(
+    (resolve, reject) =>
+      lookup(hostname.replace(/^\[|\]$/g, ""), { all: true }, (error, found) =>
+        error ? reject(error) : resolve(found),
+      ),
+  );
+  if (typeof addresses === "string") return addresses;
+  if (addresses.length === 0) throw new Error("No address found");
+  return addresses[0].address;
 }
 
 function targetUrlForAddress(target: URL, address: string): string {

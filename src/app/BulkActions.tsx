@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { useBulkActions } from "./use-bulk-actions";
 
 export default function BulkActions({
@@ -6,34 +7,31 @@ export default function BulkActions({
 }: {
   bulk: ReturnType<typeof useBulkActions>;
 }) {
+  const allSelected =
+    bulk.shownCount > 0 && bulk.selectedJobs.length === bulk.shownCount;
+  const someSelected = bulk.selectedJobs.length > 0 && !allSelected;
   return (
     <div
       role="group"
-      className="my-3 grid gap-2"
+      className="my-2 grid gap-2"
       aria-label="Bulk download actions"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="subtle"
-          size="toolbar"
-          disabled={bulk.busy}
-          onClick={bulk.selectAll}
-        >
-          Select shown downloads
-        </Button>
+      <div className="flex min-h-[34px] flex-wrap items-center gap-2">
+        <label className="flex cursor-pointer items-center gap-2 pr-2 text-mini text-muted">
+          <Checkbox
+            checked={allSelected}
+            indeterminate={someSelected}
+            disabled={bulk.busy || bulk.shownCount === 0}
+            onCheckedChange={(checked) =>
+              checked && !someSelected ? bulk.selectAll() : bulk.clear()
+            }
+          />
+          {bulk.selectedJobs.length
+            ? `${bulk.selectedJobs.length} selected`
+            : "Select all"}
+        </label>
         {bulk.selectedJobs.length > 0 && (
           <>
-            <span className="text-mini text-muted">
-              {bulk.selectedJobs.length} selected
-            </span>
-            <Button
-              variant="subtle"
-              size="toolbar"
-              disabled={bulk.busy}
-              onClick={bulk.clear}
-            >
-              Clear selection
-            </Button>
             <Button
               size="toolbar"
               disabled={bulk.busy || !bulk.count("retry")}

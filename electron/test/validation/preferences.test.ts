@@ -1,7 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { validatePresets } from "../../core/validation/presets";
-import { validateSettings } from "../../core/validation/settings";
-import { restorePreference } from "../../ipc/register";
+import { describe, expect, it, vi } from "vitest";
+import { validateSettings } from "../../core/validation/schemas";
+import { registerIpcHandlers } from "../../ipc/register";
 
 const settings = {
   outputDir: "/tmp/downloads",
@@ -16,28 +15,18 @@ const settings = {
   sponsorblock: { action: "none", categories: [] },
 };
 
-const preset = {
-  id: "best",
-  name: "Best",
-  format: "bv*+ba/b",
-  outputDir: null,
-  outputTemplate: "%(title)s.%(ext)s",
-  extraArgs: ["--merge-output-format", "mp4"],
-  subtitles: { mode: "none", langs: "en" },
-  postprocessing: {
-    embedMetadata: false,
-    embedThumbnail: false,
-    embedChapters: false,
-    writeThumbnail: false,
-    writeInfoJson: false,
-    splitChapters: false,
-    recodeVideo: null,
-  },
-};
-
 describe("settings validation", () => {
-  it("accepts a complete settings payload", () => {
-    expect(validateSettings(settings)).toEqual(settings);
+  it("fills in settings added since the payload was saved", () => {
+    expect(validateSettings(settings)).toEqual({
+      ...settings,
+      backgroundMode: true,
+      preventSleep: true,
+      downloadQuality: { quality: "1080", type: "mp4" },
+      cookiesBrowser: "",
+    });
+    expect(() =>
+      validateSettings({ ...settings, cookiesBrowser: "netscape" }),
+    ).toThrow("cookiesBrowser");
   });
 
   it("rejects unknown, malformed, and oversized values", () => {
@@ -48,6 +37,12 @@ describe("settings validation", () => {
       validateSettings({ ...settings, desktopNotifications: "yes" }),
     ).toThrow("must be a boolean");
     expect(() =>
+      validateSettings({ ...settings, backgroundMode: "yes" }),
+    ).toThrow("must be a boolean");
+    expect(() => validateSettings({ ...settings, preventSleep: 1 })).toThrow(
+      "must be a boolean",
+    );
+    expect(() =>
       validateSettings({
         ...settings,
         recentOutputDirs: new Array(7).fill("/tmp"),
@@ -56,21 +51,31 @@ describe("settings validation", () => {
   });
 });
 
-describe("preset validation", () => {
-  it("accepts a complete preset payload", () => {
-    expect(validatePresets([preset])).toEqual([preset]);
-  });
+it("applies network settings before a new concurrency limit starts queued jobs", async () => {
+  const calls: string[] = [];
+  const manager = {
+    setNetworkOptions: vi.fn(() => calls.push("network")),
+    setMaxConcurrent: vi.fn(() => calls.push("concurrency")),
+    pruneTerminalHistory: vi.fn(),
+  };
+  const db = { kvSet: vi.fn(() => calls.push("persist")) };
+  const handlers = new Map<string, (...args: unknown[]) => unknown>();
+  registerIpcHandlers(
+    {
+      handle: (channel, listener) =>
+        handlers.set(channel, (...args) => listener({} as never, ...args)),
+    },
+    {
+      manager,
+      db,
+      setDesktopNotifications: vi.fn(),
+      applyBackgroundSettings: vi.fn(),
+    } as never,
+  );
 
-  it("rejects unsafe arguments and duplicate ids", () => {
-    expect(() =>
-      validatePresets([{ ...preset, extraArgs: ["-o/tmp/file"] }]),
-    ).toThrow("disallowed yt-dlp option");
-    expect(() => validatePresets([preset, preset])).toThrow("duplicate id");
-  });
-});
+  await handlers.get("preferences-save")!(settings);
 
-describe("persisted preference restoration", () => {
-  it("ignores malformed stored presets", () => {
-    expect(restorePreference([{ id: "broken" }], validatePresets)).toBeNull();
-  });
+  expect(calls).toEqual(["persist", "network", "concurrency"]);
+  expect(manager.setMaxConcurrent).toHaveBeenCalledWith(settings.maxConcurrent);
+  expect(manager.pruneTerminalHistory).toHaveBeenCalledOnce();
 });

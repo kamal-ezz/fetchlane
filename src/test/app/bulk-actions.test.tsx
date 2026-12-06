@@ -1,4 +1,11 @@
-import { act, renderHook } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from "@testing-library/react";
+import BulkActions from "@/app/BulkActions";
 import { describe, expect, it, vi } from "vitest";
 import { eligibleForBulkAction, useBulkActions } from "@/app/use-bulk-actions";
 import type { Job } from "@/lib/types";
@@ -39,5 +46,23 @@ describe("bulk actions", () => {
     expect([...result.current.selected]).toEqual(["b", "c"]);
     expect(result.current.message).toContain("1 of 2 downloads updated");
     expect(result.current.message).toContain("disk unavailable");
+  });
+});
+
+describe("select-all checkbox", () => {
+  function Harness({ jobs }: { jobs: Job[] }) {
+    const bulk = useBulkActions(jobs);
+    return <BulkActions bulk={bulk} />;
+  }
+
+  it("selects every shown download, then clears a partial selection", () => {
+    const jobs = [job("a", "failed"), job("b", "completed")];
+    render(<Harness jobs={jobs} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    expect(
+      screen.getByRole("button", { name: "Retry failed (1)" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "2 selected" }));
+    expect(screen.getByRole("checkbox", { name: "Select all" })).toBeTruthy();
   });
 });

@@ -1,6 +1,7 @@
 import type * as React from "react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cn } from "@/lib/cn";
+import { FIELD_CONTROL_CLASS } from "@/components/ui/input";
 import { ChevronDown } from "lucide-react";
 
 function Select<Value, Multiple extends boolean | undefined = false>(
@@ -33,7 +34,8 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        "flex h-10 w-full items-center justify-between gap-2 rounded-md border border-border bg-input px-3 py-2 text-left text-compact text-text outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger",
+        FIELD_CONTROL_CLASS,
+        "h-10 items-center justify-between gap-2 text-left",
         className,
       )}
       {...props}

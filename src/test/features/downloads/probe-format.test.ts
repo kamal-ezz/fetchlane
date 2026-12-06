@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   distinctFormats,
+  estimateDownload,
   formatSelector,
   isSegmented,
   preferFormat,
   recommendedFormatId,
+  sortFormats,
 } from "@/features/downloads/probe-format";
 import type { ProbeFormat } from "@/lib/types";
 import youtubeFormats from "../../fixtures/youtube-hls-and-dash-formats.json";
@@ -101,5 +103,99 @@ describe("formatSelector", () => {
         format({ formatId: "140", vcodec: "none", acodec: "mp4a.40.2" }),
       ),
     ).toBe("140");
+  });
+});
+
+describe("estimateDownload", () => {
+  const formats = [
+    format({ formatId: "1080", resolution: "1920x1080", filesize: 600 }),
+    format({ formatId: "720", resolution: "1280x720", filesize: 300 }),
+    format({
+      formatId: "720w",
+      ext: "webm",
+      vcodec: "vp9",
+      resolution: "1280x720",
+      filesize: 250,
+    }),
+    format({
+      formatId: "audio",
+      ext: "m4a",
+      resolution: null,
+      vcodec: "none",
+      acodec: "mp4a.40.2",
+      filesize: 40,
+    }),
+  ];
+
+  it("adds the audio stream yt-dlp merges into a video-only one", () => {
+    expect(estimateDownload(formats, { quality: "720", type: "mp4" })).toEqual({
+      label: "720p",
+      bytes: 340,
+    });
+    expect(
+      estimateDownload(formats, { quality: "1080", type: "webm" }),
+    ).toEqual({ label: "720p", bytes: 290 });
+  });
+
+  it("reports audio-only downloads and the closest lower quality", () => {
+    expect(
+      estimateDownload(formats, { quality: "audio", type: "mp3" }),
+    ).toEqual({ label: "Audio only", bytes: 40 });
+    expect(
+      estimateDownload(formats, { quality: "best", type: "mp4" })?.label,
+    ).toBe("1080p");
+    expect(
+      estimateDownload(formats, { quality: "360", type: "mp4" }),
+    ).toBeNull();
+  });
+});
+
+describe("sortFormats", () => {
+  const formats = [
+    format({
+      formatId: "audio",
+      vcodec: "none",
+      acodec: "opus",
+      resolution: null,
+      filesize: 9,
+    }),
+    format({ formatId: "v360", resolution: "640x360", filesize: 3 }),
+    format({
+      formatId: "av360",
+      resolution: "640x360",
+      acodec: "mp4a",
+      filesize: 2,
+    }),
+    format({ formatId: "v720", resolution: "1280x720", filesize: 5 }),
+    format({ formatId: "v720-big", resolution: "1280x720", filesize: 8 }),
+  ];
+  const ids = (list: ProbeFormat[]) => list.map((f) => f.formatId);
+
+  it("puts the recommended format first, then groups by kind, larger first", () => {
+    expect(
+      ids(sortFormats(formats, { sort: "default", recommendedId: "v360" })),
+    ).toEqual(["v360", "av360", "v720-big", "v720", "audio"]);
+    expect(ids(sortFormats(formats, { sort: "default" }))[0]).toBe("av360");
+  });
+
+  it("sorts by resolution or size in either direction without changing the input", () => {
+    const input = [...formats];
+    expect(ids(sortFormats(formats, { sort: "size" }))).toEqual([
+      "audio",
+      "v720-big",
+      "v720",
+      "v360",
+      "av360",
+    ]);
+    expect(
+      ids(sortFormats(formats, { sort: "size", ascending: true })),
+    ).toEqual(["av360", "v360", "v720", "v720-big", "audio"]);
+    expect(
+      ids(sortFormats(formats, { sort: "resolution" })).slice(0, 2),
+    ).toEqual(["v720", "v720-big"]);
+    expect(
+      ids(sortFormats(formats, { sort: "resolution", ascending: true }))[0],
+    ).toBe("audio");
+    expect(formats).toEqual(input);
   });
 });

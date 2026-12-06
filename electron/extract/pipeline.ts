@@ -1,7 +1,7 @@
 import type { ExtractionResult } from "./types";
 import { ExtractionFailure } from "./types";
 import { classifyYtdlpError } from "./classify-ytdlp";
-import { scanPage, type PageScan } from "./page-scan";
+import { scanPage, type MediaCandidate, type PageScan } from "./page-scan";
 import { assertSafeProbeUrl } from "../core/url-security";
 import { fetchHtmlPage } from "../services/page-fetch";
 import type { ProbeResult, YtdlpBin } from "../services/ytdlp";
@@ -35,11 +35,11 @@ export class ExtractionPipeline {
       };
     } catch (error) {
       const failure = asFailure(error);
-      if (failure.capability.kind === "unsupported") {
-        const scanned = await this.probeScannedPage(safeUrl);
-        if (scanned) return scanned;
-      }
-      return failedResult(safeUrl, failure);
+      const scanned =
+        failure.capability.kind === "unsupported"
+          ? await this.probeScannedPage(safeUrl)
+          : null;
+      return scanned ?? failedResult(safeUrl, failure);
     }
   }
 
@@ -53,39 +53,49 @@ export class ExtractionPipeline {
       return null;
     }
     for (const candidate of scan.media.slice(0, MAX_SCANNED_CANDIDATES)) {
-      let mediaUrl: string;
-      try {
-        mediaUrl = await this.guardUrl(candidate.url);
-      } catch {
-        continue;
-      }
-      try {
-        const probe = await this.ytdlp.probeUrl(mediaUrl, {
-          referer: candidate.pageUrl,
-        });
-        if (looksLikeAdCreative(probe)) continue;
-        return {
-          requestedUrl: pageUrl,
-          capability: { kind: "supported", reason: null },
-          probe: {
-            ...probe,
-            title: scan.title ?? probe.title,
-            referer: candidate.pageUrl,
-          },
-          warnings: [
-            `yt-dlp does not support this site; found a ${candidate.kind.toUpperCase()} stream by scanning the page.`,
-          ],
-        };
-      } catch (error) {
-        const failure = asFailure(error);
-        // A protected stream settles it: the other candidates are the same
-        // media, and Fetchlane does not bypass content protection.
-        if (failure.capability.kind === "drm") {
-          return failedResult(pageUrl, failure);
-        }
-      }
+      const result = await this.probeCandidate(pageUrl, scan.title, candidate);
+      if (result) return result;
     }
     return null;
+  }
+
+  // The result that settles the page, or null to try the next candidate.
+  private async probeCandidate(
+    pageUrl: string,
+    pageTitle: string | null,
+    candidate: MediaCandidate,
+  ): Promise<ExtractionResult | null> {
+    let mediaUrl: string;
+    try {
+      mediaUrl = await this.guardUrl(candidate.url);
+    } catch {
+      return null;
+    }
+    try {
+      const probe = await this.ytdlp.probeUrl(mediaUrl, {
+        referer: candidate.pageUrl,
+      });
+      if (looksLikeAdCreative(probe)) return null;
+      return {
+        requestedUrl: pageUrl,
+        capability: { kind: "supported", reason: null },
+        probe: {
+          ...probe,
+          title: pageTitle ?? probe.title,
+          referer: candidate.pageUrl,
+        },
+        warnings: [
+          `yt-dlp does not support this site; found a ${candidate.kind.toUpperCase()} stream by scanning the page.`,
+        ],
+      };
+    } catch (error) {
+      const failure = asFailure(error);
+      // A protected stream settles it: the other candidates are the same
+      // media, and Fetchlane does not bypass content protection.
+      return failure.capability.kind === "drm"
+        ? failedResult(pageUrl, failure)
+        : null;
+    }
   }
 }
 

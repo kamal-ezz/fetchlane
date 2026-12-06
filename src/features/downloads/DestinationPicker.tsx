@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { api } from "@/lib/api";
 import { rememberOutputDir, settings } from "@/stores/settings";
-import { useStore } from "@/stores/store";
+import { useStore } from "zustand";
 import { folderLabel } from "@/lib/format";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/cn";
@@ -51,17 +51,21 @@ export default function DestinationPicker({
       : []),
   ];
 
+  async function pickFolder() {
+    const result = await api.showOpenDialog({
+      properties: ["openDirectory", "createDirectory"],
+      defaultPath: value || $settings.outputDir || undefined,
+    });
+    if (result.canceled || !result.filePaths.length) return;
+    const picked = result.filePaths[0];
+    onChange(picked);
+    await rememberOutputDir(picked);
+  }
+
   async function browse() {
     setError(null);
     try {
-      const result = (await api.showOpenDialog({
-        properties: ["openDirectory", "createDirectory"],
-        defaultPath: value || $settings.outputDir || undefined,
-      })) as { canceled: boolean; filePaths: string[] };
-      if (result.canceled || !result.filePaths.length) return;
-      const picked = result.filePaths[0];
-      onChange(picked);
-      await rememberOutputDir(picked);
+      await pickFolder();
     } catch (browseError) {
       setError(`Couldn’t open the folder picker: ${errorMessage(browseError)}`);
     }

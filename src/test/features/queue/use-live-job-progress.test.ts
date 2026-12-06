@@ -1,6 +1,5 @@
-import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { useLiveJobProgress } from "@/features/queue/use-live-job-progress";
+import { liveJobProgress } from "@/features/queue/use-live-job-progress";
 import type { Job, JobState, Progress } from "@/lib/types";
 
 function job(state: JobState, progress: Partial<Progress> = {}): Job {
@@ -11,7 +10,6 @@ function job(state: JobState, progress: Partial<Progress> = {}): Job {
       format: null,
       outputTemplate: null,
       outputDir: "/tmp",
-      presetId: null,
       extraArgs: [],
       title: "Example video",
       playlistItems: null,
@@ -36,10 +34,10 @@ function job(state: JobState, progress: Partial<Progress> = {}): Job {
 }
 
 function live(...args: Parameters<typeof job>) {
-  return renderHook(() => useLiveJobProgress(job(...args))).result.current;
+  return liveJobProgress(job(...args));
 }
 
-describe("useLiveJobProgress", () => {
+describe("liveJobProgress", () => {
   it("hides the bar for queued jobs that have no measured progress", () => {
     expect(live("queued").showBar).toBe(false);
   });

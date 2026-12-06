@@ -1,4 +1,7 @@
 import { EventEmitter } from "events";
+import { mkdtempSync, rmSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
 import type { ChildProcess } from "child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttemptOptions, AttemptResult } from "../services/job-runner";
@@ -27,13 +30,13 @@ vi.mock("../services/job-runner", () => ({
 }));
 
 const { Manager } = await import("../services/manager");
+const { JobsDb } = await import("../services/db");
 
 const baseSpec = {
   url: "https://example.com/video",
   format: null,
   outputTemplate: null,
   outputDir: "/tmp",
-  presetId: null,
   extraArgs: [],
   title: null,
   playlistItems: null,
@@ -141,6 +144,39 @@ describe("pausing a running download", () => {
 // Retrying in place is what lets yt-dlp continue from the partial file it left
 // behind, so the job has to keep its id instead of being replaced by a copy.
 describe("retrying a failed download", () => {
+  it("refreshes a rejected media URL with bounded retries and preserves the selected format", async () => {
+    const manager = new Manager(testYtdlp(), 1, () => {});
+    manager.setNetworkOptions({ retries: 1 });
+    manager.enqueue({
+      ...baseSpec,
+      url: "https://www.youtube.com/watch?v=example",
+      format: "394+140",
+    });
+    await drain();
+    const result = {
+      exitCode: 1,
+      lastStderrLine:
+        "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+      recentStderrLines: [
+        "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+      ],
+    };
+    spawned[0].resolve(result);
+    await drain();
+    await vi.advanceTimersByTimeAsync(1500);
+    await drain();
+    expect(spawned).toHaveLength(2);
+    expect(spawned[1].args).toContain("394+140");
+    expect(spawned[1].args.at(-1)).toBe(
+      "https://www.youtube.com/watch?v=example",
+    );
+    spawned[1].resolve(result);
+    await drain();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(spawned).toHaveLength(2);
+    expect(manager.listJobs()[0]?.state).toBe("failed");
+  });
+
   it("requeues the original job id", async () => {
     const manager = new Manager(testYtdlp(), 1, () => {});
     const id = manager.enqueue({ ...baseSpec });
@@ -227,5 +263,94 @@ describe("retrying a failed download", () => {
 
     expect(spawned).toHaveLength(1);
     expect(manager.listJobs()[0]?.state).toBe("running");
+  });
+});
+
+describe("suspending downloads for an app quit", () => {
+  it("puts running jobs back at the front of the queue and leaves queued ones queued", async () => {
+    vi.spyOn(process, "kill").mockReturnValue(true);
+    const manager = new Manager(testYtdlp(), 2, () => {});
+
+    const first = manager.enqueue({ ...baseSpec });
+    const second = manager.enqueue({ ...baseSpec });
+    const waiting = manager.enqueue({ ...baseSpec });
+    await drain();
+    expect(spawned).toHaveLength(2);
+
+    const suspended = manager.suspendForShutdown();
+    for (const attempt of spawned) attempt.resolve(abandoned());
+    await drain();
+    await suspended;
+
+    const state = (id: string) =>
+      manager.listJobs().find((job) => job.id === id)?.state;
+    expect([state(first), state(second), state(waiting)]).toEqual([
+      "queued",
+      "queued",
+      "queued",
+    ]);
+    expect(manager.queuedIds()).toEqual([first, second, waiting]);
+    // Nothing new starts while the app is quitting.
+    expect(spawned).toHaveLength(2);
+  });
+
+  it("restores the same queue order on the next launch", async () => {
+    vi.spyOn(process, "kill").mockReturnValue(true);
+    const directory = mkdtempSync(join(tmpdir(), "fetchlane-quit-"));
+    try {
+      const db = new JobsDb(directory);
+      const manager = new Manager(testYtdlp(), 1, () => {}, db);
+      const running = manager.enqueue({ ...baseSpec, title: "running" });
+      const waiting = manager.enqueue({ ...baseSpec, title: "waiting" });
+      await drain();
+
+      const suspended = manager.suspendForShutdown();
+      spawned[0].resolve(abandoned());
+      await drain();
+      await suspended;
+      db.close();
+
+      const reopened = new JobsDb(directory);
+      const relaunched = new Manager(testYtdlp(), 0, () => {}, reopened);
+      expect(relaunched.queuedIds()).toEqual([running, waiting]);
+      expect(relaunched.listJobs().every((job) => job.error === null)).toBe(
+        true,
+      );
+      reopened.close();
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a job the user was already pausing paused", async () => {
+    vi.spyOn(process, "kill").mockReturnValue(true);
+    const manager = new Manager(testYtdlp(), 1, () => {});
+
+    const id = manager.enqueue({ ...baseSpec });
+    await drain();
+    manager.pause(id);
+
+    const suspended = manager.suspendForShutdown();
+    spawned[0].resolve(abandoned());
+    await drain();
+    await suspended;
+
+    expect(manager.listJobs().find((job) => job.id === id)?.state).toBe(
+      "paused",
+    );
+    expect(manager.queuedIds()).toEqual([]);
+  });
+
+  it("does not restart work when dependencies become ready during the quit", async () => {
+    vi.spyOn(process, "kill").mockReturnValue(true);
+    const manager = new Manager(testYtdlp(), 1, () => {});
+    manager.setReady(false);
+    manager.enqueue({ ...baseSpec });
+
+    await manager.suspendForShutdown();
+    manager.setReady(true);
+    await drain();
+
+    expect(spawned).toHaveLength(0);
   });
 });

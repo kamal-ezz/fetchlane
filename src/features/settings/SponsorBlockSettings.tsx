@@ -22,7 +22,7 @@ interface Props {
 
 export default function SponsorBlockSettings({ value, onChange }: Props) {
   return (
-    <section className="grid gap-4 border-t border-border pt-4">
+    <section className="grid gap-3 border-t border-border pt-3">
       <div>
         <h4 className="text-lead font-bold">SponsorBlock</h4>
         <p className="m-0 leading-[1.45] text-muted">

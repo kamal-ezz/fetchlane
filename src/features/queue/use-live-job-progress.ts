@@ -1,11 +1,9 @@
 import type { Job, JobState, Progress } from "@/lib/types";
 
-export interface LiveJobProgress {
+interface LiveJobProgress {
   active: boolean;
   downloadedBytes: number | null;
   etaSeconds: number | null;
-  fragmentCount: number | null;
-  fragmentIndex: number | null;
   indeterminate: boolean;
   percent: number | null;
   processing: boolean;
@@ -32,7 +30,7 @@ export function progressColor(state: JobState): string {
   }
 }
 
-export function useLiveJobProgress(
+export function liveJobProgress(
   job: Job,
   currentProgress: Progress = job.progress,
 ): LiveJobProgress {
@@ -56,8 +54,6 @@ export function useLiveJobProgress(
     active,
     downloadedBytes,
     etaSeconds,
-    fragmentCount: currentProgress.fragmentCount ?? null,
-    fragmentIndex: currentProgress.fragmentIndex ?? null,
     indeterminate,
     percent,
     processing: stage === "processing",

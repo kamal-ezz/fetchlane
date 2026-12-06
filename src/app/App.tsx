@@ -1,10 +1,33 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useHistory } from "@/features/history/use-history";
 import RuntimeStatus from "./RuntimeStatus";
 import BulkActions from "./BulkActions";
 import { useBulkActions } from "./use-bulk-actions";
-import AppHeader from "@/components/AppHeader";
+import AppHeader, { type AppView } from "@/components/AppHeader";
 import DownloadView from "@/features/downloads/DownloadView";
+
+import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { api } from "@/lib/api";
+import { clearTerminalHistory, jobs } from "@/stores/jobs";
+import { incognitoMode } from "@/stores/settings";
+import { useStore } from "zustand";
+import { errorMessage } from "@/lib/errors";
+import type { Job } from "@/lib/types";
+import { useDesktopWindow } from "@/app/use-desktop-window";
+import { WorkspaceSearch, WorkspaceToolbar } from "@/app/WorkspaceToolbar";
+import { useQueueReorder } from "@/app/use-queue-reorder";
+import { useDuplicateDownloadPrompt } from "@/lib/duplicate-download";
+import {
+  PAGE_SIZE,
+  countJobs,
+  jobSectionKey,
+  orderedActiveJobs,
+  type JobFilter,
+} from "@/app/job-workspace-model";
+
+import { filterJobsByQuery } from "@shared/job-search";
+import { useClampedPage } from "@/app/use-clamped-page";
 
 const JobRow = lazy(() => import("@/features/queue/JobRow"));
 const JobTable = lazy(() => import("@/features/queue/JobTable"));
@@ -21,27 +44,6 @@ const JobOptionsModal = lazy(
 const DuplicateDownloadDialog = lazy(
   () => import("@/features/downloads/DuplicateDownloadDialog"),
 );
-import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { api } from "@/lib/api";
-import { clearTerminalHistory, jobs } from "@/stores/jobs";
-import { useStore } from "@/stores/store";
-import { errorMessage } from "@/lib/errors";
-import { isTerminal, type Job } from "@/lib/types";
-import { useDesktopWindow } from "@/app/use-desktop-window";
-import PrimaryNavigation, { type AppView } from "@/app/PrimaryNavigation";
-import { WorkspaceSearch, WorkspaceToolbar } from "@/app/WorkspaceToolbar";
-import { useQueueReorder } from "@/app/use-queue-reorder";
-import { useDuplicateDownloadPrompt } from "@/lib/duplicate-download";
-import {
-  activeJobs as selectActiveJobs,
-  countJobs,
-  filterJobs,
-  jobSectionKey,
-  orderJobs,
-  queuedJobIds,
-  type JobFilter,
-} from "@/app/job-workspace-model";
 
 const VIEW_KEY = "fetchlane-view";
 
@@ -72,7 +74,9 @@ export default function App() {
   const jobMap = useStore(jobs);
   const duplicatePrompt = useDuplicateDownloadPrompt();
   const { isMaximized, platform, startupError } = useDesktopWindow();
+  const incognito = useStore(incognitoMode);
   const [showSettings, setShowSettings] = useState(false);
+  const prepareSettingsToQuit = useRef<(() => Promise<boolean>) | null>(null);
   const [showBatchImport, setShowBatchImport] = useState(false);
   const [optionsJob, setOptionsJob] = useState<Job | null>(null);
   const [filter, setFilter] = useState<JobFilter>("all");
@@ -80,15 +84,21 @@ export default function App() {
   const [queueActionError, setQueueActionError] = useState<string | null>(null);
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
   const [view, setViewState] = useState<AppView>(() => {
-    const storedView = localStorage.getItem(VIEW_KEY);
-    if (storedView === "download") return storedView;
-    // "queue" and "history" were separate views before they merged.
-    return storedView === "downloads" ||
-      storedView === "queue" ||
-      storedView === "history"
+    return localStorage.getItem(VIEW_KEY) === "downloads"
       ? "downloads"
       : "download";
   });
+
+  useEffect(() => {
+    const unsubscribe = api.onPrepareQuit(async (id) => {
+      const allow = await (
+        prepareSettingsToQuit.current?.() ?? Promise.resolve(true)
+      ).catch(() => false);
+      await api.completeQuitGuard(id, allow);
+    });
+    void api.setQuitGuardReady();
+    return unsubscribe;
+  }, []);
 
   function setView(next: AppView) {
     setViewState(next);
@@ -97,83 +107,73 @@ export default function App() {
   }
 
   const historyPage = useHistory(queueQuery);
-  const history = historyPage.jobs;
-  const ordered = useMemo(() => orderJobs(jobMap), [jobMap]);
-  const activeJobs = useMemo(() => selectActiveJobs(ordered), [ordered]);
-  const filtered = useMemo(
+  const history = filter === "active" ? [] : historyPage.jobs;
+  const historyLoading = filter !== "active" && historyPage.loading;
+  const activeJobs = useMemo(() => orderedActiveJobs(jobMap), [jobMap]);
+  const filteredActive = useMemo(
     () =>
-      filterJobs({
-        active: activeJobs,
-        history,
-        filter,
-        query: queueQuery,
-      }),
-    [activeJobs, filter, history, queueQuery],
+      filter === "finished" ? [] : filterJobsByQuery(activeJobs, queueQuery),
+    [activeJobs, filter, queueQuery],
   );
-  const [activePage, setActivePage] = useState(0);
-  const filteredActive = filtered.filter((job) => !isTerminal(job.state));
+  const [activePage, setActivePage] = useClampedPage(filteredActive.length);
+  const hasMatches = filteredActive.length + history.length > 0;
   const visibleActive = filteredActive.slice(
-    activePage * 25,
-    (activePage + 1) * 25,
+    activePage * PAGE_SIZE,
+    (activePage + 1) * PAGE_SIZE,
   );
-  const bulk = useBulkActions([
-    ...visibleActive,
-    ...(filter === "active" ? [] : history),
-  ]);
+  const bulk = useBulkActions([...visibleActive, ...history]);
   const counts = useMemo(
-    () => ({ ...countJobs(activeJobs, []), done: historyPage.total }),
+    () => countJobs(activeJobs, historyPage.total),
     [activeJobs, historyPage.total],
   );
-  const queuedIds = useMemo(() => queuedJobIds(activeJobs), [activeJobs]);
+  const queuedIds = useMemo(
+    () =>
+      activeJobs
+        .filter((job) => job.state === "queued" && job.queuePosition !== null)
+        .map((job) => job.id),
+    [activeJobs],
+  );
   const reorder = useQueueReorder(queuedIds, jobMap, setQueueActionError);
 
-  async function clearHistory() {
+  async function runQueueAction(action: () => Promise<unknown>) {
+    setQueueActionError(null);
+    try {
+      await action();
+    } catch (error) {
+      setQueueActionError(errorMessage(error));
+    }
+  }
+
+  function clearHistory() {
     setConfirmClearHistory(false);
-    setQueueActionError(null);
-    try {
-      await clearTerminalHistory();
-    } catch (error) {
-      setQueueActionError(errorMessage(error));
-    }
+    return runQueueAction(() => clearTerminalHistory());
   }
 
-  async function pauseAll() {
-    setQueueActionError(null);
-    try {
-      await api.pauseAll();
-    } catch (error) {
-      setQueueActionError(errorMessage(error));
-    }
-  }
+  const pauseAll = () => runQueueAction(() => api.pauseAll());
 
-  async function resumePaused() {
-    setQueueActionError(null);
-    try {
-      await Promise.all(
+  const resumePaused = () =>
+    runQueueAction(() =>
+      Promise.all(
         activeJobs
           .filter((job) => job.state === "paused")
           .map((job) => api.resume(job.id)),
-      );
-    } catch (error) {
-      setQueueActionError(errorMessage(error));
-    }
-  }
+      ),
+    );
 
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       <AppHeader
         platform={platform}
         isMaximized={isMaximized}
+        view={view}
+        activeCount={counts.active}
+        incognito={incognito}
+        onViewChange={setView}
+        onToggleIncognito={() => incognitoMode.replace(!incognito)}
         onOpenSettings={() => setShowSettings(true)}
       />
 
-      <PrimaryNavigation
-        view={view}
-        activeCount={counts.active}
-        onChange={setView}
-      />
-
-      <main className="mx-auto min-h-0 w-full max-w-[900px] flex-1 overflow-y-auto p-5">
+      <main className="mx-auto min-h-0 w-full max-w-[960px] flex-1 overflow-y-auto px-5 py-6 sm:px-8 sm:py-8">
         <RuntimeStatus />
         {startupError && (
           <Alert variant="danger" layout="split" className="mb-4">
@@ -192,13 +192,12 @@ export default function App() {
           </Alert>
         )}
         {view === "download" ? (
-          <DownloadView
-            activeDownloadCount={counts.active}
-            onOpenBatchImport={() => setShowBatchImport(true)}
-            onShowDownloads={() => setView("downloads")}
-          />
+          <DownloadView onOpenBatchImport={() => setShowBatchImport(true)} />
         ) : (
           <section className="mt-0" aria-label="Downloads">
+            <h1 className="mb-6 text-display font-semibold tracking-tight">
+              Downloads
+            </h1>
             <WorkspaceToolbar
               filter={filter}
               counts={counts}
@@ -221,7 +220,7 @@ export default function App() {
                 }}
               />
             )}
-            {filtered.length > 0 && <BulkActions bulk={bulk} />}
+            {hasMatches && <BulkActions bulk={bulk} />}
             {counts.queued > 1 && (
               <p className="mt-[-0.25rem] mb-[0.7rem] text-mini text-muted">
                 Drag queued downloads to reorder them, or use their move
@@ -238,33 +237,6 @@ export default function App() {
                 </AlertDescription>
               </Alert>
             )}
-            {counts.recovered > 0 && (
-              <Alert
-                variant="warn"
-                layout="split"
-                role="status"
-                className="my-3"
-              >
-                <div className="grid min-w-0 gap-[0.2rem]">
-                  <AlertTitle>
-                    {counts.recovered} interrupted download
-                    {counts.recovered === 1 ? "" : "s"} recovered
-                  </AlertTitle>
-                  <AlertDescription className="truncate">
-                    Partial files are preserved and yt-dlp will continue them
-                    when resumed.
-                  </AlertDescription>
-                </div>
-                <Button
-                  variant="outline"
-                  size="toolbar"
-                  className="flex-none border-edge-warn font-semibold"
-                  onClick={() => void resumePaused()}
-                >
-                  Resume recovered
-                </Button>
-              </Alert>
-            )}
             {historyPage.error && (
               <Alert variant="danger">
                 <AlertDescription>{historyPage.error}</AlertDescription>
@@ -273,8 +245,8 @@ export default function App() {
                 </Button>
               </Alert>
             )}
-            {filtered.length === 0 && !historyPage.loading ? (
-              <div className="px-4 py-12 text-center text-muted">
+            {!hasMatches && !historyLoading ? (
+              <div className="px-4 py-6 text-center text-muted">
                 <EmptyWorkspace
                   hasJobs={activeJobs.length + historyPage.total > 0}
                   onShowDownload={() => setView("download")}
@@ -283,23 +255,20 @@ export default function App() {
             ) : (
               <Suspense
                 fallback={
-                  <div className="px-4 py-12 text-center text-muted">
+                  <div className="px-4 py-8 text-center text-muted">
                     Loading downloads…
                   </div>
                 }
               >
                 <JobTable
                   jobs={visibleActive}
-                  serverPagination={{
-                    page: activePage,
-                    total: filteredActive.length,
-                    onPageChange: (page) => {
-                      bulk.clear();
-                      setActivePage(page);
-                    },
+                  page={activePage}
+                  total={filteredActive.length}
+                  onPageChange={(page) => {
+                    bulk.clear();
+                    setActivePage(page);
                   }}
-                  paginationKey={`${filter}:${queueQuery}`}
-                  renderRow={(job, index, firstOnPage) => (
+                  renderRow={(job, index) => (
                     <JobRow
                       key={job.id}
                       job={job}
@@ -310,29 +279,23 @@ export default function App() {
                       draggable={
                         job.state === "queued" && job.queuePosition !== null
                       }
-                      sectionLabel={firstOnPage || index === 0}
-                      onDownloadAgain={
-                        isTerminal(job.state) ? setOptionsJob : undefined
-                      }
+                      sectionLabel={index === 0}
                     />
                   )}
                 />
                 {filter !== "active" &&
-                  (historyPage.loading ? (
+                  (historyLoading ? (
                     <p role="status">Loading history…</p>
                   ) : (
                     <JobTable
                       jobs={history}
-                      paginationKey={queueQuery}
-                      serverPagination={{
-                        page: historyPage.page,
-                        total: historyPage.matched,
-                        onPageChange: (page) => {
-                          bulk.clear();
-                          historyPage.setPage(page);
-                        },
+                      page={historyPage.page}
+                      total={historyPage.matched}
+                      onPageChange={(page) => {
+                        bulk.clear();
+                        historyPage.setPage(page);
                       }}
-                      renderRow={(job, index, firstOnPage) => (
+                      renderRow={(job, index) => (
                         <JobRow
                           key={job.id}
                           job={job}
@@ -342,7 +305,7 @@ export default function App() {
                           selectionDisabled={bulk.busy}
                           onSelect={(checked) => bulk.toggle(job.id, checked)}
                           sectionLabel={
-                            firstOnPage ||
+                            index === 0 ||
                             jobSectionKey(history[index - 1]) !==
                               jobSectionKey(job)
                           }
@@ -367,7 +330,10 @@ export default function App() {
           />
         )}
         {showSettings && (
-          <SettingsModal onClose={() => setShowSettings(false)} />
+          <SettingsModal
+            onClose={() => setShowSettings(false)}
+            prepareToQuit={prepareSettingsToQuit}
+          />
         )}
         {showBatchImport && (
           <BatchImportModal

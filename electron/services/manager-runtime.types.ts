@@ -8,7 +8,6 @@ export interface RunningJob {
   retryTimer: NodeJS.Timeout | null;
   wakeRetryWait: (() => void) | null;
   forceKillTimer: NodeJS.Timeout | null;
-  attempt: number;
   // Set for the first attempt after a merge failure; later attempts resume.
   forceOverwrites: boolean;
   tracker: StreamProgressTracker;

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
+import { whileCurrent } from "@/lib/while-current";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
+import { PAGE_SIZE } from "@/app/job-workspace-model";
+import type { HistoryPage } from "@/lib/types";
 import { historyRevision } from "@/stores/jobs";
-import { useStore } from "@/stores/store";
-import type { HistoryPage } from "../../../electron/services/db";
+import { useStore } from "zustand";
 
-const PAGE_SIZE = 25;
 // Each search scans the whole history in the database, so wait for a pause
 // in typing instead of running one per keystroke.
 const SEARCH_DELAY_MS = 200;
@@ -39,27 +40,27 @@ export function useHistory(query: string) {
   const [loaded, setLoaded] = useState<LoadedPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+  // A page past the end (after deletions) moves back to the last one.
+  const showPage = (
+    loadedSearch: string,
+    loadedPage: number,
+    next: HistoryPage,
+  ) => {
+    const lastPage = Math.max(0, Math.ceil(next.matched / PAGE_SIZE) - 1);
+    if (loadedPage > lastPage) {
+      setPage(lastPage);
+      return;
+    }
+    setLoaded({ search: loadedSearch, page: loadedPage, result: next });
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: mutations and explicit retries invalidate the current database page
   useEffect(() => {
-    let cancelled = false;
     setError(null);
-    void api
-      .historyPage(search, page * PAGE_SIZE)
-      .then((next) => {
-        if (cancelled) return;
-        const lastPage = Math.max(0, Math.ceil(next.matched / PAGE_SIZE) - 1);
-        if (page > lastPage) {
-          setPage(lastPage);
-          return;
-        }
-        setLoaded({ search, page, result: next });
-      })
-      .catch((cause) => {
-        if (!cancelled) setError(errorMessage(cause));
-      });
-    return () => {
-      cancelled = true;
-    };
+    return whileCurrent(
+      api.historyPage(search, page * PAGE_SIZE, PAGE_SIZE),
+      (next) => showPage(search, page, next),
+      (cause) => setError(errorMessage(cause)),
+    );
   }, [search, page, revision, retry]);
   // Reloading after downloads finish keeps the current page on screen; only
   // the first load, a new search or another page starts out empty.

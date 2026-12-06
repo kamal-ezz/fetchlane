@@ -1,8 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>
-<clipPath id="sq"><rect width="512" height="512" rx="96"/></clipPath>
-<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#191724"/><stop offset="0.359" stop-color="#2a2238"/></linearGradient>
-<radialGradient id="halo"><stop offset="0" stop-color="#ebbcba" stop-opacity=".28"/><stop offset="1" stop-color="#ebbcba" stop-opacity="0"/></radialGradient>
-<linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6c177"/><stop offset=".5" stop-color="#ebbcba"/></linearGradient>
-<linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26233a"/><stop offset="1" stop-color="#1f1d2e"/></linearGradient>
-<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c4a7e7"/><stop offset="1" stop-color="#ebbcba"/></linearGradient>
-</defs><g clip-path="url(#sq)"><rect width="512" height="512" fill="url(#sky)"/><rect y="184" width="512" height="328" fill="#191724"/><polygon points="224.3,184.0 287.7,184.0 504.0,512.0 8.0,512.0" fill="url(#road)"/><polygon points="224.3,184.0 235.6,184.0 96.0,512.0 8.0,512.0" fill="url(#edge)"/><polygon points="287.7,184.0 276.4,184.0 416.0,512.0 504.0,512.0" fill="url(#edge)"/><path d="M256 196V400M182 330l74 74 74-74" fill="none" stroke="#f6c177" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <circle cx="256" cy="256" r="224" fill="#27272a" stroke="#d4d4d8" stroke-width="24"/>
+  <circle cx="256" cy="256" r="238" fill="none" stroke="#18181b" stroke-width="8"/>
+  <circle cx="256" cy="256" r="184" fill="#141417"/>
+  <rect x="158" y="128" width="20" height="112" rx="10" fill="#52525b"/>
+  <rect x="334" y="128" width="20" height="112" rx="10" fill="#52525b"/>
+  <path d="M220 100h72v156h68l-104 120-104-120h68Z" fill="#fafafa"/>
+  <path d="M256 100h36v156h68l-104 120Z" fill="#d4d4d8"/>
+  <rect x="162" y="384" width="188" height="22" rx="11" fill="#71717a"/>
+</svg>

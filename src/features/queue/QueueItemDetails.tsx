@@ -13,7 +13,6 @@ export default function QueueItemDetails({ job }: { job: Job }) {
           <Detail label="Source" title={job.spec.url}>
             {job.spec.url}
           </Detail>
-          <Detail label="Preset">{job.spec.presetId ?? "Custom"}</Detail>
           <Detail label="Format">
             <code>{job.spec.format ?? "Automatic"}</code>
           </Detail>

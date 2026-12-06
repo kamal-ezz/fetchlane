@@ -28,7 +28,7 @@ describe("jobFormSchema", () => {
       outputDir: " /tmp/downloads ",
       retries: "10",
       concurrentFragments: "",
-      proxy: " socks5://proxy.example:1080 ",
+      proxy: " https://proxy.example:8443 ",
     });
 
     expect(result.success).toBe(true);
@@ -38,17 +38,21 @@ describe("jobFormSchema", () => {
       outputDir: "/tmp/downloads",
       retries: 10,
       concurrentFragments: undefined,
-      proxy: "socks5://proxy.example:1080",
+      proxy: "https://proxy.example:8443",
     });
   });
 
-  it("rejects malformed proxy endpoints", () => {
+  it.each([
+    "socks5://proxy.example:1080",
+    "https://proxy.example/path",
+    "http://127.0.0.1:8080",
+  ])("rejects unsupported proxy %s", (proxy) => {
     const result = jobFormSchema.safeParse({
       url: "https://example.com/video",
       outputDir: "/tmp/downloads",
       retries: "",
       concurrentFragments: "1",
-      proxy: "socks5://",
+      proxy,
     });
 
     expect(result.success).toBe(false);
@@ -68,6 +72,8 @@ describe("settingsSchema", () => {
       desktopNotifications: true,
       historyRetentionDays: 30,
       sponsorblock: { action: "none", categories: [] },
+      downloadQuality: { quality: "720", type: "webm" },
+      cookiesBrowser: "firefox",
     });
 
     expect(result.success).toBe(true);

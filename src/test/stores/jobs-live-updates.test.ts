@@ -1,12 +1,12 @@
 import { beforeAll, expect, it, vi } from "vitest";
-import type { Job } from "@/lib/types";
+import { jobFixture } from "../fixtures/job";
+import { emptyProgress } from "@shared/job.types";
 import { historyRevision, initJobs, jobLogs, jobProgress } from "@/stores/jobs";
 
-type Listener = (data: unknown) => void;
-let added: Listener;
-let state: Listener;
-let progress: Listener;
-let log: Listener;
+let added: Parameters<Window["electronAPI"]["onJobsAdded"]>[0];
+let state: Parameters<Window["electronAPI"]["onJobState"]>[0];
+let progress: Parameters<Window["electronAPI"]["onJobProgress"]>[0];
+let log: Parameters<Window["electronAPI"]["onJobLog"]>[0];
 
 beforeAll(async () => {
   await initJobs();
@@ -16,18 +16,6 @@ beforeAll(async () => {
   log = vi.mocked(window.electronAPI.onJobLog).mock.calls[0][0];
 });
 
-function job(id: string, patch: Partial<Job> = {}): Job {
-  return {
-    id,
-    state: "running",
-    spec: {},
-    progress: { percent: 0 },
-    logTail: [],
-    finishedAt: null,
-    ...patch,
-  } as Job;
-}
-
 function nextFrame(): Promise<unknown> {
   return new Promise((resolve) => requestAnimationFrame(resolve));
 }
@@ -36,8 +24,8 @@ it("reloads history for the first finished job and once more for the rest of a b
   vi.useFakeTimers();
   try {
     const ids = ["done-1", "done-2", "done-3", "done-4"];
-    added({ jobs: ids.map((id) => job(id)) });
-    const before = historyRevision.getSnapshot();
+    added({ jobs: ids.map((id) => jobFixture(id)) });
+    const before = historyRevision.getState();
 
     for (const id of ids) {
       state({
@@ -49,47 +37,47 @@ it("reloads history for the first finished job and once more for the rest of a b
         finishedAt: 1,
       });
     }
-    expect(historyRevision.getSnapshot()).toBe(before + 1);
+    expect(historyRevision.getState()).toBe(before + 1);
 
     vi.advanceTimersByTime(300);
-    expect(historyRevision.getSnapshot()).toBe(before + 2);
+    expect(historyRevision.getState()).toBe(before + 2);
     vi.advanceTimersByTime(300);
-    expect(historyRevision.getSnapshot()).toBe(before + 2);
+    expect(historyRevision.getState()).toBe(before + 2);
   } finally {
     vi.useRealTimers();
   }
 });
 
 it("does not reload history when unfinished jobs are added", () => {
-  const before = historyRevision.getSnapshot();
+  const before = historyRevision.getState();
 
-  added({ jobs: [job("new", { state: "queued" })] });
+  added({ jobs: [jobFixture("new", { state: "queued" })] });
 
-  expect(historyRevision.getSnapshot()).toBe(before);
+  expect(historyRevision.getState()).toBe(before);
 });
 
 it("applies a frame's progress events as one store update", async () => {
-  added({ jobs: [job("a"), job("b")] });
+  added({ jobs: [jobFixture("a"), jobFixture("b")] });
   const updates = vi.fn();
   const unsubscribe = jobProgress.subscribe(updates);
 
-  progress({ id: "a", progress: { percent: 10 } });
-  progress({ id: "a", progress: { percent: 20 } });
-  progress({ id: "b", progress: { percent: 30 } });
+  progress({ id: "a", progress: { ...emptyProgress(), percent: 10 } });
+  progress({ id: "a", progress: { ...emptyProgress(), percent: 20 } });
+  progress({ id: "b", progress: { ...emptyProgress(), percent: 30 } });
   expect(updates).not.toHaveBeenCalled();
   await nextFrame();
   unsubscribe();
 
   expect(updates).toHaveBeenCalledTimes(1);
-  expect(jobProgress.getSnapshot().get("a")?.percent).toBe(20);
-  expect(jobProgress.getSnapshot().get("b")?.percent).toBe(30);
+  expect(jobProgress.getState().get("a")?.percent).toBe(20);
+  expect(jobProgress.getState().get("b")?.percent).toBe(30);
 });
 
 it("does not repeat buffered log lines that an added job already carries", async () => {
   log({ logs: [{ id: "retry", lines: ["retry requested"] }] });
   added({
     jobs: [
-      job("retry", {
+      jobFixture("retry", {
         state: "failed",
         logTail: ["previous failure", "retry requested"],
       }),
@@ -97,7 +85,7 @@ it("does not repeat buffered log lines that an added job already carries", async
   });
   await nextFrame();
 
-  expect(jobLogs.getSnapshot().get("retry")).toEqual([
+  expect(jobLogs.getState().get("retry")).toEqual([
     "previous failure",
     "retry requested",
   ]);

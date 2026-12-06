@@ -2,10 +2,8 @@ import * as fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import * as path from "node:path";
 
-export type StorageStatus = "ready" | "warning" | "error";
-
 export interface StorageCheck {
-  status: StorageStatus;
+  status: "ready" | "warning" | "error";
   directory: string;
   requiredBytes: number | null;
   freeBytes: number | null;
@@ -13,276 +11,137 @@ export interface StorageCheck {
   error: string | null;
 }
 
-export interface StorageCheckInternals {
-  stat(directory: string): Promise<{ isDirectory(): boolean }>;
-  open(file: string, flags: string): Promise<{ close(): Promise<void> }>;
-  unlink(file: string): Promise<void>;
-  statfs?: (directory: string) => Promise<{
-    bavail: number | bigint;
-    bsize: number | bigint;
-  }>;
-}
-
 const SAFETY_MARGIN_RATIO = 0.1;
 const MINIMUM_SAFETY_MARGIN_BYTES = 64 * 1024 * 1024;
 
-const defaultInternals: StorageCheckInternals = {
-  stat: (directory) => fs.stat(directory),
-  open: (file, flags) => fs.open(file, flags),
-  unlink: (file) => fs.unlink(file),
-  statfs:
-    typeof fs.statfs === "function"
-      ? (directory) => fs.statfs(directory)
-      : undefined,
-};
-
+// The IPC handler has already checked that requiredBytes is a finite,
+// non-negative number.
 export async function checkOutputStorage(
   directory: string,
-  requiredBytes?: number | null,
-  internals: StorageCheckInternals = defaultInternals,
+  requiredBytes: number | null = null,
 ): Promise<StorageCheck> {
-  const normalizedRequired = normalizeRequiredBytes(requiredBytes);
-  if (normalizedRequired === "invalid") {
-    return result(
-      directory,
-      "error",
-      null,
-      null,
-      "The required storage estimate is invalid. Try the download again.",
-      "invalid-requirement",
-    );
-  }
+  const required = requiredBytes === null ? null : Math.ceil(requiredBytes);
+  const check = (
+    status: StorageCheck["status"],
+    error: string | null,
+    message: string,
+    freeBytes: number | null = null,
+  ): StorageCheck => ({
+    status,
+    directory,
+    requiredBytes: required,
+    freeBytes,
+    message,
+    error,
+  });
 
-  let stats: { isDirectory(): boolean };
+  let isDirectory = false;
   try {
-    stats = await internals.stat(directory);
+    isDirectory = (await fs.stat(directory)).isDirectory();
   } catch (cause) {
-    return result(
-      directory,
-      "error",
-      normalizedRequired,
-      null,
-      statFailureMessage(cause),
-      statFailureCode(cause),
-    );
-  }
-
-  if (!stats.isDirectory()) {
-    return result(
-      directory,
-      "error",
-      normalizedRequired,
-      null,
-      "Output path is not a directory. Choose a folder.",
-      "not-directory",
-    );
-  }
-
-  const probeFailure = await probeWritable(directory, internals);
-  if (probeFailure) {
-    return result(
-      directory,
-      "error",
-      normalizedRequired,
-      null,
-      writableFailureMessage(probeFailure),
-      "not-writable",
-    );
-  }
-
-  const freeSpace = await readFreeBytes(directory, internals.statfs);
-  if (freeSpace.value !== null && normalizedRequired !== null) {
-    if (freeSpace.value < normalizedRequired) {
-      return result(
-        directory,
+    const code = errorCode(cause);
+    if (code === "ENOENT")
+      return check(
         "error",
-        normalizedRequired,
-        freeSpace.value,
-        "There is not enough free space for this download. Free up space or choose another folder.",
-        "insufficient-space",
+        "not-found",
+        "Output folder was not found. Choose an existing folder.",
       );
-    }
-
-    if (freeSpace.value < requiredWithSafetyMargin(normalizedRequired)) {
-      return result(
-        directory,
-        "warning",
-        normalizedRequired,
-        freeSpace.value,
-        "Free space is close to the estimated download size. Choose another folder or free up space.",
-        "low-space",
+    if (code !== "ENOTDIR")
+      return check(
+        "error",
+        code === "EACCES" || code === "EPERM" ? "not-readable" : "check-failed",
+        "Output folder could not be checked. Check the path and permissions.",
       );
-    }
   }
-
-  if (freeSpace.value === 0) {
-    return result(
-      directory,
+  if (!isDirectory)
+    return check(
       "error",
-      normalizedRequired,
-      freeSpace.value,
-      "The output folder has no free space. Free up space or choose another folder.",
-      "low-space",
+      "not-directory",
+      "Output path is not a directory. Choose a folder.",
     );
-  }
 
-  if (freeSpace.unsupported || freeSpace.value === null) {
-    return result(
-      directory,
+  const writeFailure = await probeWritable(directory);
+  if (writeFailure)
+    return check(
+      "error",
+      "not-writable",
+      ["EACCES", "EPERM", "EROFS"].includes(errorCode(writeFailure) ?? "")
+        ? "Output folder is not writable. Choose a writable folder or update its permissions."
+        : "Could not write to the output folder. Check the path and permissions.",
+    );
+
+  const free = await readFreeBytes(directory);
+  if (free !== null && required !== null) {
+    if (free < required)
+      return check(
+        "error",
+        "insufficient-space",
+        "There is not enough free space for this download. Free up space or choose another folder.",
+        free,
+      );
+    const margin = Math.max(
+      MINIMUM_SAFETY_MARGIN_BYTES,
+      required * SAFETY_MARGIN_RATIO,
+    );
+    if (free < Math.min(Number.MAX_SAFE_INTEGER, required + margin))
+      return check(
+        "warning",
+        "low-space",
+        "Free space is close to the estimated download size. Choose another folder or free up space.",
+        free,
+      );
+  }
+  if (free === 0)
+    return check(
+      "error",
+      "low-space",
+      "The output folder has no free space. Free up space or choose another folder.",
+      free,
+    );
+  if (free === null)
+    return check(
       "ready",
-      normalizedRequired,
       null,
       "Output folder is writable; free space could not be measured.",
-      null,
     );
-  }
-
-  return result(
-    directory,
-    "ready",
-    normalizedRequired,
-    freeSpace.value,
-    "Output folder is ready.",
-    null,
-  );
+  return check("ready", null, "Output folder is ready.", free);
 }
 
-function result(
-  directory: string,
-  status: StorageStatus,
-  requiredBytes: number | null,
-  freeBytes: number | null,
-  message: string,
-  error: string | null,
-): StorageCheck {
-  return { status, directory, requiredBytes, freeBytes, message, error };
-}
-
-function normalizeRequiredBytes(
-  requiredBytes: number | null | undefined,
-): number | null | "invalid" {
-  if (requiredBytes === undefined || requiredBytes === null) return null;
-  if (!Number.isFinite(requiredBytes) || requiredBytes < 0) return "invalid";
-  return Math.ceil(requiredBytes);
-}
-
-function requiredWithSafetyMargin(requiredBytes: number): number {
-  const margin = Math.max(
-    MINIMUM_SAFETY_MARGIN_BYTES,
-    requiredBytes * SAFETY_MARGIN_RATIO,
-  );
-  return Math.min(Number.MAX_SAFE_INTEGER, requiredBytes + margin);
-}
-
-async function probeWritable(
-  directory: string,
-  internals: StorageCheckInternals,
-): Promise<unknown | null> {
+// Returns the first error from creating, closing, or removing a probe file.
+async function probeWritable(directory: string): Promise<unknown> {
   const probeFile = path.join(
     directory,
     `.fetchlane-write-test-${randomUUID()}`,
   );
-  let handle: { close(): Promise<void> } | null = null;
-  let failure: unknown = null;
-
+  let handle: fs.FileHandle;
   try {
-    handle = await internals.open(probeFile, "wx");
+    handle = await fs.open(probeFile, "wx");
   } catch (cause) {
+    return cause;
+  }
+  let failure: unknown = null;
+  await handle.close().catch((cause: unknown) => {
     failure = cause;
-  }
-
-  if (handle) {
-    try {
-      await handle.close();
-    } catch (cause) {
-      failure = cause;
-    }
-
-    try {
-      await internals.unlink(probeFile);
-    } catch (cause) {
-      if (!isCode(cause, "ENOENT")) failure ??= cause;
-    }
-  }
-
+  });
+  await fs.unlink(probeFile).catch((cause: unknown) => {
+    if (errorCode(cause) !== "ENOENT") failure ??= cause;
+  });
   return failure;
 }
 
-async function readFreeBytes(
-  directory: string,
-  statfs: StorageCheckInternals["statfs"],
-): Promise<{ value: number | null; unsupported: boolean }> {
-  if (!statfs) return { value: null, unsupported: true };
-
+async function readFreeBytes(directory: string): Promise<number | null> {
   try {
-    const stats = await statfs(directory);
-    const availableBlocks = Number(stats.bavail);
+    const stats = await fs.statfs(directory);
+    const blocks = Number(stats.bavail);
     const blockSize = Number(stats.bsize);
-    const freeBytes = availableBlocks * blockSize;
-
-    if (
-      !Number.isFinite(availableBlocks) ||
-      !Number.isFinite(blockSize) ||
-      availableBlocks < 0 ||
-      blockSize < 0 ||
-      !Number.isFinite(freeBytes)
-    ) {
-      return { value: null, unsupported: false };
-    }
-
-    return {
-      value: Math.min(Number.MAX_SAFE_INTEGER, Math.floor(freeBytes)),
-      unsupported: false,
-    };
-  } catch (cause) {
-    return { value: null, unsupported: isStatfsUnsupported(cause) };
+    const bytes = blocks * blockSize;
+    if (blocks < 0 || blockSize < 0 || !Number.isFinite(bytes)) return null;
+    return Math.min(Number.MAX_SAFE_INTEGER, Math.floor(bytes));
+  } catch {
+    return null;
   }
 }
 
-function statFailureMessage(cause: unknown): string {
-  if (isCode(cause, "ENOENT")) {
-    return "Output folder was not found. Choose an existing folder.";
-  }
-  if (isCode(cause, "ENOTDIR")) {
-    return "Output path is not a directory. Choose a folder.";
-  }
-  return "Output folder could not be checked. Check the path and permissions.";
-}
-
-function statFailureCode(cause: unknown): string {
-  if (isCode(cause, "ENOENT")) return "not-found";
-  if (isCode(cause, "ENOTDIR")) return "not-directory";
-  if (isCode(cause, "EACCES") || isCode(cause, "EPERM")) return "not-readable";
-  return "check-failed";
-}
-
-function writableFailureMessage(cause: unknown): string {
-  if (
-    isCode(cause, "EACCES") ||
-    isCode(cause, "EPERM") ||
-    isCode(cause, "EROFS")
-  ) {
-    return "Output folder is not writable. Choose a writable folder or update its permissions.";
-  }
-  return "Could not write to the output folder. Check the path and permissions.";
-}
-
-function isStatfsUnsupported(cause: unknown): boolean {
-  return [
-    "ENOSYS",
-    "ENOTSUP",
-    "EOPNOTSUPP",
-    "ENOTIMPLEMENTED",
-    "ERR_METHOD_NOT_IMPLEMENTED",
-    "ERR_NOT_IMPLEMENTED",
-  ].some((code) => isCode(cause, code));
-}
-
-function isCode(cause: unknown, code: string): boolean {
-  return (
-    typeof cause === "object" &&
-    cause !== null &&
-    "code" in cause &&
-    (cause as { code?: unknown }).code === code
-  );
+function errorCode(cause: unknown): string | undefined {
+  return (cause as NodeJS.ErrnoException | null | undefined)?.code;
 }

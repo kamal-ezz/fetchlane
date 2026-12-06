@@ -31,6 +31,32 @@ describe("safe proxy", () => {
     ).resolves.toBe(502);
   });
 
+  it("blocks private IP literals, which never reach the safe lookup", async () => {
+    const internal = http.createServer((_request, response) =>
+      response.end("internal service"),
+    );
+    await listen(internal);
+    const { port } = internal.address() as net.AddressInfo;
+    const proxy = await startSafeProxy();
+    proxies.push(proxy);
+    try {
+      await expect(
+        proxyHttpStatus(proxy.url, `127.0.0.1:${port}`),
+      ).resolves.toBe(502);
+      await expect(
+        proxyHttpStatus(proxy.url, `[::ffff:127.0.0.1]:${port}`),
+      ).resolves.toBe(502);
+      await expect(
+        proxyConnectStatus(proxy.url, "127.0.0.1", port),
+      ).resolves.toBe(502);
+      await expect(proxyConnectStatus(proxy.url, "[::1]", port)).resolves.toBe(
+        502,
+      );
+    } finally {
+      await closeServer(internal);
+    }
+  });
+
   it("reports why a tagged tunnel failed instead of only answering 502", async () => {
     const failures: ProxyFailure[] = [];
     const proxy = await startSafeProxy(
@@ -122,6 +148,7 @@ function proxyHttpStatus(proxyUrl: string, hostname: string): Promise<number> {
 function proxyConnectStatus(
   proxyUrl: string,
   hostname: string,
+  port = 443,
 ): Promise<number> {
   const proxy = new URL(proxyUrl);
   return new Promise((resolve, reject) => {
@@ -130,7 +157,7 @@ function proxyConnectStatus(
     socket.once("connect", () => {
       const authorization = proxyAuthorization(proxy);
       socket.write(
-        `CONNECT ${hostname}:443 HTTP/1.1\r\nHost: ${hostname}:443\r\n${authorization["Proxy-Authorization"] ? `Proxy-Authorization: ${authorization["Proxy-Authorization"]}\r\n` : ""}\r\n`,
+        `CONNECT ${hostname}:${port} HTTP/1.1\r\nHost: ${hostname}:${port}\r\n${authorization["Proxy-Authorization"] ? `Proxy-Authorization: ${authorization["Proxy-Authorization"]}\r\n` : ""}\r\n`,
       );
     });
     socket.on("data", (chunk) => {

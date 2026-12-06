@@ -1,33 +1,16 @@
-import type { Job, JobSpec } from "@/lib/types";
-import { createStore, useStore } from "@/stores/store";
+import type { JobSpec } from "@/lib/types";
+import { useStore } from "zustand";
+import { createStore } from "@/stores/store";
 
-export interface DuplicateDownloadPrompt {
+export { duplicateDownloadKey } from "@shared/duplicate-download";
+
+interface DuplicateDownloadPrompt {
   spec: JobSpec;
   copyNumber: number;
 }
 
 const prompt = createStore<DuplicateDownloadPrompt | null>(null);
 let resolvePending: ((confirmed: boolean) => void) | null = null;
-
-export {
-  duplicateDownloadKey,
-  isDuplicateDownload,
-} from "../../electron/core/duplicate-download";
-import { isDuplicateDownload } from "../../electron/core/duplicate-download";
-
-export function duplicateCount(jobs: Iterable<Job>, incoming: JobSpec): number {
-  let count = 0;
-  for (const job of jobs) {
-    if (
-      job.state !== "failed" &&
-      job.state !== "cancelled" &&
-      isDuplicateDownload(job.spec, incoming)
-    ) {
-      count += 1;
-    }
-  }
-  return count;
-}
 
 export function copyOutputTemplate(
   template: string | null,
@@ -46,12 +29,12 @@ export function requestDuplicateConfirmation(
   spec: JobSpec,
   copyNumber: number,
 ): Promise<boolean> {
-  if (prompt.getSnapshot()) {
+  if (prompt.getState()) {
     return Promise.reject(
       new Error("A duplicate download confirmation is already open."),
     );
   }
-  prompt.set({ spec, copyNumber });
+  prompt.replace({ spec, copyNumber });
   return new Promise((resolve) => {
     resolvePending = resolve;
   });
@@ -60,7 +43,7 @@ export function requestDuplicateConfirmation(
 export function resolveDuplicateConfirmation(confirmed: boolean) {
   const resolve = resolvePending;
   resolvePending = null;
-  prompt.set(null);
+  prompt.replace(null);
   resolve?.(confirmed);
 }
 

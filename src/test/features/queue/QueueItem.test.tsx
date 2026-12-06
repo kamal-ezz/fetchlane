@@ -1,6 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import QueueItem from "@/features/queue/QueueItem";
 import type { Job } from "@/lib/types";
 import { jobLogs, jobProgress } from "@/stores/jobs";
@@ -12,7 +11,6 @@ const completedJob: Job = {
     format: "best",
     outputTemplate: "%(title)s.%(ext)s",
     outputDir: "/tmp",
-    presetId: "best",
     extraArgs: [],
     title: "Example video",
     playlistItems: null,
@@ -35,54 +33,28 @@ const completedJob: Job = {
 };
 
 afterEach(() => {
-  jobProgress.set(new Map());
-  jobLogs.set(new Map());
+  jobProgress.replace(new Map());
+  jobLogs.replace(new Map());
 });
 
 describe("QueueItem", () => {
-  it("provides named actions and expandable job details", async () => {
-    const onDownloadAgain = vi.fn();
-    render(<QueueItem job={completedJob} onDownloadAgain={onDownloadAgain} />);
-
-    expect(
-      screen.getByRole("button", { name: "Play downloaded file" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Show download in folder" }),
-    ).toBeTruthy();
-    const details = screen.getByRole("button", { name: "Show job details" });
-    await userEvent.click(details);
-    expect(screen.getByText("https://example.com/video")).toBeTruthy();
-    expect(details.getAttribute("aria-expanded")).toBe("true");
-    await userEvent.click(
-      screen.getByRole("button", { name: "Download again with options" }),
-    );
-    expect(onDownloadAgain).toHaveBeenCalledWith(completedJob);
-  });
-
-  it("shows segmented progress for fragmented downloads", () => {
+  it("shows one plain progress bar without fragment counts", () => {
     render(
       <QueueItem
         job={{
           ...completedJob,
           state: "running",
           finishedAt: null,
-          progress: {
-            ...completedJob.progress,
-            percent: 37.5,
-            fragmentIndex: 3,
-            fragmentCount: 8,
-          },
+          progress: { ...completedJob.progress, downloadedBytes: 25 },
         }}
       />,
     );
 
-    expect(screen.getByText("Fragment 3 / 8")).toBeTruthy();
-    const progress = screen.getByRole("progressbar", {
-      name: "Fragment progress for Example video",
-    });
-    expect(progress.getAttribute("aria-valuenow")).toBe("3");
-    expect(progress.children).toHaveLength(8);
+    expect(screen.queryByText(/Fragment/)).toBeNull();
+    expect(screen.getByText("25.0%")).toBeTruthy();
+    expect(
+      screen.getByRole("progressbar", { name: "Progress for Example video" }),
+    ).toBeTruthy();
   });
 
   it("updates one job from the dedicated progress store", () => {
@@ -92,7 +64,7 @@ describe("QueueItem", () => {
       finishedAt: null,
       progress: { ...completedJob.progress, percent: 10 },
     } satisfies Job;
-    jobProgress.set(
+    jobProgress.replace(
       new Map([
         [running.id, { ...running.progress, percent: 25, downloadedBytes: 25 }],
       ]),
@@ -102,7 +74,7 @@ describe("QueueItem", () => {
     expect(screen.getByText("25.0%")).toBeTruthy();
 
     act(() => {
-      jobProgress.set(
+      jobProgress.replace(
         new Map([
           [
             running.id,

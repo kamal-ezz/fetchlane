@@ -1,12 +1,24 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { lookup } from "node:dns";
-import { mkdtemp, mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import * as http from "node:http";
 import type { AddressInfo } from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
 import { promisify } from "node:util";
 import { Agent } from "undici";
+import { videoPresetArgs, videoPresetSelector } from "../shared/video-preset";
+import { JobsDb } from "../services/db";
+import { emptyProgress } from "../shared/job.types";
 import {
   afterAll,
   afterEach,
@@ -25,16 +37,22 @@ vi.mock("../core/url-security", async (importOriginal) => ({
 vi.mock("../services/safe-network", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/safe-network")>()),
   createSafeLookup: () => lookup,
-  createSafeDispatcher: () => new Agent({ connect: { lookup } }),
+  createSafeDispatcher: async () => new Agent({ connect: { lookup } }),
 }));
 
-const [{ ExtractionPipeline }, { Manager }, { YtdlpBin }] = await Promise.all([
-  import("../extract/pipeline"),
-  import("../services/manager"),
-  import("../services/ytdlp"),
-]);
+const [{ ExtractionPipeline }, { Manager }, { YtdlpBin }, toolsModule] =
+  await Promise.all([
+    import("../extract/pipeline"),
+    import("../services/manager"),
+    import("../services/ytdlp"),
+    import("../services/tools"),
+  ]);
+// The same managed tools the app installs, kept between runs.
+const tools = toolsModule.toolPaths(
+  path.resolve("node_modules/.cache/fetchlane-tools"),
+);
 import type { ExtractionResult } from "../extract/types";
-import type { Job, JobSpec } from "../services/manager.types";
+import type { Job, JobSpec } from "../shared/job.types";
 
 const execFileAsync = promisify(execFile);
 const FIXTURE_ETAG = '"fetchlane-smoke-v1"';
@@ -47,6 +65,7 @@ interface SmokeFixture {
   outputDir: string;
   baseUrl: string;
   media: Buffer;
+  mediaRanges: string[];
   close(): Promise<void>;
 }
 
@@ -55,10 +74,15 @@ let ytdlp: InstanceType<typeof YtdlpBin>;
 let activeManager: InstanceType<typeof Manager> | null = null;
 
 beforeAll(async () => {
+  for (const id of ["ytDlp", "ffmpeg"] as const) {
+    const file = id === "ytDlp" ? tools.ytDlp : tools.ffprobe;
+    if (!(await stat(file).catch(() => null)))
+      await toolsModule.installTool(id, tools);
+  }
   fixture = await createSmokeFixture();
-  ytdlp = new YtdlpBin();
+  ytdlp = new YtdlpBin(tools);
   await ytdlp.ensure();
-});
+}, 600_000);
 
 afterAll(async () => {
   if (!fixture) return;
@@ -119,6 +143,8 @@ describe("download workflow smoke test", () => {
     const fourth = manager.enqueue({
       ...baseSpec(`${fixture.baseUrl}/ytdlp.html`),
       outputTemplate: "smoke-fourth.%(ext)s",
+      format: "bv*[ext=webm]+ba[ext=webm]/b[ext=webm]/best",
+      extraArgs: ["--merge-output-format", "webm", "--recode-video", "webm"],
     });
 
     await waitForJob(manager, throttled, (job) =>
@@ -151,6 +177,7 @@ describe("download workflow smoke test", () => {
     expect(completionOrder).toEqual([fourth, third, second, throttled]);
 
     const outputPaths = completed.map((job) => requiredOutputPath(job));
+    expect(path.extname(outputPaths[1]!)).toBe(".webm");
     expect(new Set(outputPaths).size).toBe(outputPaths.length);
     await Promise.all(
       outputPaths.map(async (outputPath) => {
@@ -158,10 +185,121 @@ describe("download workflow smoke test", () => {
       }),
     );
   });
+
+  it("preserves the earlier download when converting to another container", async () => {
+    const manager = new Manager(ytdlp, 1, () => {});
+    activeManager = manager;
+    const spec = {
+      ...baseSpec(`${fixture.baseUrl}/media.mp4`),
+      outputTemplate: "same-media.%(ext)s",
+    };
+    const originalId = manager.enqueue(spec);
+    const [original] = await waitForJobs(manager, [originalId]);
+    const originalFile = requiredOutputPath(original!);
+    const before = await readFile(originalFile);
+
+    const convertedId = manager.enqueue({
+      ...spec,
+      format: videoPresetSelector("best", "webm"),
+      extraArgs: [
+        ...videoPresetArgs("webm"),
+        "--no-mtime",
+        "--write-info-json",
+      ],
+    });
+    const [converted] = await waitForJobs(manager, [convertedId]);
+    const convertedFile = requiredOutputPath(converted!);
+    expect(convertedFile).toBe(path.join(fixture.outputDir, "same-media.webm"));
+    expect(await readFile(originalFile)).toEqual(before);
+    expect(
+      (
+        await stat(path.join(fixture.outputDir, "same-media.info.json"))
+      ).isFile(),
+    ).toBe(true);
+    expect(
+      (await readdir(fixture.outputDir)).some((name) =>
+        name.startsWith(".fetchlane-"),
+      ),
+    ).toBe(false);
+
+    const reusedId = manager.enqueue(spec);
+    const [reused] = await waitForJobs(manager, [reusedId]);
+    expect(requiredOutputPath(reused!)).toBe(originalFile);
+  });
+
+  it("retains converted media on collision and cleans up permanently removed jobs", async () => {
+    const manager = new Manager(ytdlp, 1, () => {});
+    activeManager = manager;
+    const existing = path.join(fixture.outputDir, "collision.webm");
+    await writeFile(existing, "existing file");
+    const id = manager.enqueue({
+      ...baseSpec(`${fixture.baseUrl}/media.mp4`),
+      outputTemplate: "collision.%(ext)s",
+      format: videoPresetSelector("best", "webm"),
+      extraArgs: videoPresetArgs("webm"),
+    });
+    const failed = await waitForJob(
+      manager,
+      id,
+      (job) => job.state === "failed",
+    );
+    const workspace = path.join(fixture.outputDir, `.fetchlane-${id}`);
+    expect(failed.error).toContain("A different file already exists");
+    expect(await readFile(existing, "utf8")).toBe("existing file");
+    expect(
+      (await stat(path.join(workspace, "collision.webm"))).size,
+    ).toBeGreaterThan(0);
+    await manager.remove(id);
+    await expect(stat(workspace)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(existing, "utf8")).toBe("existing file");
+  });
+
+  it("resumes a persisted partial created before conversion workspaces existed", async () => {
+    const output = path.join(fixture.outputDir, "legacy-resume.mp4");
+    const partial = fixture.media.subarray(
+      0,
+      Math.floor(fixture.media.length / 2),
+    );
+    await writeFile(`${output}.part`, partial);
+    const db = new JobsDb(path.join(fixture.rootDir, "legacy-profile"));
+    const id = randomUUID();
+    db.upsert({
+      id,
+      spec: {
+        ...baseSpec(`${fixture.baseUrl}/media.mp4`),
+        outputTemplate: "legacy-resume.%(ext)s",
+        format: videoPresetSelector("best", "webm"),
+        extraArgs: videoPresetArgs("webm"),
+      },
+      state: "paused",
+      progress: { ...emptyProgress(), downloadedBytes: partial.length },
+      outputFile: output,
+      error: null,
+      logTail: [],
+      queuePosition: null,
+      createdAt: Date.now(),
+      finishedAt: null,
+    });
+    const manager = new Manager(ytdlp, 1, () => {}, db);
+    const before = fixture.mediaRanges.length;
+    try {
+      manager.resume(id);
+      const [job] = await waitForJobs(manager, [id]);
+      expect(requiredOutputPath(job!)).toBe(
+        path.join(fixture.outputDir, "legacy-resume.webm"),
+      );
+      expect(fixture.mediaRanges.slice(before)).toContain(
+        `bytes=${partial.length}-`,
+      );
+    } finally {
+      await manager.cancelUnfinishedAndWait();
+      db.close();
+    }
+  });
 });
 
 describe("page scan smoke test", () => {
-  it("finds a Referer-protected stream inside an embedded player and downloads it", async () => {
+  it("finds a Referer-protected stream and downloads it with default concurrency", async () => {
     const pageUrl = `${fixture.baseUrl}/episode.html`;
 
     const result = await probe(pageUrl);
@@ -176,22 +314,20 @@ describe("page scan smoke test", () => {
 
     const manager = new Manager(ytdlp, 1, () => {});
     activeManager = manager;
-    manager.setNetworkOptions({
-      rateLimit: "",
-      retries: 0,
-      concurrentFragments: 1,
-      proxy: "",
-    });
+    const title = "Scan smoke $PATH 100%";
     const id = manager.enqueue({
       ...baseSpec(result.probe?.originalUrl ?? ""),
-      outputTemplate: "scanned.%(ext)s",
+      title,
+      outputTemplate: "Scan smoke $PATH 100%% [%(id)s] (copy 2).%(ext)s",
       referer: result.probe?.referer ?? null,
     });
 
     const [job] = await waitForJobs(manager, [id]);
-    expect((await stat(requiredOutputPath(job as Job))).size).toBeGreaterThan(
-      0,
-    );
+    const outputPath = requiredOutputPath(job as Job);
+    expect(path.dirname(outputPath)).toBe(fixture.outputDir);
+    expect(path.basename(outputPath)).toContain(title);
+    expect(path.basename(outputPath)).toContain(" (copy 2).");
+    expect((await stat(outputPath)).size).toBeGreaterThan(0);
   });
 });
 
@@ -212,7 +348,6 @@ function baseSpec(url: string): JobSpec {
     format: null,
     outputTemplate: null,
     outputDir: fixture.outputDir,
-    presetId: null,
     extraArgs: [],
     title: null,
     playlistItems: null,
@@ -281,7 +416,10 @@ async function createSmokeFixture(): Promise<SmokeFixture> {
     const media = fixtureFiles.get("/media.mp4");
     if (!media) throw new Error("FFmpeg did not create the smoke media file");
 
+    const mediaRanges: string[] = [];
     const server = http.createServer((request, response) => {
+      if (request.url === "/media.mp4" && request.headers.range)
+        mediaRanges.push(request.headers.range);
       serveFixture(request, response, fixtureFiles);
     });
     await listen(server);
@@ -291,6 +429,7 @@ async function createSmokeFixture(): Promise<SmokeFixture> {
       outputDir,
       baseUrl: `http://127.0.0.1:${address.port}`,
       media,
+      mediaRanges,
       close: () => closeServer(server),
     };
   } catch (error) {
@@ -303,7 +442,7 @@ async function generateMediaFixtures(directory: string): Promise<void> {
   const playlistPath = path.join(directory, "playlist.m3u8");
   try {
     await execFileAsync(
-      "ffmpeg",
+      tools.ffmpeg,
       [
         "-hide_banner",
         "-loglevel",
@@ -327,7 +466,7 @@ async function generateMediaFixtures(directory: string): Promise<void> {
       { timeout: 30_000 },
     );
     await execFileAsync(
-      "ffmpeg",
+      tools.ffmpeg,
       [
         "-hide_banner",
         "-loglevel",
@@ -342,7 +481,7 @@ async function generateMediaFixtures(directory: string): Promise<void> {
     );
   } catch (error) {
     throw new Error(
-      `Smoke fixtures require FFmpeg on PATH: ${error instanceof Error ? error.message : String(error)}`,
+      `Smoke fixtures could not run FFmpeg: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }

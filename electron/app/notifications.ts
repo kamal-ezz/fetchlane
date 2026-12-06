@@ -1,7 +1,9 @@
-import { Notification } from "electron";
+import { existsSync } from "node:fs";
+import { Notification, shell } from "electron";
 import type { Manager } from "../services/manager";
 import { notificationForJob } from "../core/desktop";
 import type { MainWindowController } from "./main-window";
+import type { StateEvt } from "../shared/ipc";
 
 const MAX_BODY_LENGTH = 300;
 
@@ -13,22 +15,43 @@ export interface JobNotifierOptions {
 
 export interface JobNotifier {
   setEnabled(enabled: boolean): void;
-  notifyStateChange(data: unknown): void;
+  notifyStateChange(event: StateEvt): void;
+  notify(title: string, body: string): void;
+}
+
+// Opens the file's folder if the file still exists, or else the app.
+function revealOrShow(
+  file: string | null | undefined,
+  window: JobNotifierOptions["window"],
+): void {
+  if (file && existsSync(file)) {
+    shell.showItemInFolder(file);
+    return;
+  }
+  window.show();
 }
 
 export function createJobNotifier(options: JobNotifierOptions): JobNotifier {
   let enabled = true;
 
+  // Clicking opens the given file's folder, or else the app.
+  function show(title: string, body: string, file?: string | null): void {
+    if (!enabled || !Notification.isSupported()) return;
+    const notification = new Notification({
+      title,
+      body: body.slice(0, MAX_BODY_LENGTH),
+      icon: options.iconPath,
+    });
+    notification.on("click", () => revealOrShow(file, options.window));
+    notification.show();
+  }
+
   return {
     setEnabled(next) {
       enabled = next;
     },
-    notifyStateChange(data) {
-      if (!enabled || !Notification.isSupported()) return;
-      if (!data || typeof data !== "object") return;
-
-      const event = data as { id?: unknown; state?: unknown };
-      if (typeof event.id !== "string") return;
+    notify: (title, body) => show(title, body),
+    notifyStateChange(event) {
       if (event.state !== "completed" && event.state !== "failed") return;
 
       const job = options
@@ -38,15 +61,12 @@ export function createJobNotifier(options: JobNotifierOptions): JobNotifier {
       if (!job) return;
 
       const content = notificationForJob(job);
-      if (!content) return;
-
-      const notification = new Notification({
-        title: content.title,
-        body: content.body.slice(0, MAX_BODY_LENGTH),
-        icon: options.iconPath,
-      });
-      notification.on("click", () => options.window.show());
-      notification.show();
+      if (content)
+        show(
+          content.title,
+          content.body,
+          job.state === "completed" ? job.outputFile : null,
+        );
     },
   };
 }

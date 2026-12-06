@@ -1,14 +1,10 @@
-import { findDeno, jsRuntimeArgs } from "../core/js-runtime";
-import {
-  findExecutableOnPath,
-  spawnAndCapture,
-  type ProcessSpawner,
-} from "../core/process-utils";
+import { jsRuntimeArgs, ytdlpEnv } from "../core/js-runtime";
+import { spawnAndCapture, type ProcessSpawner } from "../core/process-utils";
+import type { ToolPaths } from "./tools";
 
 export interface YtdlpInfo {
   path: string;
   version: string;
-  source: "system";
 }
 
 export interface ProbeFormat {
@@ -60,21 +56,23 @@ export const IMPERSONATION_ARGS = ["--impersonate", "chrome"] as const;
 
 export class YtdlpBin {
   private resolved: Promise<YtdlpInfo> | null = null;
+  private activeProbes = 0;
+
+  get isProbing(): boolean {
+    return this.activeProbes > 0;
+  }
 
   constructor(
+    private readonly tools: Pick<ToolPaths, "dir" | "ytDlp">,
     private readonly spawn?: ProcessSpawner,
     private readonly safeProxyUrlFor?: (
       upstreamProxy: string,
       tag?: string,
     ) => string,
-    private readonly findJsRuntime: () => string | null = findDeno,
-    private readonly executablePaths: () => {
-      ytDlp?: string;
-      ffmpeg?: string;
-    } = () => ({}),
-    // Settles once the login shell's PATH is applied, so lookups never miss
-    // tools installed through it.
-    private readonly pathReady: Promise<unknown> = Promise.resolve(),
+    // The proxy from Settings, read per probe so changes apply right away.
+    private readonly configuredProxy: () => string = () => "",
+    // The browser whose sign-in cookies yt-dlp uses, if any; read per run.
+    private readonly cookiesBrowser: () => string = () => "",
   ) {}
 
   reset(): void {
@@ -83,17 +81,29 @@ export class YtdlpBin {
 
   ensure(): Promise<YtdlpInfo> {
     if (!this.resolved) {
-      this.resolved = this.pathReady
-        .then(() => resolveBinary(this.spawn, this.executablePaths().ytDlp))
-        .catch((error: unknown) => {
+      this.resolved = resolveBinary(this.tools.ytDlp, this.spawn).catch(
+        (error: unknown) => {
           this.resolved = null;
           throw error;
-        });
+        },
+      );
     }
     return this.resolved;
   }
 
   async probeUrl(
+    url: string,
+    options: ProbeOptions = {},
+  ): Promise<ProbeResult> {
+    this.activeProbes++;
+    try {
+      return await this.runProbe(url, options);
+    } finally {
+      this.activeProbes--;
+    }
+  }
+
+  private async runProbe(
     url: string,
     { referer = null }: ProbeOptions = {},
   ): Promise<ProbeResult> {
@@ -125,13 +135,14 @@ export class YtdlpBin {
     return referer ? { ...probe, referer } : probe;
   }
 
-  // Resolved on every call so installing Deno takes effect without a restart.
+  // Arguments every yt-dlp run gets, for probes and downloads alike.
   runtimeArgs(): string[] {
+    const browser = this.cookiesBrowser();
     return [
-      ...jsRuntimeArgs(this.findJsRuntime()),
-      ...(this.executablePaths().ffmpeg
-        ? ["--ffmpeg-location", this.executablePaths().ffmpeg!]
-        : []),
+      ...jsRuntimeArgs(),
+      "--ffmpeg-location",
+      this.tools.dir,
+      ...(browser ? ["--cookies-from-browser", browser] : []),
     ];
   }
 
@@ -140,7 +151,7 @@ export class YtdlpBin {
   }
 
   private proxyArgs(): string[] {
-    const proxy = this.proxyUrl("");
+    const proxy = this.proxyUrl(this.configuredProxy());
     return proxy ? ["--proxy", proxy] : [];
   }
 }
@@ -230,28 +241,21 @@ export function parseProbe(
 }
 
 async function resolveBinary(
+  binPath: string,
   spawn?: ProcessSpawner,
-  override?: string,
 ): Promise<YtdlpInfo> {
-  const binPath = override ?? findExecutableOnPath("yt-dlp");
-  if (!binPath) {
-    throw new Error(
-      "yt-dlp was not found on PATH. Install yt-dlp, add it to PATH, then restart Fetchlane.",
-    );
-  }
   const [version, targets] = await Promise.all([
     versionOf(binPath, spawn),
     impersonationTargets(binPath, spawn),
   ]);
   if (!hasChromeImpersonation(targets)) {
     throw new Error(
-      'yt-dlp does not have curl_cffi Chrome impersonation available. Install it with `python -m pip install "yt-dlp[default,curl-cffi]"`, then restart Fetchlane.',
+      "yt-dlp does not have curl_cffi Chrome impersonation available. Repair it from Settings.",
     );
   }
   return {
     path: binPath,
     version,
-    source: "system",
   };
 }
 
@@ -266,7 +270,7 @@ function impersonationTargets(
   });
 }
 
-export function hasChromeImpersonation(output: string): boolean {
+function hasChromeImpersonation(output: string): boolean {
   return output.split("\n").some((line) => {
     const normalized = line.toLowerCase();
     return (
@@ -283,7 +287,10 @@ async function runCapture(
   args: string[],
   limits: { timeoutMs: number; maxBytes: number; spawn?: ProcessSpawner },
 ): Promise<string> {
-  const result = await spawnAndCapture(bin, args, limits);
+  const result = await spawnAndCapture(bin, args, {
+    ...limits,
+    env: ytdlpEnv(),
+  });
   if (result.error) throw result.error;
   if (result.timedOut) {
     throw new Error("yt-dlp did not respond before the request timed out.");

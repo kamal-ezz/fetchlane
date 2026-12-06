@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseProxyUrl } from "../core/proxy-url";
+import { parseProxyUrl } from "../shared/proxy-url";
 
 describe("proxy parsing", () => {
   it("accepts HTTP proxies without discarding credentials", () => {

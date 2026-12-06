@@ -1,3 +1,4 @@
+import { Menu } from "@base-ui/react/menu";
 import type { ButtonHTMLAttributes } from "react";
 import {
   ChevronDown,
@@ -6,6 +7,7 @@ import {
   FileText,
   Folder,
   Info,
+  MoreHorizontal,
   Pause,
   Play,
   Plus,
@@ -15,11 +17,13 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { errorMessage } from "@/lib/errors";
+import { actionProblem } from "@/lib/errors";
 import { isTerminal, type Job } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { retryJob } from "@/stores/downloads";
 import { removeJob } from "@/stores/jobs";
+
+const menuItemClass =
+  "flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-compact outline-none data-[highlighted]:bg-hover data-[highlighted]:text-text";
 
 interface QueueItemActionsProps {
   job: Job;
@@ -55,33 +59,24 @@ export default function QueueItemActions({
   onToggleDetails,
   onError,
 }: QueueItemActionsProps) {
-  async function retry(): Promise<void> {
+  async function runAction(action: () => Promise<unknown>): Promise<void> {
     onError(null);
-    try {
-      await retryJob(job);
-    } catch (error) {
-      onError(errorMessage(error));
+    const problem = await actionProblem(action);
+    if (problem) onError(problem);
+  }
+
+  async function showOutput() {
+    if (job.outputFile) {
+      await api.showInFolder(job.outputFile);
+      return;
     }
+    if (job.spec.outputDir) return api.openFolder(job.spec.outputDir);
   }
 
-  async function openLog(): Promise<void> {
-    onError(null);
-    try {
-      const failure = await api.openJobLog(job.id);
-      if (failure) onError(failure);
-    } catch (error) {
-      onError(errorMessage(error));
-    }
-  }
-
-  async function openFolder(): Promise<void> {
-    if (job.outputFile) await api.showInFolder(job.outputFile);
-    else if (job.spec.outputDir) await api.openPath(job.spec.outputDir);
-  }
-
-  async function play(): Promise<void> {
-    if (job.outputFile) await api.openPath(job.outputFile);
-  }
+  const retry = () => runAction(() => api.retry(job.id));
+  const openLog = () => runAction(() => api.openJobLog(job.id));
+  const play = () => runAction(() => api.openJobOutput(job.id));
+  const openFolder = () => runAction(showOutput);
 
   async function copyDiagnostics(): Promise<void> {
     const details = [
@@ -96,6 +91,16 @@ export default function QueueItemActions({
       .join("\n");
     await copyText(details);
   }
+
+  const activeControl = {
+    running: { label: "Pause", icon: Pause, action: () => api.pause(job.id) },
+    pausing: { label: "Pausing", icon: Pause, action: undefined },
+    paused: { label: "Resume", icon: Play, action: () => api.resume(job.id) },
+  };
+  const control =
+    job.state === "running" || job.state === "pausing" || job.state === "paused"
+      ? activeControl[job.state]
+      : undefined;
 
   return (
     <div className="flex shrink-0 flex-wrap justify-end gap-1 max-sm:self-end">
@@ -118,120 +123,133 @@ export default function QueueItemActions({
         </ActionButton>
       )}
 
-      {job.state === "running" && (
-        <>
-          <ActionButton
-            onClick={() => void api.pause(job.id)}
-            title="Pause"
-            aria-label="Pause download"
-          >
-            <Pause size={16} strokeWidth={1.8} aria-hidden="true" />
-          </ActionButton>
-          <CancelButton job={job} />
-        </>
+      {control && (
+        <ActionButton
+          onClick={control.action}
+          disabled={!control.action}
+          title={control.label}
+          aria-label={`${control.label} download`}
+        >
+          <control.icon size={16} strokeWidth={1.8} aria-hidden="true" />
+        </ActionButton>
       )}
-      {job.state === "pausing" && (
-        <>
-          <ActionButton disabled title="Pausing" aria-label="Pausing download">
-            <Pause size={16} strokeWidth={1.8} aria-hidden="true" />
-          </ActionButton>
-          <CancelButton job={job} />
-        </>
-      )}
-      {job.state === "paused" && (
-        <>
-          <ActionButton
-            onClick={() => void api.resume(job.id)}
-            title="Resume"
-            aria-label="Resume download"
-          >
-            <Play size={16} strokeWidth={1.8} aria-hidden="true" />
-          </ActionButton>
-          <CancelButton job={job} />
-        </>
-      )}
-      {job.state === "queued" && (
+      {(control || job.state === "queued") && (
         <ActionButton
           onClick={() => void api.cancel(job.id)}
-          title="Remove from queue"
-          aria-label="Remove from queue"
+          title={control ? "Cancel" : "Remove from queue"}
+          aria-label={control ? "Cancel download" : "Remove from queue"}
         >
           <X size={16} strokeWidth={1.8} aria-hidden="true" />
         </ActionButton>
       )}
-      {isTerminal(job.state) && (
-        <>
-          {(job.state === "failed" || job.state === "cancelled") && (
-            <ActionButton
-              onClick={() => void retry()}
-              title="Retry"
-              aria-label="Retry download"
-            >
-              <RotateCcw size={16} strokeWidth={1.8} aria-hidden="true" />
-            </ActionButton>
-          )}
-          {onDownloadAgain && (
-            <ActionButton
-              onClick={() => onDownloadAgain(job)}
-              title="Download again with options"
-              aria-label="Download again with options"
-            >
-              <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
-            </ActionButton>
-          )}
-          {job.state === "completed" && job.outputFile && (
-            <ActionButton
-              onClick={() => void play()}
-              title="Play"
-              aria-label="Play downloaded file"
-            >
-              <Play size={16} strokeWidth={1.8} aria-hidden="true" />
-            </ActionButton>
-          )}
-          {(job.outputFile || job.spec.outputDir) && (
-            <ActionButton
-              onClick={() => void openFolder()}
-              title="Show in folder"
-              aria-label="Show download in folder"
-            >
-              <Folder size={16} strokeWidth={1.8} aria-hidden="true" />
-            </ActionButton>
-          )}
-          <ActionButton
-            onClick={() => void openLog()}
-            title="Open log"
-            aria-label="Open download log"
-          >
-            <FileText size={16} strokeWidth={1.8} aria-hidden="true" />
-          </ActionButton>
-          {job.state === "failed" && job.logTail.length > 0 && (
-            <ActionButton
-              onClick={() => void copyDiagnostics()}
-              title="Copy diagnostics"
-              aria-label="Copy diagnostics"
-            >
-              <Copy size={16} strokeWidth={1.8} aria-hidden="true" />
-            </ActionButton>
-          )}
-          <ActionButton
-            onClick={() => void removeJob(job.id)}
-            title="Remove"
-            aria-label="Remove from history"
-          >
-            <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />
-          </ActionButton>
-        </>
+      {(job.state === "failed" || job.state === "cancelled") && (
+        <Button
+          variant="accent"
+          size="sm"
+          onClick={() => void retry()}
+          aria-label="Retry download"
+        >
+          <RotateCcw size={14} strokeWidth={1.8} aria-hidden="true" />
+          Retry
+        </Button>
       )}
+      {job.state === "completed" && job.outputFile && (
+        <ActionButton
+          onClick={() => void play()}
+          title="Play"
+          aria-label="Play downloaded file"
+        >
+          <Play size={16} strokeWidth={1.8} aria-hidden="true" />
+        </ActionButton>
+      )}
+      {job.state === "completed" && (job.outputFile || job.spec.outputDir) && (
+        <ActionButton
+          onClick={() => void openFolder()}
+          title="Show in folder"
+          aria-label="Show download in folder"
+        >
+          <Folder size={16} strokeWidth={1.8} aria-hidden="true" />
+        </ActionButton>
+      )}
+      <Menu.Root>
+        <Menu.Trigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 text-muted hover:text-accent"
+            />
+          }
+          aria-label="More download actions"
+          title="More actions"
+        >
+          <MoreHorizontal size={18} strokeWidth={1.8} aria-hidden="true" />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Positioner align="end" sideOffset={6} className="z-[60]">
+            <Menu.Popup className="min-w-52 rounded-lg border border-panel-edge bg-panel p-1 text-text shadow-lg outline-none">
+              <Menu.Item className={menuItemClass} onClick={onToggleDetails}>
+                <Info size={16} strokeWidth={1.8} aria-hidden="true" />
+                {detailsVisible ? "Hide job details" : "Show job details"}
+              </Menu.Item>
+              {isTerminal(job.state) && (
+                <>
+                  {onDownloadAgain && (
+                    <Menu.Item
+                      className={menuItemClass}
+                      onClick={() => onDownloadAgain(job)}
+                    >
+                      <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
+                      Download again with options
+                    </Menu.Item>
+                  )}
+                  {job.state !== "completed" &&
+                    (job.outputFile || job.spec.outputDir) && (
+                      <Menu.Item
+                        className={menuItemClass}
+                        onClick={() => void openFolder()}
+                        aria-label="Show download in folder"
+                      >
+                        <Folder
+                          size={16}
+                          strokeWidth={1.8}
+                          aria-hidden="true"
+                        />
+                        Show in folder
+                      </Menu.Item>
+                    )}
+                  <Menu.Item
+                    className={menuItemClass}
+                    onClick={() => void openLog()}
+                    aria-label="Open download log"
+                  >
+                    <FileText size={16} strokeWidth={1.8} aria-hidden="true" />
+                    Open log file
+                  </Menu.Item>
+                  {job.state === "failed" && job.logTail.length > 0 && (
+                    <Menu.Item
+                      className={menuItemClass}
+                      onClick={() => void copyDiagnostics()}
+                    >
+                      <Copy size={16} strokeWidth={1.8} aria-hidden="true" />
+                      Copy diagnostics
+                    </Menu.Item>
+                  )}
+                  <Menu.Separator className="my-1 h-px bg-border/60" />
+                  <Menu.Item
+                    className={`${menuItemClass} text-danger data-[highlighted]:text-danger`}
+                    onClick={() => void runAction(() => removeJob(job.id))}
+                  >
+                    <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />
+                    Remove from history
+                  </Menu.Item>
+                </>
+              )}
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
 
-      <ActionButton
-        onClick={onToggleDetails}
-        title="Job details"
-        aria-label={detailsVisible ? "Hide job details" : "Show job details"}
-        aria-expanded={detailsVisible}
-        aria-controls={`${job.id}-details`}
-      >
-        <Info size={16} strokeWidth={1.8} aria-hidden="true" />
-      </ActionButton>
       <ActionButton
         onClick={onToggleLog}
         title="Log"
@@ -246,17 +264,5 @@ export default function QueueItemActions({
         )}
       </ActionButton>
     </div>
-  );
-}
-
-function CancelButton({ job }: { job: Job }) {
-  return (
-    <ActionButton
-      onClick={() => void api.cancel(job.id)}
-      title="Cancel"
-      aria-label="Cancel download"
-    >
-      <X size={16} strokeWidth={1.8} aria-hidden="true" />
-    </ActionButton>
   );
 }

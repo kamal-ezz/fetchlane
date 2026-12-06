@@ -26,7 +26,7 @@ function ToggleGroupItem<Value extends string>({
       data-slot="toggle-group-item"
       className={cn(
         buttonVariants({ variant: "subtle", size: "toolbar" }),
-        "data-[pressed]:bg-accent/12 data-[pressed]:text-accent",
+        "data-[pressed]:bg-hover data-[pressed]:text-text",
         className,
       )}
       {...props}

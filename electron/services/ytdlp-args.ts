@@ -1,7 +1,7 @@
-import { PROGRESS_TEMPLATE } from "./download-progress";
+import { FINAL_OUTPUT_TEMPLATE, PROGRESS_TEMPLATE } from "./download-progress";
 import { isYouTubeUrl } from "../core/youtube";
-import type { SponsorBlockConfig } from "../core/preferences.types";
-import type { JobSpec, NetworkOptions } from "./manager.types";
+import type { SponsorBlockConfig } from "../shared/preferences.types";
+import type { JobSpec, NetworkOptions } from "../shared/job.types";
 import { IMPERSONATION_ARGS, refererArgs } from "./ytdlp";
 
 function sponsorBlockArgs(config: SponsorBlockConfig | null | undefined) {
@@ -55,13 +55,26 @@ export function buildDownloadArgs(
     "--progress-delta",
     PROGRESS_DELTA_SECONDS,
     "--no-simulate",
+    "--no-quiet",
+    "--print",
+    FINAL_OUTPUT_TEMPLATE,
     ...IMPERSONATION_ARGS,
     ...runtimeArgs,
     "-P",
     spec.outputDir,
   ];
   if (spec.format) args.push("-f", spec.format);
-  if (spec.outputTemplate) args.push("-o", spec.outputTemplate);
+  if (spec.referer && spec.title) {
+    // Python's regex replacement treats backslashes as escape sequences.
+    args.push(
+      "--replace-in-metadata",
+      "title",
+      "(?s)\\A.*\\Z",
+      spec.title.replaceAll("\\", "\\\\"),
+    );
+  }
+  const outputTemplate = restorePageTitleTemplate(spec);
+  if (outputTemplate) args.push("-o", outputTemplate);
   if (spec.playlistItems?.trim()) {
     args.push("--playlist-items", spec.playlistItems.trim());
   }
@@ -87,4 +100,27 @@ export function buildDownloadArgs(
   args.push(...spec.extraArgs);
   args.push(spec.url);
   return args;
+}
+
+// Older builds wrote the page title into the template itself. Recognize the
+// generated format so yt-dlp receives the title only through metadata.
+function restorePageTitleTemplate(spec: JobSpec): string | null {
+  const { outputTemplate, referer, title } = spec;
+  if (!outputTemplate || !referer || !title) return outputTemplate;
+  const segment = title
+    .replace(/[\\/:*?"<>|]+/g, "-")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/\.+$/g, "")
+    .trim()
+    .slice(0, 120);
+  const bytes = new Uint8Array(140);
+  const { written } = new TextEncoder().encodeInto(segment, bytes);
+  const literal = new TextDecoder().decode(bytes.subarray(0, written));
+  if (!literal) return outputTemplate;
+  const prefix = `${literal.replaceAll("%", "%%")} [%(id)s]`;
+  if (!outputTemplate.startsWith(prefix)) return outputTemplate;
+  const suffix = outputTemplate.slice(prefix.length);
+  return /^(?: \(copy \d+\))*\.%\(ext\)s$/.test(suffix)
+    ? `%(title)s [%(id)s]${suffix}`
+    : outputTemplate;
 }

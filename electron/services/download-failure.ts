@@ -25,6 +25,8 @@ const FRIENDLY_NETWORK_FAILURE_PATTERNS = [
 const FAILURE_FALLBACK_MAX_LENGTH = 180;
 const FAILURE_FALLBACK_PREFIX = "yt-dlp failed: ";
 const RECENT_STDERR_MAX_LINES = 20;
+const MEDIA_ACCESS_DENIED_PATTERN =
+  /\bunable to download (?:video|audio) data:\s*HTTP Error 403\b/i;
 // Retrying a job that failed with this message re-downloads from scratch,
 // because the files left behind are what broke the merge.
 export const MERGE_FAILURE_MESSAGE =
@@ -78,7 +80,10 @@ export function classifyDownloadFailure(
     return "This video is private, unavailable, or deleted. Verify the URL and access permissions.";
   }
   if (restrictionKind === "auth") {
-    return "This download needs login cookies, which Fetchlane does not store.";
+    return "This site needs you to be signed in. Sign in with your browser, choose that browser under Settings → General → Browser sign-in, then try again.";
+  }
+  if (MEDIA_ACCESS_DENIED_PATTERN.test(lastStderrLine ?? "")) {
+    return "The media server rejected this stream (HTTP 403). Retry to refresh its link, or download again with a different format.";
   }
   if (restrictionKind === "blocked") {
     return "The site is rate-limiting or blocking automated access. Try again later or check your proxy.";
@@ -136,6 +141,11 @@ export function retryableFailureReason(
   recentLines: string[],
 ): string | null {
   if (exitCode === 0) return null;
+  // Starting yt-dlp again re-extracts the source URL and obtains fresh media links.
+  // Ordinary 403 responses still require user action instead of automatic retries.
+  if (MEDIA_ACCESS_DENIED_PATTERN.test(lastLine ?? "")) {
+    return "media URL rejected (HTTP 403)";
+  }
   const text = [lastLine, ...recentLines.slice(-12)].filter(Boolean).join("\n");
   if (!text) return exitCode === null ? "download process crashed" : null;
   for (const pattern of RETRYABLE_FAILURE_PATTERNS) {

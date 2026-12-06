@@ -1,79 +1,111 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({
-  capture: vi.fn(),
-  ffmpeg: vi.fn(),
-  deno: vi.fn(),
-  lookup: vi.fn(),
-}));
-vi.mock("../core/process-utils", () => ({
-  spawnAndCapture: mocks.capture,
-  findExecutableOnPath: mocks.lookup,
-}));
-vi.mock("../core/dependencies", () => ({
-  checkFfmpegDependency: mocks.ffmpeg,
-}));
-vi.mock("../core/js-runtime", () => ({ findDeno: mocks.deno }));
-import { checkRuntime } from "../services/runtime-info";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import * as path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const capture = vi.hoisted(() => vi.fn());
+vi.mock("../core/process-utils", () => ({ spawnAndCapture: capture }));
+
+import { checkTools } from "../services/runtime-info";
+import { toolPaths, type ToolPaths } from "../services/tools";
 import type { YtdlpBin } from "../services/ytdlp";
 
-describe("dependency setup", () => {
-  beforeEach(() => {
-    mocks.lookup.mockReturnValue(null);
-    mocks.deno.mockReturnValue(null);
-    mocks.ffmpeg.mockResolvedValue({
-      status: "missing",
-      path: null,
-      message: "Missing FFmpeg",
-      installationGuidance: "Install FFmpeg",
-    });
-    mocks.capture.mockResolvedValue({
-      exitCode: 0,
-      error: null,
-      stdout: "deno 2\n",
-    });
+let tools: ToolPaths;
+const ytdlp = (ensure: () => Promise<unknown>) =>
+  ({ reset: vi.fn(), ensure }) as unknown as YtdlpBin;
+const working = ytdlp(async () => ({ path: "yt-dlp", version: "2026.1.1" }));
+
+async function install(...files: Array<keyof ToolPaths>) {
+  for (const file of files) {
+    await mkdir(path.dirname(tools[file]), { recursive: true });
+    await writeFile(tools[file], "");
+  }
+}
+
+beforeEach(async () => {
+  tools = toolPaths(await mkdtemp(path.join(tmpdir(), "fetchlane-tools-")));
+  capture.mockResolvedValue({
+    exitCode: 0,
+    error: null,
+    timedOut: false,
+    stdout: "ffmpeg version 8.0 Copyright (c) FFmpeg developers\n",
   });
-  it("reports missing dependencies and persistence problems without quitting", async () => {
-    const ytdlp = {
-      reset: vi.fn(),
-      ensure: vi.fn().mockRejectedValue(new Error("Missing yt-dlp")),
-    };
-    const info = await checkRuntime(
-      ytdlp as unknown as YtdlpBin,
-      {},
-      "Database unavailable",
-    );
-    expect(info.ready).toBe(false);
-    expect(info.dependencies.map((item) => item.status)).toEqual([
-      "error",
-      "error",
-      "error",
+});
+
+afterEach(() => rm(tools.dir, { recursive: true, force: true }));
+
+describe("managed tool checks", () => {
+  it("reports tools that are not installed yet as missing", async () => {
+    await install("ffmpeg");
+    const ensure = vi.fn();
+    const [yt, ffmpeg] = await checkTools(ytdlp(ensure), tools);
+    expect(yt).toMatchObject({ id: "ytDlp", status: "missing" });
+    // FFmpeg without ffprobe cannot merge or inspect media.
+    expect(ffmpeg).toMatchObject({ id: "ffmpeg", status: "missing" });
+    expect(ensure).not.toHaveBeenCalled();
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it("reads versions from installed tools", async () => {
+    await install("ytDlp", "ffmpeg", "ffprobe");
+    expect(await checkTools(working, tools)).toEqual([
+      {
+        id: "ytDlp",
+        name: "yt-dlp",
+        status: "ready",
+        message: "2026.1.1",
+        version: "2026.1.1",
+      },
+      {
+        id: "ffmpeg",
+        name: "FFmpeg",
+        status: "ready",
+        message: "ffmpeg version 8.0 Copyright (c) FFmpeg developers",
+        version: "8.0",
+      },
     ]);
-    expect(info.persistenceError).toBe("Database unavailable");
-    expect(ytdlp.reset).toHaveBeenCalledOnce();
+    expect(capture).toHaveBeenCalledWith(
+      tools.ffmpeg,
+      ["-version"],
+      expect.anything(),
+    );
   });
-  it("rechecks repaired tools and uses custom FFmpeg and Deno paths", async () => {
-    mocks.ffmpeg.mockResolvedValue({
-      status: "ready",
-      path: "/custom/ffmpeg",
-      message: "Ready",
+
+  it("asks for a repair when an installed tool fails its health check", async () => {
+    await install("ytDlp", "ffmpeg", "ffprobe");
+    capture.mockResolvedValue({
+      exitCode: 1,
+      error: null,
+      timedOut: false,
+      stdout: "",
+      stderr: "libavcodec.so.61: cannot open shared object file\n",
     });
-    const ytdlp = {
-      reset: vi.fn(),
-      ensure: vi
-        .fn()
-        .mockResolvedValue({ path: "/custom/yt-dlp", version: "test" }),
-    };
-    const info = await checkRuntime(
-      ytdlp as unknown as YtdlpBin,
-      { deno: "/custom/deno", ffmpeg: "/custom/ffmpeg" },
-      null,
-    );
-    expect(info.ready).toBe(true);
-    expect(mocks.ffmpeg.mock.calls[0][0].resolvePath()).toBe("/custom/ffmpeg");
-    expect(mocks.capture).toHaveBeenCalledWith(
-      "/custom/deno",
-      ["--version"],
-      expect.objectContaining({ timeoutMs: 5000 }),
-    );
+    const broken = ytdlp(async () => {
+      throw new Error("yt-dlp does not have curl_cffi");
+    });
+    const [yt, ffmpeg] = await checkTools(broken, tools);
+    // A plain message for the banner, and the raw error under Details.
+    expect(yt).toMatchObject({
+      status: "error",
+      message: "yt-dlp could not start.",
+      details: "yt-dlp does not have curl_cffi",
+    });
+    expect(ffmpeg).toMatchObject({
+      status: "error",
+      message: "FFmpeg could not run.",
+      details: "libavcodec.so.61: cannot open shared object file",
+    });
+  });
+
+  it("reports an FFmpeg check that times out", async () => {
+    await install("ffmpeg", "ffprobe");
+    capture.mockResolvedValue({
+      exitCode: null,
+      error: null,
+      timedOut: true,
+      stdout: "",
+    });
+    const [, ffmpeg] = await checkTools(working, tools);
+    expect(ffmpeg.message).toMatch(/timed out/);
   });
 });
