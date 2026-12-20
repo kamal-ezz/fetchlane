@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useHistory } from "@/features/history/use-history";
+import QueueNotice from "./QueueNotice";
+import { useDownloadShortcuts } from "./use-download-shortcuts";
 import RuntimeStatus from "./RuntimeStatus";
 import BulkActions from "./BulkActions";
 import { useBulkActions } from "./use-bulk-actions";
@@ -151,6 +153,8 @@ export default function App() {
 
   const pauseAll = () => runQueueAction(() => api.pauseAll());
 
+  useDownloadShortcuts(setView, pauseAll);
+
   const resumePaused = () =>
     runQueueAction(() =>
       Promise.all(
@@ -175,6 +179,19 @@ export default function App() {
 
       <main className="mx-auto min-h-0 w-full max-w-[960px] flex-1 overflow-y-auto px-5 py-6 sm:px-8 sm:py-8">
         <RuntimeStatus />
+        <QueueNotice
+          onView={
+            view === "download"
+              ? () => {
+                  setFilter("all");
+                  setQueueQuery("");
+                  setActivePage(0);
+                  bulk.clear();
+                  setView("downloads");
+                }
+              : undefined
+          }
+        />
         {startupError && (
           <Alert variant="danger" layout="split" className="mb-4">
             <div className="grid min-w-0 gap-[0.2rem]">

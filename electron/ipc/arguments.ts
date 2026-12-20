@@ -13,9 +13,9 @@ import {
   validateSettings,
 } from "../core/validation/schemas";
 import type { DialogOptions, InvokeArgs, InvokeChannel } from "../shared/ipc";
-import type { JobSpec } from "../shared/job.types";
+import { MAX_ENQUEUE_BATCH, type JobSpec } from "../shared/job.types";
 
-export const MAX_ENQUEUE_BATCH = 500;
+export { MAX_ENQUEUE_BATCH };
 const ENQUEUE_VALIDATION_CONCURRENCY = 8;
 const MAX_HISTORY_QUERY = 2000;
 const MAX_CLIPBOARD_TEXT = 256 * 1024;
@@ -30,6 +30,7 @@ const none = (): [] => [];
 const oneId = ([id]: unknown[]): [string] => [asId(id)];
 
 export const ipcArguments: IpcArgumentParsers = {
+  "cancel-probe": none,
   "probe-url": ([url]) => [asUrl(url)],
   "load-thumbnail": ([url]) => [asUrl(url)],
   "enqueue-many": async ([values, incognito = false]) => [

@@ -12,7 +12,7 @@ const { registerIpcHandlers } = await import("../ipc/register");
 
 const JOB_ID = "123e4567-e89b-42d3-a456-426614174000";
 
-function registered(manager: Record<string, unknown>) {
+function registered(manager: Record<string, unknown>, dependencies = {}) {
   const listeners = new Map<string, (...args: unknown[]) => Promise<unknown>>();
   registerIpcHandlers(
     {
@@ -21,7 +21,7 @@ function registered(manager: Record<string, unknown>) {
           listener({} as never, ...args),
         ),
     },
-    { manager } as never,
+    { manager, ...dependencies } as never,
   );
   return listeners;
 }
@@ -45,6 +45,32 @@ describe("IPC arguments", () => {
 
     await listeners.get("cancel")!(JOB_ID);
     expect(manager.cancel).toHaveBeenCalledWith(JOB_ID);
+  });
+
+  it("keeps the newer probe cancellable when an older one settles", async () => {
+    const checks: { signal: AbortSignal; finish: () => void }[] = [];
+    const listeners = registered(
+      {},
+      {
+        withTools: (run: () => Promise<void>) => run(),
+        pipeline: {
+          probe: (_url: string, signal: AbortSignal) =>
+            new Promise<void>((finish) => checks.push({ signal, finish })),
+        },
+      },
+    );
+    const probe = listeners.get("probe-url")!;
+    const first = probe("https://example.com/first");
+    const second = probe("https://example.com/second");
+    await Promise.resolve();
+    expect(checks[0].signal.aborted).toBe(true);
+    checks[0].finish();
+    await first;
+    expect(checks[1].signal.aborted).toBe(false);
+    await listeners.get("cancel-probe")!();
+    expect(checks[1].signal.aborted).toBe(true);
+    checks[1].finish();
+    await second;
   });
 
   it("limits batches and checks each argument's type", async () => {

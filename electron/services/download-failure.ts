@@ -1,4 +1,8 @@
-import { detectRestrictionKind } from "../extract/classify";
+import {
+  ACCESS_PROBLEMS,
+  detectRestrictionKind,
+  failureText,
+} from "../extract/classify";
 
 const MAX_AUTO_RETRY_ATTEMPTS = 3;
 const AUTO_RETRY_BASE_DELAY_MS = 1500;
@@ -85,8 +89,9 @@ export function classifyDownloadFailure(
   if (MEDIA_ACCESS_DENIED_PATTERN.test(lastStderrLine ?? "")) {
     return "The media server rejected this stream (HTTP 403). Retry to refresh its link, or download again with a different format.";
   }
-  if (restrictionKind === "blocked") {
-    return "The site is rate-limiting or blocking automated access. Try again later or check your proxy.";
+  if (restrictionKind) {
+    const { title, reason } = ACCESS_PROBLEMS[restrictionKind];
+    return `${title}. ${reason}`;
   }
   if (
     /\b(?:no space left on device|disk full|not enough (?:free )?space|quota exceeded|errno\s*28)\b/.test(
@@ -146,7 +151,9 @@ export function retryableFailureReason(
   if (MEDIA_ACCESS_DENIED_PATTERN.test(lastLine ?? "")) {
     return "media URL rejected (HTTP 403)";
   }
-  const text = [lastLine, ...recentLines.slice(-12)].filter(Boolean).join("\n");
+  const text = failureText(
+    [lastLine, ...recentLines.slice(-12)].filter(Boolean).join("\n"),
+  );
   if (!text) return exitCode === null ? "download process crashed" : null;
   for (const pattern of RETRYABLE_FAILURE_PATTERNS) {
     if (pattern.test(text)) return "temporary network issue";
@@ -155,13 +162,14 @@ export function retryableFailureReason(
 }
 
 function normalizedFailureText(lines: readonly (string | null)[]): string {
-  return lines
-    .filter((line): line is string => Boolean(line?.trim()))
-    .map(stripAnsiAndControlChars)
-    .join("\n")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
+  return failureText(
+    lines
+      .filter((line): line is string => Boolean(line?.trim()))
+      .map(stripAnsiAndControlChars)
+      .join("\n")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
 }
 
 function conciseFailureFallback(line: string | null): string {

@@ -6,7 +6,7 @@ import { removeJob } from "@/stores/jobs";
 
 export type BulkAction = "retry" | "cancel" | "remove";
 export function eligibleForBulkAction(job: Job, action: BulkAction): boolean {
-  if (action === "retry") return job.state === "failed";
+  if (action === "retry") return job.state === "failed" && !!job.spec.url;
   if (action === "cancel") return !isTerminal(job.state);
   return isTerminal(job.state);
 }

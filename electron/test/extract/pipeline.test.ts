@@ -109,6 +109,21 @@ describe("ExtractionPipeline", () => {
     expect(result.warnings[0]).toMatch(/found a HLS stream/);
   });
 
+  it("scans an unsupported page even when its URL contains restriction keywords", async () => {
+    const page =
+      "https://example.com/forbidden.html?login=cloudflare&drm=false";
+    const pipeline = pipelineWith(
+      async (url) => {
+        if (url === page) throw new Error(`ERROR: Unsupported URL: ${url}`);
+        return { ...probeResult(), originalUrl: url };
+      },
+      undefined,
+      { title: null, media: [hls("https://cdn.test/main.m3u8")] },
+    );
+    const result = await pipeline.probe(page);
+    expect(result.probe?.originalUrl).toBe("https://cdn.test/main.m3u8");
+  });
+
   it("tries the next candidate when one cannot be probed or is unsafe", async () => {
     const probeUrl = vi.fn<YtdlpBin["probeUrl"]>(async (url) => {
       if (url !== "https://cdn.test/good.mp4") throw new Error(UNSUPPORTED);
@@ -163,22 +178,28 @@ describe("ExtractionPipeline", () => {
     expect(result.probe).toBeNull();
   });
 
-  it("does not scan when yt-dlp fails for a reason other than support", async () => {
-    const scanner = vi.fn();
-    const pipeline = new ExtractionPipeline(
-      {
-        probeUrl: async () => {
-          throw new Error("yt-dlp failed: ERROR: HTTP Error 429");
-        },
-      } as unknown as YtdlpBin,
-      async (url) => url,
-      scanner,
-    );
+  it.each([403, 429])(
+    "stops on a real HTTP %s despite keywords in the URL",
+    async (status) => {
+      const scanner = vi.fn();
+      const pipeline = new ExtractionPipeline(
+        {
+          probeUrl: async () => {
+            throw new Error(
+              `ERROR: https://x.test/login?cookie=secret HTTP Error ${status}`,
+            );
+          },
+        } as unknown as YtdlpBin,
+        async (url) => url,
+        scanner,
+      );
 
-    await pipeline.probe("https://x.test/");
-
-    expect(scanner).not.toHaveBeenCalled();
-  });
+      const result = await pipeline.probe("https://x.test/");
+      expect(result.capability.title).toContain(`HTTP ${status}`);
+      expect(result.warnings.join(" ")).not.toContain("secret");
+      expect(scanner).not.toHaveBeenCalled();
+    },
+  );
 
   it("skips a candidate that probes as an ad banner", async () => {
     const probeUrl = vi.fn<YtdlpBin["probeUrl"]>(async (url) => {

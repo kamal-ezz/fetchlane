@@ -178,6 +178,7 @@ const jobSpecSchema = z.strictObject({
     .regex(/^(\d+(-\d+)?(,\d+(-\d+)?)*)?$/, "must look like 1-5,7,10-15")
     .nullish()
     .transform((value) => value || null),
+  sourcePage: httpUrl.optional(),
   referer: httpUrl.nullish().transform((value) => value ?? undefined),
   networkOptions: z.strictObject(networkFields).partial().nullish(),
   collection: z

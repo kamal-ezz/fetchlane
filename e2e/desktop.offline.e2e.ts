@@ -575,3 +575,106 @@ test("incognito batch stays in session history and disappears after restart", as
     profile.dispose();
   }
 });
+
+test("queues a large playlist, skips existing copies, and focuses the active shortcut target", async () => {
+  const profile = offlineProfile();
+  const { app, page } = await profile.launch();
+  try {
+    await page.getByRole("textbox", { name: "Video URL" }).click();
+    const modifier = process.platform === "darwin" ? "Meta" : "Control";
+    await page.keyboard.press(`${modifier}+Shift+p`);
+    await expect
+      .poll(
+        async () =>
+          (await listJobs(page)).filter((job) => job.state === "paused").length,
+      )
+      .toBe(2);
+    await page.keyboard.press(`${modifier}+f`);
+    await expect(page.getByRole("searchbox")).toBeFocused();
+    await page.keyboard.press(`${modifier}+n`);
+    const url = page.getByRole("textbox", { name: "Video URL" });
+    await expect(url).toBeFocused();
+
+    const requestedUrl = "https://example.com/large";
+    // Public IP literals avoid DNS. The fixture's missing dependencies hold
+    // the queue, so no download process or network request starts.
+    const result: ExtractionResult = {
+      requestedUrl,
+      capability: { kind: "supported", reason: null },
+      warnings: [],
+      probe: {
+        kind: "playlist",
+        title: "Large",
+        originalUrl: requestedUrl,
+        duration: null,
+        thumbnail: null,
+        uploader: null,
+        formats: [],
+        entries: Array.from({ length: 501 }, (_, i) => ({
+          url: `https://93.184.216.34/clip/${i}`,
+          title: `Track ${i}`,
+          duration: 30,
+          thumbnail: null,
+          uploader: null,
+        })),
+      },
+    };
+    await app.evaluate(
+      ({ ipcMain }, { result, output }) => {
+        ipcMain.removeHandler("probe-url");
+        ipcMain.handle("probe-url", () => result);
+        ipcMain.removeHandler("show-open-dialog");
+        ipcMain.handle("show-open-dialog", () => ({
+          canceled: false,
+          filePaths: [output],
+        }));
+      },
+      { result, output: profile.output },
+    );
+    await url.fill(requestedUrl);
+    await url.press("Enter");
+    await page
+      .getByRole("region", { name: "Download location" })
+      .getByRole("button", { name: "Browse…" })
+      .click();
+    await expect(page.getByText(/Estimated download size/)).toBeVisible();
+    const queue = page.getByRole("button", { name: "Queue 501 videos" });
+    await queue.click();
+    await expect(page.getByText("Queued 501 downloads.")).toBeVisible();
+    const playlist = (await listJobs(page)).filter(
+      (j) => j.spec.collection?.sourceUrl === requestedUrl,
+    );
+    expect(playlist).toHaveLength(501);
+    expect(playlist.at(-1)?.spec.collection?.index).toBe(501);
+    expect(playlist.at(-1)?.spec.outputDir).toBe(profile.output);
+    await queue.click();
+    await page
+      .getByRole("checkbox", { name: /Apply to all duplicates/ })
+      .click();
+    await page.getByRole("button", { name: "Skip", exact: true }).click();
+    await expect(page.getByText(/Skipped 501 duplicates/)).toBeVisible();
+
+    await page
+      .getByRole("button", { name: "Clear selection", exact: true })
+      .click();
+    for (const name of ["Select item 1", "Select item 2"])
+      await page.getByRole("checkbox", { name, exact: true }).click();
+    await page.getByRole("button", { name: "Queue 2 videos" }).click();
+    const apply = page.getByRole("checkbox", {
+      name: /Apply to all duplicates/,
+    });
+    await expect(apply).not.toBeChecked();
+    await apply.click();
+    await page.getByRole("button", { name: "Keep both" }).click();
+    await expect(page.getByText("Queued 2 downloads.")).toBeVisible();
+    await page.getByRole("button", { name: "View downloads" }).click();
+    await expect(page.getByRole("searchbox")).toBeVisible();
+    const copies = (await listJobs(page)).filter((job) =>
+      job.spec.outputTemplate?.includes("(copy 2)"),
+    );
+    expect(copies).toHaveLength(2);
+  } finally {
+    await app.close();
+    profile.dispose();
+  }
+});

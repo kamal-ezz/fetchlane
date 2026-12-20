@@ -1,3 +1,5 @@
+import { recoveryAction } from "@/lib/recovery";
+import { redactDiagnostics } from "@shared/diagnostics";
 import { Menu } from "@base-ui/react/menu";
 import type { ButtonHTMLAttributes } from "react";
 import {
@@ -73,6 +75,11 @@ export default function QueueItemActions({
     if (job.spec.outputDir) return api.openFolder(job.spec.outputDir);
   }
 
+  const refresh =
+    job.state === "failed" &&
+    Boolean(
+      job.spec.referer || /retry to refresh its link/i.test(job.error ?? ""),
+    );
   const retry = () => runAction(() => api.retry(job.id));
   const openLog = () => runAction(() => api.openJobLog(job.id));
   const play = () => runAction(() => api.openJobOutput(job.id));
@@ -89,7 +96,7 @@ export default function QueueItemActions({
     ]
       .filter((line): line is string => line !== null)
       .join("\n");
-    await copyText(details);
+    await copyText(redactDiagnostics(details));
   }
 
   const activeControl = {
@@ -142,17 +149,29 @@ export default function QueueItemActions({
           <X size={16} strokeWidth={1.8} aria-hidden="true" />
         </ActionButton>
       )}
-      {(job.state === "failed" || job.state === "cancelled") && (
+      {job.state === "failed" && onDownloadAgain && (
         <Button
-          variant="accent"
+          variant="outline"
           size="sm"
-          onClick={() => void retry()}
-          aria-label="Retry download"
+          onClick={() => onDownloadAgain(job)}
         >
-          <RotateCcw size={14} strokeWidth={1.8} aria-hidden="true" />
-          Retry
+          {recoveryAction(job).label}
         </Button>
       )}
+      {job.spec.url &&
+        (job.state === "failed" || job.state === "cancelled") && (
+          <Button
+            variant="accent"
+            size="sm"
+            onClick={() => void retry()}
+            aria-label={
+              refresh ? "Refresh link and retry download" : "Retry download"
+            }
+          >
+            <RotateCcw size={14} strokeWidth={1.8} aria-hidden="true" />
+            {refresh ? "Refresh link" : "Retry"}
+          </Button>
+        )}
       {job.state === "completed" && job.outputFile && (
         <ActionButton
           onClick={() => void play()}

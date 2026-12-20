@@ -43,6 +43,7 @@ export type ProbeRequestInit = Omit<RequestInit, "redirect" | "signal">;
 export async function probeFetch(
   url: string,
   init: ProbeRequestInit = {},
+  signal?: AbortSignal,
 ): Promise<Response> {
   let currentUrl = await assertSafeProbeUrl(url);
   let requestInit: ProbeRequestInit = { ...init };
@@ -53,10 +54,11 @@ export async function probeFetch(
     redirectCount <= MAX_PROBE_REDIRECTS;
     redirectCount++
   ) {
+    const timeout = AbortSignal.timeout(PROBE_FETCH_TIMEOUT_MS);
     const fetchOptions: RequestInit & { dispatcher: Dispatcher } = {
       ...requestInit,
       redirect: "manual",
-      signal: AbortSignal.timeout(PROBE_FETCH_TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       dispatcher,
     };
     const response = await fetch(currentUrl, fetchOptions);

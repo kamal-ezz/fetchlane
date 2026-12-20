@@ -44,6 +44,21 @@ afterEach(() => {
 });
 
 describe("YtdlpBin.probeUrl limits", () => {
+  it("terminates a superseded check without waiting for the timeout", async () => {
+    vi.useFakeTimers();
+    const { ytdlp, children } = probing(() => {});
+    const controller = new AbortController();
+    const probe = ytdlp.probeUrl("https://example.com/", {
+      signal: controller.signal,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    expect(children[2].kill).toHaveBeenCalledWith("SIGTERM");
+    children[2].emit("close", null, "SIGTERM");
+    await expect(probe).rejects.toThrow(/abort/i);
+    expect(ytdlp.isProbing).toBe(false);
+  });
+
   it("rejects when the probe exceeds the output cap", async () => {
     const { ytdlp } = probing((child) => {
       child.stdout!.emit("data", Buffer.alloc(33 * 1024 * 1024, "x"));

@@ -15,7 +15,6 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-const MAX_BATCH_URLS = 500;
 const PREVIEW_LIMIT = 50;
 
 interface Props {
@@ -37,7 +36,7 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
   );
   const outputDir = destination || defaults.outputDir;
   const count = valid.length;
-  const canQueue = count > 0 && count <= MAX_BATCH_URLS && !busy;
+  const canQueue = count > 0 && !busy;
 
   async function queueUrls() {
     if (!canQueue) return;
@@ -154,11 +153,6 @@ export default function BatchImportModal({ onClose, onQueued }: Props) {
             />
           </div>
         </div>
-        {count > MAX_BATCH_URLS && (
-          <p role="alert" className="mt-3 text-compact text-danger">
-            A batch can contain up to {MAX_BATCH_URLS} unique URLs.
-          </p>
-        )}
         {error && (
           <p role="alert" className="mt-3 text-compact text-danger">
             {error}

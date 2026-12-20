@@ -40,6 +40,7 @@ export interface DialogOptions {
 type Call<Args extends unknown[], Result> = { args: Args; result: Result };
 
 export interface InvokeChannels {
+  "cancel-probe": Call<[], void>;
   "probe-url": Call<[url: string], ExtractionResult>;
   "load-thumbnail": Call<[url: string], string>;
   "enqueue-many": Call<[specs: JobSpec[], incognito?: boolean], string[]>;

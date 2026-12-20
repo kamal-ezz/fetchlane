@@ -1,3 +1,4 @@
+import { redactDiagnostics } from "./shared/diagnostics";
 import {
   app,
   ipcMain as unsafeIpcMain,
@@ -276,7 +277,7 @@ async function initializeRuntime(): Promise<Manager> {
   safeProxy = await startSafeProxy(undefined, ({ tag, target, reason }) => {
     const message = `network: connection to ${target} failed (${reason})`;
     if (!tag) {
-      console.error(`[safe-proxy] ${message}`);
+      console.error(`[safe-proxy] ${redactDiagnostics(message)}`);
       return;
     }
     manager?.recordDiagnostic(tag, message);
@@ -328,7 +329,14 @@ async function initializeRuntime(): Promise<Manager> {
   } catch (error) {
     console.error("Failed to create job log directory:", error);
   }
-  manager = new Manager(ytdlp, initialMax, emitManagerEvent, db, logFiles);
+  manager = new Manager(
+    ytdlp,
+    initialMax,
+    emitManagerEvent,
+    db,
+    logFiles,
+    extractionPipeline,
+  );
   manager.setNetworkOptions({
     rateLimit: persisted?.rateLimit ?? DEFAULT_NETWORK_OPTIONS.rateLimit,
     retries: persisted?.retries ?? DEFAULT_NETWORK_OPTIONS.retries,

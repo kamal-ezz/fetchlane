@@ -28,10 +28,31 @@ describe("classifyYtdlpError", () => {
     expect(result.message).toContain("region");
   });
 
+  it.each([
+    [
+      "HTTP Error 403: Forbidden",
+      "Request denied (HTTP 403)",
+      "original video page",
+    ],
+    [
+      "HTTP Error 407: Proxy Authentication Required",
+      "Proxy authentication required",
+      "Settings → Network",
+    ],
+    ["CAPTCHA required", "Browser verification required", "browser"],
+    ["Rate limited", "Too many requests", "wait"],
+  ])("explains %s", (message, title, hint) => {
+    const { capability } = classify(message);
+    expect(capability).toMatchObject({ kind: "blocked", title });
+    expect(capability.reason).toContain(hint);
+  });
+
   it("provides retry guidance for rate limits", () => {
     const result = classify("HTTP Error 429: Too Many Requests");
     expect(result.capability.kind).toBe("blocked");
+    expect(result.capability.title).toContain("HTTP 429");
     expect(result.capability.reason).toContain("try again");
+    expect(result.capability.reason).not.toContain("proxy");
   });
 
   it("distinguishes connectivity problems", () => {

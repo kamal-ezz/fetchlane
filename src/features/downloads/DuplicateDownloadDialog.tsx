@@ -10,10 +10,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 
 export default function DuplicateDownloadDialog() {
   const prompt = useDuplicateDownloadPrompt();
+  const [apply, setApply] = useState(false);
 
   return (
     <Dialog
@@ -33,24 +37,32 @@ export default function DuplicateDownloadDialog() {
             Download a copy?
           </DialogTitle>
           <DialogDescription id="duplicate-download-description">
-            This source, format, and destination folder already match an
-            existing download. A new file will be named with
-            {` “copy ${prompt?.copyNumber ?? ""}”`} to keep both files.
+            <span className="block truncate font-medium">
+              {prompt?.spec.title || prompt?.spec.url}
+            </span>
+            A download with the same source, format and folder already exists.
+            Keeping both adds “copy {prompt?.copyNumber}” to the new file name.
           </DialogDescription>
         </DialogHeader>
+        {prompt?.multiple && (
+          <Label className="mt-4 flex items-center gap-2">
+            <Checkbox checked={apply} onCheckedChange={setApply} />
+            Apply to all duplicates in this batch
+          </Label>
+        )}
         <DialogFooter className="mt-6">
           <Button
             type="button"
             variant="outline"
-            onClick={() => resolveDuplicateConfirmation(false)}
+            onClick={() => resolveDuplicateConfirmation(false, apply)}
           >
-            Cancel
+            Skip
           </Button>
           <Button
             type="button"
-            onClick={() => resolveDuplicateConfirmation(true)}
+            onClick={() => resolveDuplicateConfirmation(true, apply)}
           >
-            Download copy
+            Keep both
           </Button>
         </DialogFooter>
       </DialogContent>

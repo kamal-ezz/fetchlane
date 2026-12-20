@@ -43,12 +43,12 @@ export class JobStore {
     return this.jobs.get(id) ?? this.db?.get(id);
   }
 
-  add(jobs: readonly Job[], incognito: boolean): void {
+  add(jobs: Job[], incognito: boolean): void {
+    if (!incognito) this.db?.upsertMany(jobs);
     for (const job of jobs) {
       this.jobs.set(job.id, job);
       if (incognito) this.privateIds.add(job.id);
     }
-    this.saveMany(jobs);
   }
 
   // Jobs the last run left unfinished, now held in memory.
@@ -106,32 +106,42 @@ export class JobStore {
   }
 
   historyPage(query: string, offset: number, limit: number): HistoryPage {
+    const page = this.preparePage(query, offset, limit);
+    return page.merge(this.db?.historyPage(query, page.offset, page.limit));
+  }
+
+  async historyPageAsync(
+    query: string,
+    offset: number,
+    limit: number,
+  ): Promise<HistoryPage> {
+    const page = this.preparePage(query, offset, limit);
+    const stored = await this.db?.historyPageAsync(
+      query,
+      page.offset,
+      page.limit,
+    );
+    return page.merge(stored);
+  }
+
+  private preparePage(query: string, offset: number, limit: number) {
     const session = this.sessionHistory();
-    if (this.db && !session.length)
-      return this.db.historyPage(query, offset, limit);
     const sessionMatches = filterJobsByQuery(session, query);
     const dbOffset = Math.max(0, offset - sessionMatches.length);
-    const stored = this.db?.historyPage(
-      query,
-      dbOffset,
-      offset - dbOffset + limit,
-    );
-    // Rows before dbOffset cannot enter the requested page, even if every
-    // matching session job sorts ahead of them.
-    const firstStored = stored?.jobs[0];
-    const visibleSession =
-      dbOffset === 0
-        ? sessionMatches
-        : sessionMatches.filter(
-            (job) => firstStored && compareHistory(job, firstStored) >= 0,
-          );
-    const skipped = dbOffset + sessionMatches.length - visibleSession.length;
-    const candidates = [...(stored?.jobs ?? []), ...visibleSession];
-    const start = Math.max(0, offset - skipped);
     return {
-      jobs: candidates.sort(compareHistory).slice(start, start + limit),
-      total: session.length + (stored?.total ?? 0),
-      matched: sessionMatches.length + (stored?.matched ?? 0),
+      offset: dbOffset,
+      limit: offset - dbOffset + limit,
+      merge: (stored?: HistoryPage) => {
+        if (!session.length && stored) return stored;
+        return mergeHistory(
+          stored,
+          sessionMatches,
+          session.length,
+          offset,
+          limit,
+          dbOffset,
+        );
+      },
     };
   }
 
@@ -165,4 +175,31 @@ export function compareHistory(a: Job, b: Job): number {
     (b.finishedAt ?? b.createdAt) - (a.finishedAt ?? a.createdAt) ||
     b.id.localeCompare(a.id)
   );
+}
+
+function mergeHistory(
+  stored: HistoryPage | undefined,
+  sessionMatches: Job[],
+  sessionCount: number,
+  offset: number,
+  limit: number,
+  dbOffset: number,
+): HistoryPage {
+  // Rows before dbOffset cannot enter the requested page, even if every
+  // matching session job sorts ahead of them.
+  const firstStored = stored?.jobs[0];
+  const visibleSession =
+    dbOffset === 0
+      ? sessionMatches
+      : sessionMatches.filter(
+          (job) => firstStored && compareHistory(job, firstStored) >= 0,
+        );
+  const skipped = dbOffset + sessionMatches.length - visibleSession.length;
+  const candidates = [...(stored?.jobs ?? []), ...visibleSession];
+  const start = Math.max(0, offset - skipped);
+  return {
+    jobs: candidates.sort(compareHistory).slice(start, start + limit),
+    total: sessionCount + (stored?.total ?? 0),
+    matched: sessionMatches.length + (stored?.matched ?? 0),
+  };
 }

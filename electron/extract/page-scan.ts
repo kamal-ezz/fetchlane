@@ -30,9 +30,11 @@ export interface PageScan {
 export type PageFetcher = (
   url: string,
   referer: string | null,
+  signal?: AbortSignal,
 ) => Promise<{ html: string; url: string } | null>;
 
 export interface PageScanOptions {
+  signal?: AbortSignal;
   maxDepth?: number;
   maxPages?: number;
 }
@@ -171,7 +173,7 @@ function decodePackedScript(
 export async function scanPage(
   url: string,
   fetchPage: PageFetcher,
-  { maxDepth = 2, maxPages = 8 }: PageScanOptions = {},
+  { maxDepth = 2, maxPages = 8, signal }: PageScanOptions = {},
 ): Promise<PageScan> {
   const visited = new Set<string>();
   const media: MediaCandidate[] = [];
@@ -184,7 +186,9 @@ export async function scanPage(
     if (visited.has(page.url)) continue;
     visited.add(page.url);
     fetchedPages++;
-    const fetched = await fetchQuietly(fetchPage, page);
+    signal?.throwIfAborted();
+    const fetched = await fetchQuietly(fetchPage, page, signal);
+    signal?.throwIfAborted();
     if (!fetched) continue;
     visited.add(fetched.url);
     const scan = scanHtml(fetched.html, fetched.url);
@@ -208,9 +212,12 @@ interface QueuedPage {
 async function fetchQuietly(
   fetchPage: PageFetcher,
   page: QueuedPage,
+  signal?: AbortSignal,
 ): ReturnType<PageFetcher> {
   try {
-    return await fetchPage(page.url, page.referer);
+    return await (signal
+      ? fetchPage(page.url, page.referer, signal)
+      : fetchPage(page.url, page.referer));
   } catch {
     return null;
   }

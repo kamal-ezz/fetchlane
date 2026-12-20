@@ -6,13 +6,13 @@ const MAX_PAGE_BYTES = 4 * 1024 * 1024;
 const BROWSER_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
-export const fetchHtmlPage: PageFetcher = async (url, referer) => {
+export const fetchHtmlPage: PageFetcher = async (url, referer, signal) => {
   const headers: Record<string, string> = {
     Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
     "User-Agent": BROWSER_USER_AGENT,
   };
   if (referer) headers.Referer = referer;
-  const response = await probeFetch(url, { headers });
+  const response = await probeFetch(url, { headers }, signal);
   const contentType = response.headers.get("content-type")?.toLowerCase();
   if (!response.ok || !contentType?.includes("html")) {
     await response.body?.cancel();

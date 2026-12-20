@@ -1,4 +1,5 @@
 import { jsRuntimeArgs, ytdlpEnv } from "../core/js-runtime";
+import { spawnInOwnGroup, terminateProcessTree } from "./process-tree";
 import { spawnAndCapture, type ProcessSpawner } from "../core/process-utils";
 import type { ToolPaths } from "./tools";
 
@@ -23,6 +24,7 @@ export interface ProbeFormat {
 }
 
 export interface ProbeEntry {
+  sizeBytes?: number | null;
   url: string;
   title: string | null;
   duration: number | null;
@@ -45,6 +47,7 @@ export interface ProbeResult {
 }
 
 export interface ProbeOptions {
+  signal?: AbortSignal;
   referer?: string | null;
 }
 
@@ -105,7 +108,7 @@ export class YtdlpBin {
 
   private async runProbe(
     url: string,
-    { referer = null }: ProbeOptions = {},
+    { referer = null, signal }: ProbeOptions = {},
   ): Promise<ProbeResult> {
     const info = await this.ensure();
     const stdout = await runCapture(
@@ -123,9 +126,11 @@ export class YtdlpBin {
         url,
       ],
       {
+        signal,
         timeoutMs: PROBE_TIMEOUT_MS,
         maxBytes: MAX_PROBE_OUTPUT_BYTES,
-        spawn: this.spawn,
+        spawn: this.spawn ?? spawnInOwnGroup,
+        terminate: this.spawn ? undefined : terminateProcessTree,
       },
     );
     const probe = parseProbe(
@@ -223,6 +228,8 @@ export function parseProbe(
       url,
       title: optionalString(entry.title),
       duration: optionalNumber(entry.duration),
+      sizeBytes:
+        optionalNumber(entry.filesize) ?? optionalNumber(entry.filesize_approx),
       thumbnail: optionalString(entry.thumbnail),
       uploader: optionalString(entry.uploader),
     });
@@ -285,12 +292,19 @@ function hasChromeImpersonation(output: string): boolean {
 async function runCapture(
   bin: string,
   args: string[],
-  limits: { timeoutMs: number; maxBytes: number; spawn?: ProcessSpawner },
+  limits: {
+    timeoutMs: number;
+    maxBytes: number;
+    spawn?: ProcessSpawner;
+    signal?: AbortSignal;
+    terminate?: typeof terminateProcessTree;
+  },
 ): Promise<string> {
   const result = await spawnAndCapture(bin, args, {
     ...limits,
     env: ytdlpEnv(),
   });
+  limits.signal?.throwIfAborted();
   if (result.error) throw result.error;
   if (result.timedOut) {
     throw new Error("yt-dlp did not respond before the request timed out.");

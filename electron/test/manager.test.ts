@@ -379,7 +379,7 @@ describe("classifyDownloadFailure", () => {
       "rate limiting or blocking",
       "ERROR: HTTP Error 429: Too Many Requests (captcha required)",
       [],
-      "The site is rate-limiting or blocking automated access. Try again later or check your proxy.",
+      "Too many requests (HTTP 429). Pause other downloads from this site and wait before you try again.",
     ],
     [
       "media-server access denials after successful extraction",
@@ -404,6 +404,12 @@ describe("classifyDownloadFailure", () => {
       "ERROR: HTTP Error 503: Service Unavailable",
       [],
       "A temporary network problem interrupted the download. Check your connection and try again.",
+    ],
+    [
+      "restriction words in an unsupported URL",
+      "ERROR: Unsupported URL: https://example.com/forbidden?cookies=1",
+      [],
+      "This URL or format is not supported. Try another URL or choose a different format.",
     ],
     [
       "unsupported URLs or formats",

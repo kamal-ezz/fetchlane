@@ -7,8 +7,8 @@ import type { HistoryPage } from "@/lib/types";
 import { historyRevision } from "@/stores/jobs";
 import { useStore } from "zustand";
 
-// Each search scans the whole history in the database, so wait for a pause
-// in typing instead of running one per keystroke.
+// Coalesce keystrokes before asking the reader for a page. Short search
+// terms still need a scan because the index uses three-character tokens.
 const SEARCH_DELAY_MS = 200;
 
 const empty: HistoryPage = { jobs: [], total: 0, matched: 0 };

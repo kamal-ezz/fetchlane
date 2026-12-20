@@ -8,6 +8,8 @@ export type ProcessSpawner = (
 ) => ChildProcess;
 
 export interface SpawnAndCaptureOptions {
+  signal?: AbortSignal;
+  terminate?: (proc: ChildProcess, signal: "SIGTERM" | "SIGKILL") => void;
   timeoutMs?: number;
   terminationGraceMs?: number;
   maxBytes?: number;
@@ -38,7 +40,14 @@ export async function spawnAndCapture(
   args: string[],
   options: SpawnAndCaptureOptions = {},
 ): Promise<SpawnAndCaptureResult> {
+  options.signal?.throwIfAborted();
   const spawnCommand = options.spawn ?? spawn;
+  const stopProcess = options.terminate ?? terminate;
+  const abort = () => {
+    if (settled || timedOut) return;
+    if (timer) clearTimeout(timer);
+    stop();
+  };
   const maxBytes = normalizedMaxBytes(options.maxBytes);
   const timeoutMs = normalizedTimeout(options.timeoutMs);
   const terminationGraceMs = normalizedGracePeriod(options.terminationGraceMs);
@@ -69,6 +78,7 @@ export async function spawnAndCapture(
   ) => {
     if (settled) return;
     settled = true;
+    options.signal?.removeEventListener("abort", abort);
     if (timer) clearTimeout(timer);
     resolve({
       ...result,
@@ -119,18 +129,23 @@ export async function spawnAndCapture(
     if (!settled) timer = setTimeout(step, ms);
   };
   const giveUp = () =>
-    finish({ exitCode: null, signal: null, timedOut: true, error: null });
+    finish({ exitCode: null, signal: null, timedOut, error: null });
   const forceKill = () => {
-    terminate(proc, "SIGKILL");
+    stopProcess(proc, "SIGKILL");
     after(FORCE_KILL_WAIT_MS, giveUp);
   };
-  const timeOut = () => {
-    timedOut = true;
-    terminate(proc, "SIGTERM");
+  const stop = () => {
+    stopProcess(proc, "SIGTERM");
     after(terminationGraceMs, forceKill);
   };
 
-  if (timeoutMs !== null) after(timeoutMs, timeOut);
+  if (timeoutMs !== null)
+    after(timeoutMs, () => {
+      timedOut = true;
+      stop();
+    });
+  options.signal?.addEventListener("abort", abort, { once: true });
+  if (options.signal?.aborted) abort();
   return promise;
 }
 

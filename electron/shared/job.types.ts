@@ -1,5 +1,6 @@
 import type { SponsorBlockConfig } from "./preferences.types";
 
+export const MAX_ENQUEUE_BATCH = 500;
 export const MAX_NETWORK_RETRIES = 100;
 export const MAX_CONCURRENT_FRAGMENTS = 16;
 
@@ -76,6 +77,8 @@ export interface JobSpec {
   playlistItems: string | null;
   // The page a scanned stream was found on, sent as Referer when downloading.
   referer?: string | null;
+  // Original page, which can differ from the frame that supplied Referer.
+  sourcePage?: string;
   networkOptions?: Partial<NetworkOptions> | null;
   collection?: CollectionContext | null;
   sponsorblock?: SponsorBlockConfig | null;
@@ -85,6 +88,8 @@ export interface Job {
   id: string;
   spec: JobSpec;
   state: JobState;
+  // A failed merge starts over in an isolated folder, then resumes there.
+  restart?: "fresh" | "staged";
   progress: Progress;
   error: string | null;
   logTail: string[];

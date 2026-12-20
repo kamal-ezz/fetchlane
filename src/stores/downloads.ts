@@ -1,3 +1,6 @@
+import { MAX_ENQUEUE_BATCH } from "@shared/job.types";
+import { errorMessage } from "@/lib/errors";
+import { createStore } from "./store";
 import { api } from "@/lib/api";
 import {
   copyOutputTemplate,
@@ -9,6 +12,13 @@ import { jobSpecSchema } from "@/lib/validation";
 import { jobs } from "@/stores/jobs";
 import { incognitoMode, settings } from "@/stores/settings";
 
+export const queueNotice = createStore<{
+  added: number;
+  skipped: number;
+  warning?: string;
+} | null>(null);
+
+let latestEnqueue = 0;
 const STORAGE_CHECK_TTL_MS = 5_000;
 const MAX_STORAGE_CHECKS = 32;
 const storageChecks = new Map<
@@ -68,24 +78,68 @@ export async function enqueueJobs(
   const incognito = incognitoMode.getState();
   const defaults = settings.getState();
   const resolved = specs.map((spec) => resolveJobSpec(spec, defaults));
-  await Promise.all(
-    resolved.map(async (spec, index) => {
-      const validation = jobSpecSchema.safeParse(spec);
-      if (!validation.success) {
-        throw new Error(
-          validation.error.issues[0]?.message ?? "Invalid download options.",
-        );
-      }
-      const storage = await checkJobStorage(
-        spec.outputDir,
-        requiredBytes[index] ?? null,
-      );
-      if (storage.status === "error") throw new Error(storage.message);
-    }),
-  );
+  const revision = ++latestEnqueue;
+  queueNotice.replace(null);
+  const warning = await validateDestinations(resolved, requiredBytes);
+  const confirmed = await chooseCopies(resolved);
+  const ids: string[] = [];
+  const skipped = resolved.length - confirmed.length;
+  try {
+    for (const batch of batches(confirmed))
+      ids.push(...(await api.enqueueMany(batch, incognito)));
+  } catch (cause) {
+    if (!ids.length) throw cause;
+    throw new Error(
+      `Queued ${ids.length} of ${confirmed.length} downloads before the next batch failed. ${errorMessage(cause)}`,
+    );
+  }
+  if (revision === latestEnqueue)
+    queueNotice.replace({
+      added: ids.length,
+      skipped,
+      warning: ids.length ? warning : undefined,
+    });
+  return ids;
+}
 
+async function validateDestination(
+  spec: JobSpec,
+  requiredBytes: number | null,
+) {
+  const validation = jobSpecSchema.safeParse(spec);
+  if (!validation.success) {
+    throw new Error(
+      validation.error.issues[0]?.message ?? "Invalid download options.",
+    );
+  }
+  const storage = await checkJobStorage(spec.outputDir, requiredBytes);
+  if (storage.status === "error") throw new Error(storage.message);
+  return storage;
+}
+
+async function validateDestinations(
+  resolved: JobSpec[],
+  requiredBytes: readonly (number | null)[],
+): Promise<string | undefined> {
+  let warning: string | undefined;
+  let offset = 0;
+  for (const batch of batches(resolved)) {
+    const checks = await Promise.all(
+      batch.map((spec, index) =>
+        validateDestination(spec, requiredBytes[offset + index] ?? null),
+      ),
+    );
+    warning ??= checks.find((check) => check.status === "warning")?.message;
+    offset += batch.length;
+  }
+  return warning;
+}
+
+async function chooseCopies(resolved: JobSpec[]): Promise<JobSpec[]> {
   const duplicateCounts = new Map<string, number>();
-  const completedCounts = await api.completedDuplicateCounts(resolved);
+  const completedCounts: number[] = [];
+  for (const batch of batches(resolved))
+    completedCounts.push(...(await api.completedDuplicateCounts(batch)));
   resolved.forEach((spec, index) => {
     duplicateCounts.set(
       duplicateDownloadKey(spec),
@@ -104,17 +158,35 @@ export async function enqueueJobs(
   }
 
   const confirmed: JobSpec[] = [];
+  let keepAll: boolean | undefined;
   for (const spec of resolved) {
     const key = duplicateDownloadKey(spec);
     const copies = duplicateCounts.get(key) ?? 0;
-    if (copies > 0 && !(await requestDuplicateConfirmation(spec, copies + 1)))
+    if (copies === 0) {
+      duplicateCounts.set(key, 1);
+      confirmed.push(spec);
       continue;
-    if (copies > 0)
-      spec.outputTemplate = copyOutputTemplate(spec.outputTemplate, copies + 1);
+    }
+    const choice =
+      keepAll === undefined
+        ? await requestDuplicateConfirmation(
+            spec,
+            copies + 1,
+            resolved.length > 1,
+          )
+        : { keep: keepAll, applyToAll: true };
+    if (choice.applyToAll) keepAll = choice.keep;
+    if (!choice.keep) continue;
+    spec.outputTemplate = copyOutputTemplate(spec.outputTemplate, copies + 1);
     duplicateCounts.set(key, copies + 1);
     confirmed.push(spec);
   }
-  return confirmed.length ? api.enqueueMany(confirmed, incognito) : [];
+  return confirmed;
+}
+
+function* batches(specs: JobSpec[]) {
+  for (let start = 0; start < specs.length; start += MAX_ENQUEUE_BATCH)
+    yield specs.slice(start, start + MAX_ENQUEUE_BATCH);
 }
 
 function resolveJobSpec(

@@ -88,6 +88,8 @@ export default function UrlBar({ onBatchImport }: UrlBarProps) {
             type="text"
             id="url-probe-input"
             aria-label="Video URL"
+            title="New download (Ctrl/⌘ + N)"
+            aria-keyshortcuts="Control+N Meta+N"
             aria-describedby={error ? "url-probe-error" : undefined}
             placeholder="Paste a link…"
             aria-invalid={Boolean(error)}

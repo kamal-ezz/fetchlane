@@ -38,6 +38,7 @@ const electronAPI = {
   onPrepareQuit: subscription("window://prepare-quit"),
   onRuntimeInfo: subscription("runtime://info"),
 
+  cancelProbe: () => invoke("cancel-probe"),
   probeUrl: (url: string) => invoke("probe-url", url),
   loadThumbnail: (url: string) => invoke("load-thumbnail", url),
   enqueueMany: (specs: JobSpec[], incognito = false) =>

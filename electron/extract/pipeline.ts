@@ -1,3 +1,4 @@
+import { redactDiagnostics } from "../shared/diagnostics";
 import type { ExtractionResult } from "./types";
 import { ExtractionFailure } from "./types";
 import { classifyYtdlpError } from "./classify-ytdlp";
@@ -7,7 +8,7 @@ import { fetchHtmlPage } from "../services/page-fetch";
 import type { ProbeResult, YtdlpBin } from "../services/ytdlp";
 
 type UrlGuard = (url: string) => Promise<string>;
-type PageScanner = (url: string) => Promise<PageScan>;
+type PageScanner = (url: string, signal?: AbortSignal) => Promise<PageScan>;
 
 const MAX_SCANNED_CANDIDATES = 4;
 
@@ -20,24 +21,27 @@ export class ExtractionPipeline {
   constructor(
     private readonly ytdlp: YtdlpBin,
     private readonly guardUrl: UrlGuard = assertSafeProbeUrl,
-    private readonly scanner: PageScanner = (url) =>
-      scanPage(url, fetchHtmlPage),
+    private readonly scanner: PageScanner = (url, signal) =>
+      scanPage(url, fetchHtmlPage, { signal }),
   ) {}
 
-  async probe(url: string): Promise<ExtractionResult> {
+  async probe(url: string, signal?: AbortSignal): Promise<ExtractionResult> {
+    signal?.throwIfAborted();
     const safeUrl = await this.guardUrl(url);
+    signal?.throwIfAborted();
     try {
       return {
         requestedUrl: safeUrl,
         capability: { kind: "supported", reason: null },
-        probe: await this.ytdlp.probeUrl(safeUrl),
+        probe: await this.ytdlp.probeUrl(safeUrl, { signal }),
         warnings: [],
       };
     } catch (error) {
+      signal?.throwIfAborted();
       const failure = asFailure(error);
       const scanned =
         failure.capability.kind === "unsupported"
-          ? await this.probeScannedPage(safeUrl)
+          ? await this.probeScannedPage(safeUrl, signal)
           : null;
       return scanned ?? failedResult(safeUrl, failure);
     }
@@ -45,15 +49,23 @@ export class ExtractionPipeline {
 
   private async probeScannedPage(
     pageUrl: string,
+    signal?: AbortSignal,
   ): Promise<ExtractionResult | null> {
     let scan: PageScan;
     try {
-      scan = await this.scanner(pageUrl);
+      scan = await this.scanner(pageUrl, signal);
     } catch {
+      signal?.throwIfAborted();
       return null;
     }
     for (const candidate of scan.media.slice(0, MAX_SCANNED_CANDIDATES)) {
-      const result = await this.probeCandidate(pageUrl, scan.title, candidate);
+      signal?.throwIfAborted();
+      const result = await this.probeCandidate(
+        pageUrl,
+        scan.title,
+        candidate,
+        signal,
+      );
       if (result) return result;
     }
     return null;
@@ -64,6 +76,7 @@ export class ExtractionPipeline {
     pageUrl: string,
     pageTitle: string | null,
     candidate: MediaCandidate,
+    signal?: AbortSignal,
   ): Promise<ExtractionResult | null> {
     let mediaUrl: string;
     try {
@@ -72,7 +85,9 @@ export class ExtractionPipeline {
       return null;
     }
     try {
+      signal?.throwIfAborted();
       const probe = await this.ytdlp.probeUrl(mediaUrl, {
+        signal,
         referer: candidate.pageUrl,
       });
       if (looksLikeAdCreative(probe)) return null;
@@ -89,6 +104,7 @@ export class ExtractionPipeline {
         ],
       };
     } catch (error) {
+      signal?.throwIfAborted();
       const failure = asFailure(error);
       // A protected stream settles it: the other candidates are the same
       // media, and Fetchlane does not bypass content protection.
@@ -126,6 +142,6 @@ function failedResult(
     requestedUrl,
     capability: failure.capability,
     probe: null,
-    warnings: [`yt-dlp probe failed: ${failure.message}`],
+    warnings: [`yt-dlp probe failed: ${redactDiagnostics(failure.message)}`],
   };
 }

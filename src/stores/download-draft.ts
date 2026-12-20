@@ -27,6 +27,7 @@ export function setDraftUrl(url: string): void {
     return;
   }
   latestCheck++;
+  if (draft.checking) void api.cancelProbe().catch(() => {});
   downloadDraft.replace({ url, probe: null, checking: false, error: null });
 }
 

@@ -66,7 +66,13 @@ export function WorkspaceToolbar({
       />
       <div className="flex flex-wrap items-center justify-end gap-[0.35rem]">
         {counts.pausable > 0 && (
-          <Button variant="subtle" size="toolbar" onClick={onPauseAll}>
+          <Button
+            variant="subtle"
+            size="toolbar"
+            title="Pause all (Ctrl/⌘ + Shift + P)"
+            aria-keyshortcuts="Control+Shift+P Meta+Shift+P"
+            onClick={onPauseAll}
+          >
             Pause all
           </Button>
         )}
@@ -103,6 +109,9 @@ export function WorkspaceSearch({
       <Input
         className="min-w-0 border-0 bg-transparent px-0 text-text focus-visible:outline-none focus-visible:ring-0"
         type="search"
+        id="download-search"
+        title="Search downloads (Ctrl/⌘ + F)"
+        aria-keyshortcuts="Control+F Meta+F"
         dir="auto"
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}

@@ -1,3 +1,5 @@
+import { ExtractionPipeline } from "../extract/pipeline";
+import { validateJobSpec } from "../core/validation/schemas";
 import type { JobSpec, JobState, NetworkOptions } from "../shared/job.types";
 import {
   accumulateProgress,
@@ -38,15 +40,16 @@ export interface DownloadOutcome extends FailureDetails {
   error: string | null;
 }
 
-export function newRunningJob(forceOverwrites: boolean): RunningJob {
+export function newRunningJob(): RunningJob {
   return {
     proc: null,
+    controller: new AbortController(),
+    refresh: false,
     pauseRequested: false,
     cancelRequested: false,
     retryTimer: null,
     wakeRetryWait: null,
     forceKillTimer: null,
-    forceOverwrites,
     tracker: newStreamTracker(),
   };
 }
@@ -57,6 +60,7 @@ export function stopRunningJob(
   rj: RunningJob,
   signal: TerminationSignal,
 ): void {
+  rj.controller.abort();
   const proc = rj.proc;
   if (!proc) return;
   terminateProcessTree(proc, signal);
@@ -74,6 +78,7 @@ export class DownloadAttempts {
     private readonly store: JobStore,
     private readonly updates: ManagerEvents,
     private readonly ytdlp: YtdlpBin,
+    private readonly pipeline = new ExtractionPipeline(ytdlp),
   ) {}
 
   async run(id: string, run: DownloadRun): Promise<DownloadOutcome> {
@@ -110,7 +115,7 @@ export class DownloadAttempts {
   ): Promise<AttemptResult> {
     this.updates.note(id, `attempt ${attempt + 1}/${retryLimit + 1} started`);
     const result = await this.runAttempt(id, binPath, runningJob, network);
-    runningJob.forceOverwrites = false;
+    runningJob.refresh = true;
     this.updates.note(
       id,
       result.exitCode === null
@@ -129,8 +134,13 @@ export class DownloadAttempts {
   ): number | null {
     const canRetry = attempt < retryLimit;
     const logTail = this.store.get(id)?.logTail ?? [];
+    const scannedDenial =
+      this.store.get(id)?.spec.referer &&
+      /\bHTTP (?:Error )?(?:403|410)\b/i.test(lastStderrLine ?? "");
     const reason = canRetry
-      ? retryableFailureReason(exitCode, lastStderrLine, ytdlpLines(logTail))
+      ? scannedDenial
+        ? "stream link expired"
+        : retryableFailureReason(exitCode, lastStderrLine, ytdlpLines(logTail))
       : null;
     if (!reason) {
       this.updates.note(
@@ -165,6 +175,26 @@ export class DownloadAttempts {
     });
   }
 
+  private async refreshStream(
+    spec: JobSpec,
+    signal: AbortSignal,
+  ): Promise<JobSpec> {
+    // Older jobs only retained the frame containing the player.
+    const page = spec.sourcePage ?? spec.referer!;
+    const result = await this.pipeline.probe(page, signal);
+    const media = result.probe;
+    if (media?.kind !== "video") {
+      const { title, reason } = result.capability;
+      const message = reason ?? "No usable video found on the original page.";
+      throw new Error(title ? `${title}. ${message}` : message);
+    }
+    return validateJobSpec({
+      ...spec,
+      url: media.originalUrl,
+      referer: media.referer,
+    });
+  }
+
   private async runAttempt(
     id: string,
     binPath: string,
@@ -180,12 +210,24 @@ export class DownloadAttempts {
       };
     }
     rj.tracker = newStreamTracker();
+    let input = job.spec;
+    if (input.referer && rj.refresh) {
+      this.updates.note(id, "checking the original page for a fresh stream");
+      try {
+        input = await this.refreshStream(input, rj.controller.signal);
+      } catch (error) {
+        return outputFailure(error, "Could not refresh the stream");
+      }
+    }
+    if (rj.controller.signal.aborted)
+      return { exitCode: null, lastStderrLine: null, recentStderrLines: [] };
     let conversion: Awaited<ReturnType<typeof prepareConversion>>;
     try {
       conversion = await prepareConversion(
-        job.spec,
+        input,
         id,
-        rj.forceOverwrites ? null : job.outputFile,
+        job.restart ? null : job.outputFile,
+        job.restart,
       );
     } catch (error) {
       return outputFailure(error);
@@ -194,7 +236,7 @@ export class DownloadAttempts {
       return { exitCode: null, lastStderrLine: null, recentStderrLines: [] };
     }
     const { spec, workspace } = conversion;
-    const args = this.buildArgs(spec, network, id, rj.forceOverwrites);
+    const args = this.buildArgs(spec, network, id, job.restart === "fresh");
     const outputs = new Set<string>();
     this.updates.note(
       id,
@@ -205,6 +247,10 @@ export class DownloadAttempts {
       args,
       onSpawn: (proc) => {
         rj.proc = proc;
+        if (job.restart === "fresh" && proc.pid !== undefined) {
+          job.restart = "staged";
+          this.persistRestart(id);
+        }
       },
       onLine: (line) => {
         const output = workspace ? parseFinalOutputPath(line) : null;
@@ -226,6 +272,18 @@ export class DownloadAttempts {
       return outputFailure(error);
     }
     return result;
+  }
+
+  // The child is live. Keep tracking it even if the checkpoint cannot be
+  // saved. The next state transition writes the same restart mode again.
+  private persistRestart(id: string): void {
+    const job = this.store.get(id);
+    if (!job) return;
+    try {
+      this.store.save(job);
+    } catch {
+      this.updates.note(id, "could not save the restart checkpoint");
+    }
   }
 
   // Applies one line of yt-dlp output to the job. Returns the line to keep
@@ -319,8 +377,11 @@ function redactProxyUrl(value: string): string {
   }
 }
 
-function outputFailure(error: unknown): AttemptResult {
-  const line = `Could not save download output: ${error instanceof Error ? error.message : String(error)}`;
+function outputFailure(
+  error: unknown,
+  prefix = "Could not save download output",
+): AttemptResult {
+  const line = `${prefix}: ${error instanceof Error ? error.message : String(error)}`;
   return {
     exitCode: 1,
     lastStderrLine: line,

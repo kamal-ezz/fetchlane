@@ -18,6 +18,7 @@ import {
   DEFAULT_OUTPUT_TEMPLATE,
   resolveDownloadQuality,
 } from "./playlist-options";
+import { StorageWarning } from "./StorageEstimate";
 import PlaylistPanel from "@/features/downloads/PlaylistPanel";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
@@ -91,6 +92,7 @@ function ProbeSession({ probe, onClear }: Props) {
     ? probeData.uploader
     : hostLabel(probe.requestedUrl);
   function capabilityTitle(): string {
+    if (probe.capability.title) return probe.capability.title;
     if (probe.capability.kind === "drm") return "DRM-protected media";
     if (probe.capability.kind === "auth") return "Authentication required";
     if (probe.capability.kind === "blocked") return "Access blocked";
@@ -156,6 +158,7 @@ function ProbeSession({ probe, onClear }: Props) {
           title: probeData.title,
           playlistItems: null,
           referer: probeData.referer ?? null,
+          sourcePage: probeData.referer ? probe.requestedUrl : undefined,
           collection: null,
         },
         requiredBytes,
@@ -169,6 +172,8 @@ function ProbeSession({ probe, onClear }: Props) {
     () => estimateDownload(visibleFormats, quality),
     [visibleFormats, quality],
   );
+  const estimatedBytes =
+    exactFormat && activeFormat ? bestSize(activeFormat) : estimate?.bytes;
   function enqueueWithQuality() {
     const { format, extraArgs } = resolveDownloadQuality(quality);
     void rememberDownloadQuality(quality);
@@ -208,10 +213,12 @@ function ProbeSession({ probe, onClear }: Props) {
           </h2>
           <p className="m-0 flex flex-wrap items-center gap-[0.45rem] text-body text-muted">
             {displaySubline ? <bdi>{displaySubline}</bdi> : null}
-            <ProbeSummary
-              probeData={probeData}
-              capabilityKind={probe.capability.kind}
-            />
+            {probeData && (
+              <ProbeSummary
+                probeData={probeData}
+                capabilityKind={probe.capability.kind}
+              />
+            )}
           </p>
         </div>
         <Button variant="outline" size="toolbar" onClick={onClear}>
@@ -302,6 +309,10 @@ function ProbeSession({ probe, onClear }: Props) {
             </Button>
           </div>
         </section>
+      )}
+
+      {probeData?.kind === "video" && !!estimatedBytes && (
+        <StorageWarning folders={new Map([[outputDir, estimatedBytes]])} />
       )}
 
       {enqueueError && (

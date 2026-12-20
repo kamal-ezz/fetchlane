@@ -1,14 +1,19 @@
 import { ExtractionFailure } from "./types";
-import { detectRestrictionKind } from "./classify";
+import {
+  ACCESS_PROBLEMS,
+  detectRestrictionKind,
+  failureText,
+} from "./classify";
 
 export function classifyYtdlpError(error: unknown): ExtractionFailure {
   const message = error instanceof Error ? error.message : String(error);
-  const normalized = message.toLowerCase();
+  const normalized = failureText(message);
   const failure = (
     kind: "drm" | "auth" | "blocked" | "unsupported",
     friendlyMessage: string,
     reason: string,
-  ) => new ExtractionFailure(friendlyMessage, { kind, reason });
+    title?: string,
+  ) => new ExtractionFailure(friendlyMessage, { kind, reason, title });
 
   const restrictionKind = detectRestrictionKind(normalized);
   if (restrictionKind === "drm") {
@@ -34,14 +39,15 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
       "blocked",
       "This media is not available from your current region.",
       "The site reported a geographic restriction.",
+      "Unavailable in your region",
     );
   }
-  if (restrictionKind === "blocked") {
-    return failure(
-      "blocked",
-      "The site is blocking or rate-limiting automated access right now.",
-      "Wait a moment, check your proxy, then try again.",
-    );
+  if (restrictionKind) {
+    const problem = ACCESS_PROBLEMS[restrictionKind];
+    return new ExtractionFailure(problem.title, {
+      kind: "blocked",
+      ...problem,
+    });
   }
   if (
     /\b(?:timed? out|network is unreachable|name resolution|connection (?:reset|refused)|temporary failure)\b/i.test(
@@ -51,7 +57,8 @@ export function classifyYtdlpError(error: unknown): ExtractionFailure {
     return failure(
       "blocked",
       "Fetchlane could not reach the site.",
-      "Check your connection or proxy settings, then try again.",
+      "Check your internet connection and try again.",
+      "Connection failed",
     );
   }
   if (

@@ -59,6 +59,58 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
 });
 describe("database history", () => {
+  it("keeps rejected batches out of the scheduler and renderer", () => {
+    const db = database();
+    const raw = new Database(join(directories.at(-1)!, "jobs.db"));
+    raw.exec(
+      "CREATE TRIGGER reject_second BEFORE INSERT ON jobs WHEN NEW.queue_position=1 BEGIN SELECT RAISE(ABORT,'write error'); END",
+    );
+    raw.close();
+    const events: string[] = [];
+    const manager = new Manager(
+      {} as YtdlpBin,
+      0,
+      (channel) => events.push(channel),
+      db,
+    );
+    expect(() =>
+      manager.enqueueMany([job("first").spec, job("second").spec]),
+    ).toThrow("write error");
+    expect(manager.listJobs()).toEqual([]);
+    expect(manager.queuedIds()).toEqual([]);
+    expect(db.loadActive()).toEqual([]);
+    expect(events).toEqual([]);
+    const id = manager.enqueue(job("accepted").spec);
+    expect(manager.queuedIds()).toEqual([id]);
+    expect(db.get(id)?.queuePosition).toBe(0);
+  });
+
+  it("recognizes a pending merge retry saved before the restart column existed", () => {
+    const db = database();
+    const saved = job("legacy-retry", "queued");
+    saved.logTail = [
+      "[fetchlane] run started: https://example.com/video",
+      "[fetchlane] retry requested; re-downloading from scratch because the previous merge failed",
+      "[fetchlane] resume requested",
+    ];
+    db.upsert(saved);
+    expect(db.get(saved.id)?.restart).toBe("fresh");
+    saved.logTail.push("[fetchlane] run started: https://example.com/video");
+    db.upsert(saved);
+    expect(db.get(saved.id)?.restart).toBeUndefined();
+  });
+
+  it("keeps rejected legacy specs in history without retrying placeholders", () => {
+    const db = database();
+    const saved = job("unrestorable", "queued");
+    saved.spec.outputDir = "invalid";
+    db.upsert(saved);
+    const manager = new Manager({} as YtdlpBin, 0, () => {}, db);
+    expect(() => manager.retry(saved.id)).toThrow("Edit the download");
+    expect(manager.queuedIds()).toEqual([]);
+    expect(manager.historyPage("", 0, 10).jobs[0]?.state).toBe("failed");
+  });
+
   it("pages in a stable order, searches literal text, and loads only active jobs", () => {
     const db = database();
     db.upsertMany(
@@ -104,6 +156,23 @@ describe("database history", () => {
     expect(db.historyPage("example.com/broken", 0, 25).matched).toBe(1);
     expect(db.historyPage("broken\nhttps", 0, 25).matched).toBe(0);
     expect(db.historyPage("brokenhttps", 0, 25).matched).toBe(0);
+  });
+
+  it("keeps literal search matches in sync through retries, renames and removal", () => {
+    const db = database();
+    const saved = job("mutable", "failed");
+    saved.spec.title = 'A "quoted" OR title';
+    db.upsert(saved);
+    expect(db.historyPage('"quoted" OR', 0, 25).matched).toBe(1);
+    db.upsert({ ...saved, state: "queued" });
+    expect(db.historyPage("quoted", 0, 25).matched).toBe(0);
+    saved.spec.title = "Changed";
+    db.upsert(saved);
+    expect(db.historyPage("quoted", 0, 25).matched).toBe(0);
+    expect(db.historyPage("changed", 0, 25).matched).toBe(1);
+    db.delete(saved.id);
+    db.upsert(job("replacement"));
+    expect(db.historyPage("changed", 0, 25).matched).toBe(0);
   });
 
   it("finds duplicates beyond the visible page and retries an archived job", async () => {
@@ -163,6 +232,7 @@ describe("database history", () => {
     expect(db.historyPage("", 0, 25).jobs.map((item) => item.id)).toEqual([
       "legacy",
     ]);
+    expect(db.historyPage("legacy", 0, 25).matched).toBe(1);
     expect(db.completedDuplicateCount(saved.spec)).toBe(1);
     db.upsert(job("queued-after-upgrade", "queued"));
     expect(db.loadActive().map((item) => item.id)).toEqual([

@@ -4,6 +4,7 @@ type CapabilityKind = "supported" | "unsupported" | "drm" | "auth" | "blocked";
 
 export interface ExtractionCapability {
   kind: CapabilityKind;
+  title?: string;
   reason: string | null;
 }
 

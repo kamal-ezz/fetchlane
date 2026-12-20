@@ -3,12 +3,12 @@ import type { StreamProgressTracker } from "./download-progress";
 
 export interface RunningJob {
   proc: ChildProcess | null;
+  controller: AbortController;
+  refresh: boolean;
   pauseRequested: boolean;
   cancelRequested: boolean;
   retryTimer: NodeJS.Timeout | null;
   wakeRetryWait: (() => void) | null;
   forceKillTimer: NodeJS.Timeout | null;
-  // Set for the first attempt after a merge failure; later attempts resume.
-  forceOverwrites: boolean;
   tracker: StreamProgressTracker;
 }

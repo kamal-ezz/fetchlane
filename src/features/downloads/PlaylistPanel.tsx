@@ -14,6 +14,7 @@ import {
   playlistOutputTemplate,
   resolvePlaylistRule,
 } from "@/features/downloads/playlist-options";
+import { estimatePlaylist, PlaylistStorage } from "./StorageEstimate";
 import { usePlaylistChoices } from "@/features/downloads/use-playlist-choices";
 
 const PLAYLIST_PAGE_SIZE = 50;
@@ -328,6 +329,13 @@ export default function PlaylistPanel({
         </nav>
       )}
 
+      <PlaylistStorage
+        estimate={estimatePlaylist(
+          playlist.entries,
+          choices.choiceAt,
+          outputDir,
+        )}
+      />
       <div className="sticky bottom-0 z-2 mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-panel py-3">
         <span className="text-compact font-semibold text-muted">
           {choices.selectedCount} selected

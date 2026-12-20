@@ -83,8 +83,24 @@ type UncheckedHandler = (
 // Arguments arrive already validated by ipcArguments.
 function ipcHandlers(dependencies: Dependencies): IpcHandlers {
   const { pipeline, manager, db } = dependencies;
+  // Only the interactive check is superseded. A running download owns its
+  // own signal while refreshing an expired stream.
+  let currentProbe: AbortController | undefined;
+  async function probe(url: string) {
+    currentProbe?.abort();
+    const controller = new AbortController();
+    currentProbe = controller;
+    try {
+      return await dependencies.withTools(() =>
+        pipeline.probe(url, controller.signal),
+      );
+    } finally {
+      currentProbe = currentProbe === controller ? undefined : currentProbe;
+    }
+  }
   return {
-    "probe-url": (_, url) => dependencies.withTools(() => pipeline.probe(url)),
+    "probe-url": (_, url) => probe(url),
+    "cancel-probe": () => currentProbe?.abort(),
     "load-thumbnail": (_, url) => loadThumbnailDataUrl(url),
     "enqueue-many": (_, specs, incognito) =>
       manager.enqueueMany(specs, incognito),
@@ -98,7 +114,7 @@ function ipcHandlers(dependencies: Dependencies): IpcHandlers {
     remove: (_, id) => manager.remove(id),
     "list-jobs": () => manager.listActiveJobs(),
     "history-page": (_, query, offset, limit) =>
-      manager.historyPage(query, offset, limit),
+      manager.historyPageAsync(query, offset, limit),
     "completed-duplicate-counts": (_, specs) =>
       manager.completedDuplicateCounts(specs),
     "storage-check": (_, directory, requiredBytes) =>

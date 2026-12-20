@@ -38,6 +38,20 @@ afterEach(() => {
 });
 
 describe("QueueItem", () => {
+  it("offers editing instead of retrying a job with missing saved options", () => {
+    render(
+      <QueueItem
+        job={{
+          ...completedJob,
+          state: "failed",
+          spec: { ...completedJob.spec, url: "", outputDir: "" },
+        }}
+        onDownloadAgain={() => {}}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Retry download" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit download" })).toBeTruthy();
+  });
   it("shows one plain progress bar without fragment counts", () => {
     render(
       <QueueItem

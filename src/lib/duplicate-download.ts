@@ -7,10 +7,16 @@ export { duplicateDownloadKey } from "@shared/duplicate-download";
 interface DuplicateDownloadPrompt {
   spec: JobSpec;
   copyNumber: number;
+  multiple: boolean;
+}
+
+interface DuplicateChoice {
+  keep: boolean;
+  applyToAll: boolean;
 }
 
 const prompt = createStore<DuplicateDownloadPrompt | null>(null);
-let resolvePending: ((confirmed: boolean) => void) | null = null;
+let resolvePending: ((choice: DuplicateChoice) => void) | null = null;
 
 export function copyOutputTemplate(
   template: string | null,
@@ -28,23 +34,27 @@ export function copyOutputTemplate(
 export function requestDuplicateConfirmation(
   spec: JobSpec,
   copyNumber: number,
-): Promise<boolean> {
+  multiple: boolean,
+): Promise<DuplicateChoice> {
   if (prompt.getState()) {
     return Promise.reject(
       new Error("A duplicate download confirmation is already open."),
     );
   }
-  prompt.replace({ spec, copyNumber });
+  prompt.replace({ spec, copyNumber, multiple });
   return new Promise((resolve) => {
     resolvePending = resolve;
   });
 }
 
-export function resolveDuplicateConfirmation(confirmed: boolean) {
+export function resolveDuplicateConfirmation(
+  keep: boolean,
+  applyToAll = false,
+) {
   const resolve = resolvePending;
   resolvePending = null;
   prompt.replace(null);
-  resolve?.(confirmed);
+  resolve?.({ keep, applyToAll });
 }
 
 export function useDuplicateDownloadPrompt(): DuplicateDownloadPrompt | null {

@@ -4,7 +4,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { extraArgumentOptions } from "../core/validation/extra-args";
 import { videoPresetArgs, videoPresetContainer } from "../shared/video-preset";
-import type { JobSpec } from "../shared/job.types";
+import type { Job, JobSpec } from "../shared/job.types";
 
 interface Workspace {
   directory: string;
@@ -15,9 +15,11 @@ export async function prepareConversion(
   spec: JobSpec,
   id: string,
   legacyOutput?: string | null,
+  restart?: Job["restart"],
 ): Promise<{ spec: JobSpec; workspace?: Workspace }> {
   const options = extraArgumentOptions(spec.extraArgs);
-  const extraArgs = conversionArgs(spec, options);
+  const extraArgs =
+    conversionArgs(spec, options) ?? (restart ? spec.extraArgs : null);
   if (!extraArgs) return { spec };
   const template = spec.outputTemplate;
   const root = template ? path.parse(template).root : "";
@@ -35,6 +37,10 @@ export async function prepareConversion(
     (!(await statIfPresent(directory)) &&
       (await hasLegacyPartial(legacyOutput, options)))
   ) {
+    if (restart)
+      throw new Error(
+        "Choose a file template inside the destination folder before restarting this download.",
+      );
     return {
       spec: {
         ...spec,
@@ -78,8 +84,10 @@ async function hasLegacyPartial(
 export async function discardConversionWorkspace(
   spec: JobSpec,
   id: string,
+  restart?: Job["restart"],
 ): Promise<void> {
-  if (!conversionArgs(spec, extraArgumentOptions(spec.extraArgs))) return;
+  if (!restart && !conversionArgs(spec, extraArgumentOptions(spec.extraArgs)))
+    return;
   const directory = workspaceDirectory(spec, id);
   if ((await statIfPresent(directory))?.isDirectory()) {
     await fs.rm(directory, { recursive: true, force: true });

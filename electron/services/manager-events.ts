@@ -1,3 +1,4 @@
+import { redactDiagnostics } from "../shared/diagnostics";
 import type { JobLogFiles } from "./job-log";
 import type { JobStore } from "./job-store";
 import type { EmitEvent } from "../shared/ipc";
@@ -66,6 +67,7 @@ export class ManagerEvents {
   appendLog(id: string, line: string): void {
     const job = this.store.get(id);
     if (!job) return;
+    line = redactDiagnostics(line);
     job.logTail.push(line);
     if (!this.isPrivate(id)) this.logFiles?.append(id, line);
     if (job.logTail.length > LOG_TAIL_MAX) {
@@ -106,6 +108,7 @@ export class ManagerEvents {
   }
 
   setState(id: string, state: JobState, error: string | null): void {
+    if (error) error = redactDiagnostics(error);
     const job = this.store.get(id);
     if (job) {
       job.state = state;

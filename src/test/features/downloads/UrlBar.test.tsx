@@ -85,6 +85,7 @@ describe("UrlBar", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Check link" }));
     await waitFor(() => expect(downloadDraft.getState().probe).toEqual(newer));
+    expect(api.cancelProbe).toHaveBeenCalledOnce();
     await act(async () => finishFirst(result));
     expect(downloadDraft.getState().probe).toEqual(newer);
   });

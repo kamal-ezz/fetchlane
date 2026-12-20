@@ -1,6 +1,7 @@
 import { useRef, useState, type ComponentProps, type SubmitEvent } from "react";
 import { enqueueJob } from "@/stores/downloads";
 import { settings } from "@/stores/settings";
+import { recoveryAction } from "@/lib/recovery";
 import { errorMessage } from "@/lib/errors";
 import { jobFormSchema } from "@/lib/validation";
 import DestinationPicker from "@/features/downloads/DestinationPicker";
@@ -43,7 +44,8 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
   >({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const urlRef = useRef<HTMLInputElement>(null);
+  const focusRef = useRef<HTMLInputElement>(null);
+  const focusField = recoveryAction(job).field;
 
   function update(field: Field, value: string) {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -69,6 +71,15 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
     try {
       id = await enqueueJob({
         ...spec,
+        ...(url === spec.url
+          ? {}
+          : {
+              referer: undefined,
+              sourcePage: undefined,
+              title: null,
+              collection: null,
+              playlistItems: null,
+            }),
         url,
         outputDir,
         format: draft.format.trim() || null,
@@ -125,6 +136,7 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
         <Input
           {...props}
           name={name}
+          ref={focusField === name ? focusRef : undefined}
           value={draft[name]}
           onChange={(event) => update(name, event.currentTarget.value)}
           disabled={busy}
@@ -153,7 +165,7 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
       }}
     >
       <DialogContent
-        initialFocus={urlRef}
+        initialFocus={focusRef}
         className="max-h-[90vh] max-w-3xl overflow-auto"
       >
         <DialogTitle className="mb-4 text-title font-semibold">
@@ -171,7 +183,7 @@ export default function JobOptionsModal({ job, onClose, onQueued }: Props) {
           aria-busy={busy}
           className="grid gap-4"
         >
-          {input("url", "URL", { type: "url", ref: urlRef })}
+          {input("url", "URL", { type: "url" })}
           <div className="grid gap-3 sm:grid-cols-2">
             {input("format", "Format selector", {
               placeholder: "Best available",

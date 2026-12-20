@@ -26,25 +26,21 @@ export class JobQueue {
     return [...this.ids];
   }
 
-  includes(id: string): boolean {
-    return this.ids.includes(id);
-  }
-
-  // Puts jobs at the back. Their positions are set here and saved by the
-  // caller with the rest of the job.
-  append(jobs: readonly Job[]): void {
+  // Assign positions on detached jobs. Only expose them after commit succeeds.
+  append(jobs: readonly Job[], commit: () => void): void {
     let next = this.nextPosition();
-    for (const job of jobs) {
-      job.queuePosition = next++;
-      this.ids.push(job.id);
-    }
+    for (const job of jobs) job.queuePosition = next++;
+    commit();
+    for (const job of jobs) this.ids.push(job.id);
   }
 
   // The next job to start. Its cleared position is saved with its next
   // state change.
   take(): string | undefined {
-    const id = this.ids.shift();
-    if (id === undefined) return undefined;
+    const id = this.ids[0];
+    // A user may pause and resume while the previous run is locating tools.
+    if (id === undefined || this.taken.has(id)) return undefined;
+    this.ids.shift();
     this.heldBack.delete(id);
     this.taken.set(id, this.takes++);
     const job = this.store.get(id);

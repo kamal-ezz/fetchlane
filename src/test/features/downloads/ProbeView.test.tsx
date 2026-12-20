@@ -62,6 +62,24 @@ beforeEach(() => {
 });
 afterEach(() => settings.replace(original));
 
+it("shows the reported request failure with its specific recovery advice", () => {
+  const capability = {
+    kind: "blocked" as const,
+    title: "Too many requests (HTTP 429)",
+    reason:
+      "Pause other downloads from this site and wait before you try again.",
+  };
+  render(
+    <ProbeView
+      probe={{ ...probe, probe: null, capability }}
+      onClear={() => {}}
+    />,
+  );
+  expect(screen.getByText(capability.title)).toBeTruthy();
+  expect(screen.getByText(capability.reason)).toBeTruthy();
+  expect(screen.queryByText(/Access blocked|check your proxy/i)).toBeNull();
+});
+
 describe("single video download", () => {
   it("downloads with the remembered quality and keeps the size estimate advisory", async () => {
     render(<ProbeView probe={probe} onClear={() => {}} />);

@@ -3,7 +3,9 @@
 The renderer requests a probe through the preload bridge. The main process
 checks the IPC arguments and runs `electron/extract/pipeline.ts` once the
 managed tools are ready. The pipeline checks the URL and asks `yt-dlp` for
-metadata. The same binary handles downloads.
+metadata. The same binary handles downloads. Editing the URL cancels the
+previous interactive check, including page requests and the probe process.
+A download refreshing its own stream uses a separate cancellation signal.
 
 `electron/extract/types.ts` defines the result contract, mirrored in
 `src/lib/types.ts`. A result carries the requested URL, capability, optional
@@ -37,8 +39,10 @@ fallback's reach.
 
 `electron/extract/classify-ytdlp.ts` maps probe failures to `auth`, `drm`,
 `blocked`, or `unsupported`. Network failures map to `blocked`, with a
-network-specific reason. The probe and download classifiers share restriction
-patterns from `electron/extract/classify.ts`.
+network-specific reason. The probe and download classifiers in
+`electron/extract/classify.ts` ignore URLs quoted in error messages.
+HTTP 403 and 429 get separate explanations. An actual access denial
+stops the initial check before the page scan.
 
 `electron/core/url-security.ts` checks that probe URLs, scanned pages,
 redirect destinations, and scanned media candidates use public HTTP or
@@ -57,9 +61,20 @@ DRM-protected media unavailable.
 ## Downloads and managed tools
 
 The queue launches `yt-dlp` with the job URL and selected format. For a
-scanned page, it uses the saved stream URL and `Referer`. Retrying keeps
-the job ID and output path so yt-dlp can reuse partial files. A retry after
-a failed merge downloads from scratch.
+scanned page, the first attempt uses the stream URL and `Referer` found by
+the probe. Retries, resumed downloads and restored jobs check the original
+page for a fresh stream. Older jobs use their saved player frame when the
+original page is unavailable. The selected format and job ID stay the same.
+
+A failed merge records that its next retry needs a fresh download. That
+retry uses a per-job workspace so an overwrite cannot replace a file in
+the destination. Subsequent attempts resume in the workspace. Removing a
+job discards its workspace and leaves published files in place.
+
+Fetchlane redacts URL credentials, query strings, fragments and sensitive
+headers in new job logs and copied diagnostics. Saved job options retain
+the original values needed to run the download. Incognito jobs stay out of
+the database and its history search index.
 
 `electron/services/tool-manager.ts` installs missing tools under the active
 profile's `tools/` directory. New profiles default to `~/.fetchlane` and

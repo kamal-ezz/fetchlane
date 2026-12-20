@@ -17,6 +17,7 @@ import * as path from "node:path";
 import { promisify } from "node:util";
 import { Agent } from "undici";
 import { videoPresetArgs, videoPresetSelector } from "../shared/video-preset";
+import { MERGE_FAILURE_MESSAGE } from "../services/download-failure";
 import { JobsDb } from "../services/db";
 import { emptyProgress } from "../shared/job.types";
 import {
@@ -254,6 +255,49 @@ describe("download workflow smoke test", () => {
     expect(await readFile(existing, "utf8")).toBe("existing file");
   });
 
+  it("keeps the destination intact when restarting an old failed merge", async () => {
+    const existing = path.join(fixture.outputDir, "merge-retry.mp4");
+    await writeFile(existing, "previous download");
+    const db = new JobsDb(path.join(fixture.rootDir, "merge-profile"));
+    const id = randomUUID();
+    db.upsert({
+      id,
+      spec: {
+        ...baseSpec(`${fixture.baseUrl}/media.mp4`),
+        outputTemplate: "merge-retry.%(ext)s",
+      },
+      state: "failed",
+      progress: emptyProgress(),
+      outputFile: existing,
+      error: MERGE_FAILURE_MESSAGE,
+      logTail: [],
+      queuePosition: null,
+      createdAt: Date.now(),
+      finishedAt: Date.now(),
+    });
+    const manager = new Manager(ytdlp, 1, () => {}, db);
+    const workspace = path.join(fixture.outputDir, `.fetchlane-${id}`);
+    try {
+      manager.retry(id);
+      const failed = await waitForJob(
+        manager,
+        id,
+        (job) => job.state === "failed",
+      );
+      expect(failed.error).toContain("A different file already exists");
+      expect(await readFile(existing, "utf8")).toBe("previous download");
+      expect(await readFile(path.join(workspace, "merge-retry.mp4"))).toEqual(
+        fixture.media,
+      );
+      await manager.remove(id);
+      await expect(stat(workspace)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await readFile(existing, "utf8")).toBe("previous download");
+    } finally {
+      await manager.cancelUnfinishedAndWait();
+      db.close();
+    }
+  });
+
   it("resumes a persisted partial created before conversion workspaces existed", async () => {
     const output = path.join(fixture.outputDir, "legacy-resume.mp4");
     const partial = fixture.media.subarray(
@@ -299,6 +343,33 @@ describe("download workflow smoke test", () => {
 });
 
 describe("page scan smoke test", () => {
+  it("refreshes an expired stream from its saved page before retrying", async () => {
+    const manager = new Manager(
+      ytdlp,
+      1,
+      () => {},
+      null,
+      null,
+      new ExtractionPipeline(ytdlp, allowFixtureUrl),
+    );
+    activeManager = manager;
+    manager.setReady(false);
+    const id = manager.enqueue({
+      ...baseSpec(`${fixture.baseUrl}/expired.m3u8`),
+      outputTemplate: "refreshed.%(ext)s",
+      sourcePage: `${fixture.baseUrl}/episode.html`,
+      referer: `${fixture.baseUrl}/old-player.html`,
+      networkOptions: { retries: 0 },
+    });
+    manager.cancel(id);
+    manager.retry(id);
+    manager.setReady(true);
+    const [job] = await waitForJobs(manager, [id]);
+    const output = requiredOutputPath(job!);
+    expect(path.dirname(output)).toBe(fixture.outputDir);
+    expect((await stat(output)).size).toBeGreaterThan(0);
+  });
+
   it("finds a Referer-protected stream and downloads it with default concurrency", async () => {
     const pageUrl = `${fixture.baseUrl}/episode.html`;
 
